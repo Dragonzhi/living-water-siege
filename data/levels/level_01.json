@@ -1,0 +1,178 @@
+{
+	"schema_version": 1,
+	"id": "level_01",
+	"chapter": "第一章",
+	"name": "引水入城",
+	"theme_mode": "day",
+	"night_fog": false,
+	"objective": "闭闸蓄压，开闸泄洪；让两片水田保持润泽，静候后续潮信。",
+	"quote": "永昌堡外，东海潮声隐隐；四门之内，百亩稻浪初青。",
+
+	"world": {
+		"width": 1280,
+		"height": 720
+	},
+	"fort": {
+		"center": [640, 372],
+		"half_size": [256, 178],
+		"wall_thickness": 22
+	},
+
+	"tide": {
+		"enabled": false,
+		"phases": []
+	},
+	"watchtower": {
+		"enabled": false
+	},
+	"waves": [],
+
+	"nodes": [
+		{
+			"id": "gate_north",
+			"type": "gate",
+			"name": "镇山",
+			"full_name": "镇山门",
+			"shortcut": "W",
+			"x": 640,
+			"y": 194,
+			"facing": [0, -1],
+			"enabled": false,
+			"open": false,
+			"pressure": 54,
+			"durability": 100
+		},
+		{
+			"id": "gate_east",
+			"type": "gate",
+			"name": "环海",
+			"full_name": "环海门",
+			"shortcut": "D",
+			"x": 896,
+			"y": 372,
+			"facing": [1, 0],
+			"enabled": true,
+			"open": false,
+			"pressure": 80,
+			"durability": 100
+		},
+		{
+			"id": "gate_south",
+			"type": "gate",
+			"name": "通市",
+			"full_name": "通市门",
+			"shortcut": "S",
+			"x": 640,
+			"y": 550,
+			"facing": [0, 1],
+			"enabled": false,
+			"open": false,
+			"pressure": 54,
+			"durability": 100
+		},
+		{
+			"id": "gate_west",
+			"type": "gate",
+			"name": "迎川",
+			"full_name": "迎川门",
+			"shortcut": "A",
+			"x": 384,
+			"y": 372,
+			"facing": [-1, 0],
+			"enabled": true,
+			"open": false,
+			"pressure": 44,
+			"durability": 100
+		},
+
+		{
+			"id": "valve_west",
+			"type": "valve",
+			"name": "西引水闸",
+			"shortcut": "Q",
+			"x": 516,
+			"y": 372,
+			"open": true
+		},
+		{
+			"id": "valve_east",
+			"type": "valve",
+			"name": "东引水闸",
+			"shortcut": "E",
+			"x": 764,
+			"y": 372,
+			"open": true
+		},
+
+		{
+			"id": "field_west",
+			"type": "field",
+			"name": "西畴",
+			"rect": [424, 228, 176, 112],
+			"moisture": 42,
+			"maturity": 18,
+			"fire": 0
+		},
+		{
+			"id": "field_east",
+			"type": "field",
+			"name": "东畴",
+			"rect": [688, 404, 176, 112],
+			"moisture": 46,
+			"maturity": 22,
+			"fire": 0
+		},
+
+		{
+			"id": "academy",
+			"type": "academy",
+			"name": "十三进士书院",
+			"x": 640,
+			"y": 372,
+			"charge": 36
+		}
+	],
+
+	"edges": [
+		{
+			"type": "culvert",
+			"from": "gate_east",
+			"to": "gate_west",
+			"weight": 1.0,
+			"bidirectional": true
+		},
+		{
+			"type": "feeder",
+			"from": "gate_west",
+			"to": "valve_west",
+			"weight": 1.0
+		},
+		{
+			"type": "feeder",
+			"from": "gate_east",
+			"to": "valve_east",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_west",
+			"to": "field_west",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_east",
+			"to": "field_east",
+			"weight": 1.0
+		}
+	],
+
+	"guide": {
+		"intro": "闭闸蓄压至澄蓝，再开闸泄洪；暗渠会自动把高压水送往低压水门。",
+		"steps": [
+			"按 W/A/S/D 或点击水门开合闸门",
+			"按 Q/E 或点击引水闸，为水田引水或闭阀防涝",
+			"留意水压条 45% / 75% 两个刻度，越高开闸越猛"
+		]
+	}
+}

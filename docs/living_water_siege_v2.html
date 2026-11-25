@@ -1,0 +1,3695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>活水围城 v2 · 望田退敌</title>
+  <style>
+    :root {
+      --bg-deep: #0b1620;
+      --ink-glass: rgba(10, 20, 30, 0.84);
+      --border-jade: rgba(56, 189, 248, 0.28);
+      --border-gold: rgba(251, 191, 36, 0.36);
+      --jade: #22d3ee;
+      --jade-bright: #a5f3fc;
+      --gold: #fbbf24;
+      --gold-bright: #fef08a;
+      --crimson: #ef4444;
+      --crimson-soft: #fca5a5;
+      --emerald: #34d399;
+      --text-main: #edf5fa;
+      --text-dim: #8ea8bd;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-deep);
+      color: var(--text-main);
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    }
+
+    .serif-cn {
+      font-family: "STKaiti", "KaiTi", "BiauKai", "Songti SC", "STSong", "SimSun", Georgia, serif;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: manipulation;
+    }
+
+    /* 东方墨玉战术玻璃面板 */
+    .glass-panel {
+      background: var(--ink-glass);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-jade);
+      border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    /* 顶部简洁战术 HUD */
+    .top-hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .hud-cluster {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 14px;
+    }
+
+    .meter-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 146px;
+    }
+
+    .meter-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-dim);
+      font-weight: 700;
+    }
+
+    .bar-track {
+      position: relative;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(6, 13, 22, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      overflow: hidden;
+    }
+
+    .bar-morale {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #991b1b 0%, #ef4444 55%, #fb923c 100%);
+      transition: width 0.22s ease;
+    }
+
+    .bar-rice {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981 0%, #eab308 58%, #fef08a 100%);
+      transition: width 0.16s ease;
+    }
+
+    .divider {
+      width: 1px;
+      height: 28px;
+      background: rgba(148, 163, 184, 0.22);
+    }
+
+    /* 东海潮汐指示器 */
+    .tide-widget {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 10px;
+      border-radius: 10px;
+      background: rgba(8, 28, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      min-width: 124px;
+      transition: border-color 0.3s ease, background-color 0.3s ease;
+    }
+
+    .tide-widget.tide-high {
+      background: rgba(8, 52, 72, 0.8);
+      border-color: rgba(103, 232, 249, 0.7);
+    }
+
+    .tide-widget.tide-low {
+      background: rgba(54, 34, 14, 0.65);
+      border-color: rgba(251, 191, 36, 0.52);
+    }
+
+    .tide-icon {
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .tide-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1;
+    }
+
+    .tide-name {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #e0f2fe;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .tide-sub {
+      font-size: 9.5px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .tide-bar-mini {
+      width: 100%;
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(15, 23, 42, 0.8);
+      overflow: hidden;
+      margin-top: 1px;
+    }
+
+    .tide-bar-fill {
+      height: 100%;
+      width: 50%;
+      background: #38bdf8;
+      transition: width 0.12s linear;
+    }
+
+    .meta-pill {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      line-height: 1.2;
+    }
+
+    .meta-pill small {
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    .meta-pill strong {
+      font-size: 14px;
+      color: var(--gold-bright);
+      font-weight: 800;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(14, 28, 44, 0.88);
+      color: var(--jade-bright);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--jade);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn.active {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: var(--gold);
+      color: var(--gold-bright);
+    }
+
+    /* 敌酋窥望 / 阶段事件横幅 */
+    .event-banner {
+      position: fixed;
+      top: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0;
+      padding: 9px 26px;
+      border-radius: 14px;
+      text-align: center;
+      background: rgba(12, 20, 30, 0.92);
+      border: 1.5px solid rgba(251, 191, 36, 0.55);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+    }
+
+    .event-banner.warn {
+      background: rgba(48, 14, 16, 0.92);
+      border-color: rgba(248, 113, 113, 0.85);
+      box-shadow: 0 10px 36px rgba(220, 38, 38, 0.32);
+    }
+
+    .event-banner.show {
+      animation: bannerAnim 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes bannerAnim {
+      0% { opacity: 0; transform: translate(-50%, -12px) scale(0.94); }
+      14% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      84% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -6px) scale(0.98); }
+    }
+
+    .event-banner-title {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: var(--gold-bright);
+    }
+
+    .event-banner.warn .event-banner-title {
+      color: #fecaca;
+    }
+
+    .event-banner-sub {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+
+    /* 底部极简快捷键提示 + 轻量化动态提示 */
+    .bottom-hud {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      max-width: 96vw;
+    }
+
+    .whisper-pill {
+      padding: 5px 15px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fef3c7;
+      background: rgba(14, 26, 39, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      transition: opacity 0.25s ease;
+      text-align: center;
+    }
+
+    .whisper-pill.alert {
+      background: rgba(68, 15, 20, 0.92);
+      border-color: rgba(248, 113, 113, 0.85);
+      color: #fecaca;
+    }
+
+    .whisper-pill.hidden-soft {
+      opacity: 0;
+    }
+
+    .keys-bar {
+      padding: 6px 16px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11.5px;
+      color: #d0e2f0;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 800;
+      font-family: ui-monospace, monospace;
+      color: #e0f2fe;
+      background: rgba(12, 42, 64, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.46);
+      margin-right: 3px;
+    }
+
+    .kbd-gold {
+      color: #fef08a;
+      background: rgba(66, 38, 8, 0.9);
+      border-color: rgba(251, 191, 36, 0.55);
+    }
+
+    /* 暂停小浮标 */
+    .pause-veil {
+      position: fixed;
+      inset: 0;
+      z-index: 32;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 12, 18, 0.55);
+      backdrop-filter: blur(3px);
+    }
+
+    .pause-veil.show {
+      display: flex;
+    }
+
+    .pause-card {
+      padding: 24px 36px;
+      border-radius: 18px;
+      text-align: center;
+    }
+
+    /* 水墨宣纸/青砖质感开局与结算浮层 */
+    .overlay-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: radial-gradient(circle at center, rgba(8, 17, 26, 0.62) 0%, rgba(4, 9, 15, 0.88) 100%);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+    }
+
+    .overlay-mask.hidden {
+      display: none;
+    }
+
+    .scroll-modal {
+      width: 100%;
+      max-width: 556px;
+      padding: 28px 26px 24px;
+      border-radius: 22px;
+      text-align: center;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.08), transparent 45%),
+        radial-gradient(circle at 82% 88%, rgba(251, 191, 36, 0.09), transparent 45%),
+        linear-gradient(168deg, rgba(16, 28, 40, 0.96), rgba(9, 17, 26, 0.97));
+      border: 1.5px solid rgba(148, 179, 204, 0.34);
+      box-shadow: 0 26px 68px rgba(0, 0, 0, 0.78), inset 0 0 0 1px rgba(251, 191, 36, 0.14);
+      position: relative;
+    }
+
+    .scroll-modal::before {
+      content: "";
+      position: absolute;
+      inset: 9px;
+      border-radius: 15px;
+      border: 1px dashed rgba(251, 191, 36, 0.18);
+      pointer-events: none;
+    }
+
+    .seal-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--gold-bright);
+      background: rgba(120, 53, 15, 0.36);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      margin-bottom: 10px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: clamp(32px, 5.5vw, 44px);
+      font-weight: 900;
+      letter-spacing: 0.15em;
+      background: linear-gradient(180deg, #ffffff 0%, #bae6fd 50%, #fbbf24 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .modal-sub {
+      margin: 5px 0 18px;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      letter-spacing: 0.18em;
+    }
+
+    .tri-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+      text-align: left;
+    }
+
+    .tri-card {
+      padding: 12px 11px;
+      border-radius: 13px;
+      background: rgba(8, 17, 27, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .tri-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .tri-glyph {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .g-blue { background: rgba(14, 116, 144, 0.36); border: 1px solid rgba(34, 211, 238, 0.6); color: #a5f3fc; }
+    .g-green { background: rgba(6, 95, 70, 0.36); border: 1px solid rgba(52, 211, 153, 0.6); color: #a7f3d0; }
+    .g-red { background: rgba(153, 27, 27, 0.36); border: 1px solid rgba(251, 191, 36, 0.65); color: #fef08a; }
+
+    .tri-card h4 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .tri-card p {
+      margin: 0;
+      font-size: 11px;
+      line-height: 1.5;
+      color: #9db7ca;
+    }
+
+    .btn-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 40px;
+      border-radius: 14px;
+      border: 1px solid rgba(254, 240, 138, 0.45);
+      background: linear-gradient(135deg, #0369a1 0%, #0e7490 48%, #d97706 100%);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.16em;
+      cursor: pointer;
+      box-shadow: 0 8px 26px rgba(14, 165, 233, 0.36);
+      transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-cta:hover {
+      transform: translateY(-2px) scale(1.02);
+      filter: brightness(1.1);
+      box-shadow: 0 12px 32px rgba(251, 191, 36, 0.38);
+    }
+
+    .btn-cta:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 26px;
+      border-radius: 14px;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: rgba(11, 24, 38, 0.88);
+      color: #bae6fd;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-ghost:hover {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--jade);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 18px 0 22px;
+    }
+
+    .stat-tile {
+      padding: 10px 6px;
+      border-radius: 12px;
+      background: rgba(8, 17, 27, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .stat-tile span {
+      display: block;
+      font-size: 10.5px;
+      color: var(--text-dim);
+    }
+
+    .stat-tile strong {
+      display: block;
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--gold-bright);
+      margin-top: 3px;
+    }
+
+    .btn-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 820px) {
+      .meter-col { min-width: 112px; }
+      .hud-cluster { gap: 9px; padding: 6px 10px; }
+      .tri-cards { grid-template-columns: 1fr; }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .keys-bar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 顶部简洁战术 HUD -->
+  <header class="top-hud">
+    <!-- 左：敌军士气 + 城内稻浪熟度 -->
+    <div class="glass-panel hud-cluster">
+      <div class="meter-col">
+        <div class="meter-top">
+          <span style="color:#fca5a5;">敌军士气 · 归零退敌</span>
+          <span id="hudMoraleVal" class="mono" style="color:#fca5a5;">100%</span>
+        </div>
+        <div class="bar-track">
+          <div id="hudMoraleBar" class="bar-morale"></div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="meter-col">
+        <div class="meter-top">
+          <span style="color:#fef08a;">城内稻浪熟度</span>
+          <span id="hudRiceVal" class="mono" style="color:#fde047;">0%</span>
+        </div>
+        <div class="bar-track">
+          <div id="hudRiceBar" class="bar-rice"></div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- 东海潮汐动态节律 -->
+      <div id="tideBox" class="tide-widget">
+        <span id="tideIcon" class="tide-icon">〰</span>
+        <div class="tide-meta">
+          <div class="tide-name">
+            <span id="tideName" class="serif-cn">平潮</span>
+            <span id="tideTag" style="font-size:10px;color:#7dd3fc;">均衡</span>
+          </div>
+          <div class="tide-bar-mini">
+            <div id="tideBarFill" class="tide-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：波次/时长、静音、暂停、重开 -->
+    <div class="glass-panel hud-cluster">
+      <div class="meta-pill">
+        <small id="hudWaveLabel">第 1 潮 · 守城时长</small>
+        <strong id="hudTimeVal" class="mono">00:00</strong>
+      </div>
+
+      <div class="divider"></div>
+
+      <button id="btnPause" class="icon-btn" title="暂停 / 继续 [P]">
+        <svg id="svgPause" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+          <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+        </svg>
+        <svg id="svgPlay" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+          <polygon points="6,4 20,12 6,20"></polygon>
+        </svg>
+      </button>
+
+      <button id="btnMute" class="icon-btn" title="切换音效">
+        <svg id="svgSoundOn" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="svgSoundOff" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;color:#94a3b8;">
+          <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+
+      <button id="btnQuickRestart" class="icon-btn" title="再守一局">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 敌酋窥望 / 潮汐事件横幅 -->
+  <div id="eventBanner" class="event-banner">
+    <div id="eventTitle" class="event-banner-title serif-cn">敌酋登高窥望！</div>
+    <div id="eventSub" class="event-banner-sub">速稳城内四片水田，无火无涝即可震慑敌酋士气</div>
+  </div>
+
+  <!-- 底部极简快捷键提示条 -->
+  <footer class="bottom-hud">
+    <div id="whisperPill" class="whisper-pill hidden-soft">点击水门或按 W/A/S/D 蓄压泄洪</div>
+    <div class="glass-panel keys-bar">
+      <span><b class="kbd">W/A/S/D</b> 镇山·迎川·通市·环海水门</span>
+      <span style="opacity:0.32;">|</span>
+      <span><b class="kbd kbd-gold">Q / E</b> 西/东引水闸(润田·灭火·防涝)</span>
+      <span style="opacity:0.32;">|</span>
+      <span><b class="kbd kbd-gold">Space</b> 十三进士·活水守望令</span>
+      <span style="opacity:0.32;">|</span>
+      <span><b class="kbd">点击</b> 任意闸门与书院</span>
+    </div>
+  </footer>
+
+  <!-- 暂停遮罩 -->
+  <div id="pauseVeil" class="pause-veil">
+    <div class="glass-panel pause-card">
+      <div class="serif-cn" style="font-size:28px;font-weight:900;letter-spacing:0.18em;color:#fef08a;margin-bottom:10px;">水枢暂歇</div>
+      <div style="font-size:12px;color:#94aec2;margin-bottom:18px;">按 P 键或点击下方按钮继续守望永昌堡</div>
+      <button id="btnResume" class="btn-cta serif-cn" style="padding:10px 30px;font-size:14px;">继续守城</button>
+    </div>
+  </div>
+
+  <!-- 开场简明启动浮层 -->
+  <div id="startOverlay" class="overlay-mask">
+    <div class="scroll-modal">
+      <div class="seal-badge">温州龙湾 · 永昌堡古建水网 · 守望 v2</div>
+      <h1 class="modal-title serif-cn">活水围城</h1>
+      <div class="modal-sub">望田退敌 · LIVING WATER SIEGE V2</div>
+
+      <div class="tri-cards">
+        <div class="tri-card">
+          <div class="tri-head">
+            <span class="tri-glyph g-blue serif-cn">冲</span>
+            <h4>关闸蓄压 · 暗渠相济</h4>
+          </div>
+          <p>闭闸阻船并蓄水压，达澄蓝(45%)开闸冲船、白沫(75%)掀<strong>狂澜</strong>；满压暗渠自动驰援危门。</p>
+        </div>
+
+        <div class="tri-card">
+          <div class="tri-head">
+            <span class="tri-glyph g-green serif-cn">养</span>
+            <h4>润田防涝 · 引水灭火</h4>
+          </div>
+          <p>启闭 <strong>Q / E</strong> 维持稻田水润不干不涝，遇火攻船烧田时开闸喷涌水浪灭火；留意<strong>东海潮汐</strong>。</p>
+        </div>
+
+        <div class="tri-card">
+          <div class="tri-head">
+            <span class="tri-glyph g-red serif-cn">望</span>
+            <h4>迎击窥望 · 望田退敌</h4>
+          </div>
+          <p>敌酋定时登高<strong>窥望城内稻田</strong>：望见丰茂稻浪则士气大跌，望见火旱涝则引来突袭；耗尽士气即退敌！</p>
+        </div>
+      </div>
+
+      <button id="btnStart" class="btn-cta serif-cn">升闸守城</button>
+    </div>
+  </div>
+
+  <!-- 胜利 / 失败结算浮层 -->
+  <div id="endOverlay" class="overlay-mask hidden">
+    <div class="scroll-modal">
+      <div id="endBadge" class="seal-badge">明嘉靖史载 · 见堡内水田，遂退</div>
+      <h2 id="endTitle" class="modal-title serif-cn" style="font-size:38px;">望田退敌</h2>
+      <p id="endDesc" style="margin:8px 0 0;font-size:13px;color:#cbd5e1;line-height:1.6;">
+        四门暗渠守望相助，城内百亩稻浪翻涌。敌酋登高望田心怯，士气瓦解、全军溃退！
+      </p>
+
+      <div class="stats-grid">
+        <div class="stat-tile">
+          <span>稻浪熟度</span>
+          <strong id="statRice" class="mono">100%</strong>
+        </div>
+        <div class="stat-tile">
+          <span>慑敌次数</span>
+          <strong id="statDeter" class="mono">0</strong>
+        </div>
+        <div class="stat-tile">
+          <span>击沉敌船</span>
+          <strong id="statShips" class="mono">0</strong>
+        </div>
+        <div class="stat-tile">
+          <span>暗渠相济</span>
+          <strong id="statCulvert" class="mono">0</strong>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="btnEndless" class="btn-cta serif-cn" style="display:none;">进入无尽守望</button>
+        <button id="btnRestart" class="btn-ghost serif-cn">再守一局</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 《活水围城 v2 · 望田退敌》 Living Water Siege v2
+     * 零外部依赖 · 单页 HTML5 Canvas 2D + Web Audio API 程序化音频引擎
+     * 核心融合：
+     *  1. 四座独立水压“上桥下闸”外水门 + 城墙暗渠自动跨城调压（守望相助）
+     *  2. 城内双引水闸 + 四片稻田动态水位（干裂/润田/涝淹/引水灭火）
+     *  3. 敌酋望楼定时窥望探照光束实时检定（稻丰·慑敌 vs 露怯·突袭）
+     *  4. 东海潮汐动态节律（平潮 / 涨潮 / 落潮）+ 十三进士书院【活水守望令】
+     * ============================================================================
+     */
+
+    // =========================================================================
+    // 1. Web Audio API 程序化水利、号角与战鼓音效引擎
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.lastSteam = 0;
+        this.lastRam = 0;
+        this.lastCulvert = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      // 木闸启闭落栓声
+      playGateToggle(opening, isInner = false) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = isInner ? 'triangle' : 'sine';
+        if (opening) {
+          osc.frequency.setValueAtTime(isInner ? 250 : 125, now);
+          osc.frequency.exponentialRampToValueAtTime(isInner ? 440 : 220, now + 0.11);
+        } else {
+          osc.frequency.setValueAtTime(isInner ? 330 : 175, now);
+          osc.frequency.exponentialRampToValueAtTime(isInner ? 125 : 46, now + 0.15);
+        }
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(isInner ? 0.13 : 0.22, now + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+
+        // 短促木栓摩擦噪声
+        const len = Math.floor(this.ctx.sampleRate * 0.075);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(isInner ? 950 : 560, now);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.085, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+        src.connect(lp);
+        lp.connect(ng);
+        ng.connect(this.ctx.destination);
+        src.start(now);
+      }
+
+      // 高压激流 / 狂澜奔涌声
+      playSurge(isFury = false) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const dur = isFury ? 0.92 : 0.65;
+
+        const len = Math.floor(this.ctx.sampleRate * dur);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const env = Math.sin(Math.min(1, t * 8) * Math.PI * 0.5) * Math.pow(1 - t, 1.3);
+          d[i] = (Math.random() * 2 - 1) * env;
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(isFury ? 1850 : 1280, now);
+        bp.frequency.exponentialRampToValueAtTime(isFury ? 210 : 280, now + dur);
+        bp.Q.value = isFury ? 0.72 : 0.9;
+
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(isFury ? 0.38 : 0.27, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(this.ctx.destination);
+        src.start(now);
+
+        // 低频浪墙轰鸣
+        const sub = this.ctx.createOscillator();
+        const sg = this.ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(isFury ? 145 : 115, now);
+        sub.frequency.exponentialRampToValueAtTime(34, now + (isFury ? 0.58 : 0.38));
+        sg.gain.setValueAtTime(isFury ? 0.34 : 0.22, now);
+        sg.gain.exponentialRampToValueAtTime(0.001, now + (isFury ? 0.62 : 0.4));
+        sub.connect(sg);
+        sg.connect(this.ctx.destination);
+        sub.start(now);
+        sub.stop(now + 0.64);
+      }
+
+      // 船只碎裂水花声
+      playShipSink() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        const len = Math.floor(this.ctx.sampleRate * 0.28);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.7);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1020, now);
+        bp.frequency.exponentialRampToValueAtTime(320, now + 0.28);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.21, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(this.ctx.destination);
+        src.start(now);
+
+        const crack = this.ctx.createOscillator();
+        const cg = this.ctx.createGain();
+        crack.type = 'triangle';
+        crack.frequency.setValueAtTime(250, now);
+        crack.frequency.exponentialRampToValueAtTime(68, now + 0.12);
+        cg.gain.setValueAtTime(0.16, now);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        crack.connect(cg);
+        cg.connect(this.ctx.destination);
+        crack.start(now);
+        crack.stop(now + 0.14);
+      }
+
+      // 敌船撞击城门闷响
+      playGateRam() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (now - this.lastRam < 0.22) return;
+        this.lastRam = now;
+
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(108, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 0.18);
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(300, now);
+        g.gain.setValueAtTime(0.18, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
+      }
+
+      // 火焰点燃噼啪
+      playFireIgnite() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        const len = Math.floor(this.ctx.sampleRate * 0.24);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(720, now);
+        bp.frequency.linearRampToValueAtTime(1550, now + 0.12);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.16, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(this.ctx.destination);
+        src.start(now);
+      }
+
+      // 灭火蒸汽嘶鸣声
+      playSteamHiss() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (now - this.lastSteam < 0.24) return;
+        this.lastSteam = now;
+
+        const len = Math.floor(this.ctx.sampleRate * 0.38);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.25);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(2600, now);
+        hp.frequency.exponentialRampToValueAtTime(1100, now + 0.38);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.16, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+        src.connect(hp);
+        hp.connect(g);
+        g.connect(this.ctx.destination);
+        src.start(now);
+      }
+
+      // 暗渠相济轻盈水滴共振
+      playCulvertTransfer() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (now - this.lastCulvert < 0.45) return;
+        this.lastCulvert = now;
+
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.06, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+
+      // 敌酋登高窥望：低沉悠长牛角号预警
+      playWatchHorn() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const dur = 1.35;
+
+        [116.54, 174.61, 233.08].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          const lp = this.ctx.createBiquadFilter();
+
+          osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+          osc.frequency.setValueAtTime(freq * 0.94, now);
+          osc.frequency.linearRampToValueAtTime(freq, now + 0.25);
+          osc.frequency.linearRampToValueAtTime(freq * 0.97, now + dur);
+
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(520, now);
+          lp.frequency.linearRampToValueAtTime(860, now + 0.35);
+          lp.frequency.linearRampToValueAtTime(380, now + dur);
+
+          const amp = idx === 0 ? 0.14 : (idx === 1 ? 0.07 : 0.04);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(amp, now + 0.22);
+          g.gain.setValueAtTime(amp * 0.85, now + dur - 0.35);
+          g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          osc.connect(lp);
+          lp.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.04);
+        });
+      }
+
+      // 窥望检定反馈：稻丰慑敌(清音+战鼓) vs 露怯(不谐和警报)
+      playInspectResult(pass, allFour = false) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        if (pass) {
+          // 战鼓沉击
+          const drum = this.ctx.createOscillator();
+          const dg = this.ctx.createGain();
+          drum.type = 'sine';
+          drum.frequency.setValueAtTime(allFour ? 150 : 120, now);
+          drum.frequency.exponentialRampToValueAtTime(40, now + (allFour ? 0.42 : 0.22));
+          dg.gain.setValueAtTime(allFour ? 0.34 : 0.2, now);
+          dg.gain.exponentialRampToValueAtTime(0.001, now + (allFour ? 0.46 : 0.25));
+          drum.connect(dg);
+          dg.connect(this.ctx.destination);
+          drum.start(now);
+          drum.stop(now + 0.48);
+
+          // 翡翠金光五声清音
+          const notes = allFour ? [523.25, 659.25, 783.99, 1046.5] : [659.25, 880];
+          notes.forEach((f, i) => {
+            const t = now + i * 0.055;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.11, t + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.001, t + (allFour ? 0.6 : 0.32));
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.62);
+          });
+        } else {
+          // 露怯：低沉不谐和警报双音
+          [220, 207.65].forEach((f, i) => {
+            const t = now + i * 0.07;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f, t);
+            osc.frequency.linearRampToValueAtTime(f * 0.86, t + 0.18);
+            const lp = this.ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(680, t);
+            g.gain.setValueAtTime(0.12, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+            osc.connect(lp);
+            lp.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.24);
+          });
+        }
+      }
+
+      // 五声音阶清音（稻浪升级 / 活水令 / 胜利铜锣）
+      playPentatonic(mode = 'tier') {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        if (mode === 'victory') {
+          // 胜利铜锣宏鸣
+          [196, 261.6, 329.6, 415.3, 587.3].forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = i % 2 === 0 ? 'triangle' : 'sawtooth';
+            osc.frequency.setValueAtTime(f, now);
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(f * 1.4, now);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.07 / (1 + i * 0.2), now + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.0005, now + 1.5);
+            osc.connect(bp);
+            bp.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 1.55);
+          });
+        }
+
+        const seq = mode === 'victory'
+          ? [392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 1046.5]
+          : mode === 'skill'
+          ? [440.0, 523.25, 659.25, 783.99, 880.0]
+          : [523.25, 659.25, 783.99];
+
+        seq.forEach((f, i) => {
+          const t = now + i * (mode === 'victory' ? 0.08 : 0.055);
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, t);
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.11, t + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0008, t + (mode === 'victory' ? 1.1 : 0.55));
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 1.15);
+        });
+      }
+    }
+
+    const sfx = new SoundEngine();
+
+    // =========================================================================
+    // 2. 永昌堡水网与世界常量 (1280 x 800 逻辑坐标系，原点居中)
+    // =========================================================================
+    const WORLD = {
+      width: 1280,
+      height: 800,
+      fortHalfW: 268,
+      fortHalfH: 186,
+      wallThick: 22,
+      canalW: 34,
+      moatWidth: 68,
+      basinR: 52,
+      watchtowerX: 470,
+      watchtowerY: -252
+    };
+
+    // 东海潮汐三阶段循环
+    const TIDES = [
+      {
+        id: 'normal', name: '平潮', tag: '水势均衡', icon: '〰',
+        duration: 22, pressureMult: 1.0, pourMult: 1.0, evapMult: 1.0,
+        moatOffset: 0, cssClass: '', barColor: '#38bdf8'
+      },
+      {
+        id: 'high', name: '涨潮', tag: '蓄压×1.6 · 防涝', icon: '🌊',
+        duration: 20, pressureMult: 1.6, pourMult: 1.55, evapMult: 0.72,
+        moatOffset: 7, cssClass: 'tide-high', barColor: '#67e8f9'
+      },
+      {
+        id: 'low', name: '落潮', tag: '蓄压慢 · 易干', icon: '☀',
+        duration: 20, pressureMult: 0.68, pourMult: 0.72, evapMult: 1.48,
+        moatOffset: -6, cssClass: 'tide-low', barColor: '#fbbf24'
+      }
+    ];
+
+    function createInitialGates() {
+      // 顺时针编号方便暗渠环形连线: 0北(镇山) -> 1东(环海) -> 2南(通市) -> 3西(迎川)
+      return [
+        {
+          id: 'north', name: '镇山', fullName: '镇山门', key: 'W',
+          x: 0, y: -WORLD.fortHalfH, dirX: 0, dirY: -1,
+          open: false, hp: 100, maxHp: 100, pressure: 54,
+          boltAnim: 0, hitFlash: 0, surgeAnim: 0, culvertGlow: 0,
+          hitR: 35, spawnX: 0, spawnY: -418
+        },
+        {
+          id: 'east', name: '环海', fullName: '环海门', key: 'D',
+          x: WORLD.fortHalfW, y: 0, dirX: 1, dirY: 0,
+          open: false, hp: 100, maxHp: 100, pressure: 58,
+          boltAnim: 0, hitFlash: 0, surgeAnim: 0, culvertGlow: 0,
+          hitR: 35, spawnX: 658, spawnY: 0
+        },
+        {
+          id: 'south', name: '通市', fullName: '通市门', key: 'S',
+          x: 0, y: WORLD.fortHalfH, dirX: 0, dirY: 1,
+          open: false, hp: 100, maxHp: 100, pressure: 54,
+          boltAnim: 0, hitFlash: 0, surgeAnim: 0, culvertGlow: 0,
+          hitR: 35, spawnX: 0, spawnY: 418
+        },
+        {
+          id: 'west', name: '迎川', fullName: '迎川门', key: 'A',
+          x: -WORLD.fortHalfW, y: 0, dirX: -1, dirY: 0,
+          open: false, hp: 100, maxHp: 100, pressure: 54,
+          boltAnim: 0, hitFlash: 0, surgeAnim: 0, culvertGlow: 0,
+          hitR: 35, spawnX: -658, spawnY: 0
+        }
+      ];
+    }
+
+    function createInitialValves() {
+      return [
+        {
+          id: 'west', name: '西引水闸', key: 'Q',
+          x: -134, y: 0, open: true, hitR: 28,
+          paddyIds: [0, 1], anim: 1
+        },
+        {
+          id: 'east', name: '东引水闸', key: 'E',
+          x: 134, y: 0, open: true, hitR: 28,
+          paddyIds: [2, 3], anim: 1
+        }
+      ];
+    }
+
+    function createInitialPaddies() {
+      const defs = [
+        { id: 0, name: '西北水田', valveIdx: 0, x: -226, y: -152, w: 184, h: 114 },
+        { id: 1, name: '西南水田', valveIdx: 0, x: -226, y:   38, w: 184, h: 114 },
+        { id: 2, name: '东北水田', valveIdx: 1, x:   42, y: -152, w: 184, h: 114 },
+        { id: 3, name: '东南水田', valveIdx: 1, x:   42, y:   38, w: 184, h: 114 }
+      ];
+      return defs.map(d => {
+        const stalks = [];
+        const cols = 10, rows = 5;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            stalks.push({
+              x: d.x + 14 + (c / (cols - 1)) * (d.w - 28) + (Math.random() - 0.5) * 4,
+              y: d.y + 19 + (r / (rows - 1)) * (d.h - 32) + (Math.random() - 0.5) * 4,
+              phase: Math.random() * Math.PI * 2,
+              h: 9.5 + Math.random() * 4.2
+            });
+          }
+        }
+        return {
+          ...d,
+          cx: d.x + d.w / 2,
+          cy: d.y + d.h / 2,
+          moisture: 48,
+          maturity: 16,      // 0 - 100 独立稻浪熟度（嫩绿 -> 翠绿 -> 金黄）
+          fire: 0,           // 0 - 100
+          stalks,
+          splashGlow: 0,
+          inspectFlash: 0,
+          inspectPass: true
+        };
+      });
+    }
+
+    // 城墙暗渠四个转角路径点（用于青色水脉光球沿城墙内侧高速调压）
+    const CULVERT_CORNERS = [
+      { x:  WORLD.fortHalfW - 18, y: -WORLD.fortHalfH + 18 }, // NE (between 0 and 1)
+      { x:  WORLD.fortHalfW - 18, y:  WORLD.fortHalfH - 18 }, // SE (between 1 and 2)
+      { x: -WORLD.fortHalfW + 18, y:  WORLD.fortHalfH - 18 }, // SW (between 2 and 3)
+      { x: -WORLD.fortHalfW + 18, y: -WORLD.fortHalfH + 18 }  // NW (between 3 and 0)
+    ];
+
+    function buildCulvertPath(fromIdx, toIdx) {
+      // 选顺时针或逆时针最短暗渠路径
+      const gFrom = state.gates[fromIdx];
+      const gTo = state.gates[toIdx];
+      const cwSteps = (toIdx - fromIdx + 4) % 4;
+      const ccwSteps = (fromIdx - toIdx + 4) % 4;
+      const dir = cwSteps <= ccwSteps ? 1 : -1;
+      const steps = Math.min(cwSteps, ccwSteps);
+
+      const pts = [{ x: gFrom.x - gFrom.dirX * 16, y: gFrom.y - gFrom.dirY * 16 }];
+      let cur = fromIdx;
+      for (let s = 0; s < steps; s++) {
+        const cornerIdx = dir === 1 ? cur : (cur + 3) % 4;
+        pts.push({ x: CULVERT_CORNERS[cornerIdx].x, y: CULVERT_CORNERS[cornerIdx].y });
+        cur = (cur + dir + 4) % 4;
+        if (s < steps - 1) {
+          const midG = state.gates[cur];
+          pts.push({ x: midG.x - midG.dirX * 16, y: midG.y - midG.dirY * 16 });
+        }
+      }
+      pts.push({ x: gTo.x - gTo.dirX * 16, y: gTo.y - gTo.dirY * 16 });
+      return pts;
+    }
+
+    // =========================================================================
+    // 3. 画布与状态管理
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const view = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0
+    };
+
+    function resizeCanvas() {
+      view.width = window.innerWidth;
+      view.height = window.innerHeight;
+      view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(view.width * view.dpr);
+      canvas.height = Math.floor(view.height * view.dpr);
+      view.scale = Math.min(view.width / WORLD.width, view.height / WORLD.height);
+      view.offsetX = view.width / 2;
+      view.offsetY = view.height / 2;
+    }
+
+    function clientToWorld(cx, cy) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (cx - rect.left - view.offsetX) / view.scale,
+        y: (cy - rect.top - view.offsetY) / view.scale
+      };
+    }
+
+    const state = {
+      mode: 'menu', // 'menu' | 'playing' | 'victory_cinematic' | 'victory' | 'gameover'
+      paused: false,
+      endless: false,
+      time: 0,
+      playTime: 0,
+      hitStop: 0,
+      shakeMag: 0,
+      shakeX: 0,
+      shakeY: 0,
+
+      // 敌军士气、城内稻浪、书院活水守望令
+      morale: 100,
+      riceAvg: 16,
+      riceTierReached: 0,
+      skillCharge: 35,
+      skillReadyNotified: false,
+      riceShieldTimer: 0, // 金色护稻光晕（持续 6 秒）
+      wheelAngle: 0,
+
+      // 东海潮汐
+      tideIndex: 0,
+      tideTimer: 0,
+      currentMoatOffset: 0,
+
+      // 敌酋登高窥望状态机
+      watch: {
+        phase: 'cooldown', // 'cooldown' | 'warning' | 'sweeping'
+        cooldown: 16.0,
+        timer: 13.0,       // 开局约 13 秒迎来首次窥望
+        warnDuration: 3.0,
+        sweepDuration: 4.6,
+        sweepProgress: 0,
+        beamAngle: 0,
+        inspected: new Set(),
+        passCount: 0,
+        failCount: 0
+      },
+
+      // 望楼动态语录与统计
+      commanderBark: '',
+      commanderBarkTimer: 0,
+      waveNum: 1,
+      spawnTimer: 1.5,
+      culvertCheckTimer: 0,
+      victoryTimer: 0,
+      shipsSunk: 0,
+      deterCount: 0,
+      culvertTransfers: 0,
+
+      // 场景实体
+      gates: [],
+      valves: [],
+      paddies: [],
+      enemies: [],
+      surges: [],
+      fireArrows: [],
+      culvertOrbs: [],     // 暗渠跨城调压发光水脉球
+      moraleOrbs: [],      // 飞向敌酋望楼的翡翠金光 / 血红流光
+      stamps: [],          // 水田上弹出的书法印章反馈
+      flowDots: [],
+      particles: [],
+      ripples: [],
+      floatingTexts: [],
+
+      hoverTarget: null
+    };
+
+    const dom = {
+      hudMoraleVal: document.getElementById('hudMoraleVal'),
+      hudMoraleBar: document.getElementById('hudMoraleBar'),
+      hudRiceVal: document.getElementById('hudRiceVal'),
+      hudRiceBar: document.getElementById('hudRiceBar'),
+      tideBox: document.getElementById('tideBox'),
+      tideIcon: document.getElementById('tideIcon'),
+      tideName: document.getElementById('tideName'),
+      tideTag: document.getElementById('tideTag'),
+      tideBarFill: document.getElementById('tideBarFill'),
+      hudWaveLabel: document.getElementById('hudWaveLabel'),
+      hudTimeVal: document.getElementById('hudTimeVal'),
+      eventBanner: document.getElementById('eventBanner'),
+      eventTitle: document.getElementById('eventTitle'),
+      eventSub: document.getElementById('eventSub'),
+      whisperPill: document.getElementById('whisperPill'),
+      pauseVeil: document.getElementById('pauseVeil'),
+      startOverlay: document.getElementById('startOverlay'),
+      endOverlay: document.getElementById('endOverlay'),
+      endBadge: document.getElementById('endBadge'),
+      endTitle: document.getElementById('endTitle'),
+      endDesc: document.getElementById('endDesc'),
+      statRice: document.getElementById('statRice'),
+      statDeter: document.getElementById('statDeter'),
+      statShips: document.getElementById('statShips'),
+      statCulvert: document.getElementById('statCulvert'),
+      btnStart: document.getElementById('btnStart'),
+      btnResume: document.getElementById('btnResume'),
+      btnPause: document.getElementById('btnPause'),
+      svgPause: document.getElementById('svgPause'),
+      svgPlay: document.getElementById('svgPlay'),
+      btnMute: document.getElementById('btnMute'),
+      svgSoundOn: document.getElementById('svgSoundOn'),
+      svgSoundOff: document.getElementById('svgSoundOff'),
+      btnQuickRestart: document.getElementById('btnQuickRestart'),
+      btnEndless: document.getElementById('btnEndless'),
+      btnRestart: document.getElementById('btnRestart')
+    };
+
+    function initFlowDots() {
+      state.flowDots = [];
+      for (let i = 0; i < 68; i++) {
+        state.flowDots.push({
+          lane: i % 8, // 0-3: 四门主渠, 4-7: 东西引水支渠
+          t: Math.random(),
+          offset: (Math.random() - 0.5) * 14,
+          size: 1.7 + Math.random() * 1.8
+        });
+      }
+    }
+
+    function showEventBanner(title, sub, isWarn = false) {
+      dom.eventTitle.textContent = title;
+      dom.eventSub.textContent = sub;
+      dom.eventBanner.className = 'event-banner' + (isWarn ? ' warn' : '');
+      void dom.eventBanner.offsetWidth;
+      dom.eventBanner.classList.add('show');
+    }
+
+    function setCommanderBark(text, dur = 3.8) {
+      state.commanderBark = text;
+      state.commanderBarkTimer = dur;
+    }
+
+    // =========================================================================
+    // 4. 游戏初始化、暂停与胜负流程
+    // =========================================================================
+    function resetGame(beginImmediately = true) {
+      state.mode = beginImmediately ? 'playing' : 'menu';
+      state.paused = false;
+      state.endless = false;
+      state.playTime = 0;
+      state.hitStop = 0;
+      state.shakeMag = 0;
+
+      state.morale = 100;
+      state.riceAvg = 16;
+      state.riceTierReached = 0;
+      state.skillCharge = 36;
+      state.skillReadyNotified = false;
+      state.riceShieldTimer = 0;
+
+      state.tideIndex = 0;
+      state.tideTimer = TIDES[0].duration;
+      state.currentMoatOffset = 0;
+
+      state.watch = {
+        phase: 'cooldown',
+        cooldown: 16.0,
+        timer: 12.5,
+        warnDuration: 3.0,
+        sweepDuration: 4.6,
+        sweepProgress: 0,
+        beamAngle: Math.PI * 0.72,
+        inspected: new Set(),
+        passCount: 0,
+        failCount: 0
+      };
+
+      state.waveNum = 1;
+      state.spawnTimer = 1.6;
+      state.culvertCheckTimer = 0.6;
+      state.victoryTimer = 0;
+      state.shipsSunk = 0;
+      state.deterCount = 0;
+      state.culvertTransfers = 0;
+      state.commanderBark = '';
+      state.commanderBarkTimer = 0;
+
+      state.gates = createInitialGates();
+      state.valves = createInitialValves();
+      state.paddies = createInitialPaddies();
+      state.enemies = [];
+      state.surges = [];
+      state.fireArrows = [];
+      state.culvertOrbs = [];
+      state.moraleOrbs = [];
+      state.stamps = [];
+      state.particles = [];
+      state.ripples = [];
+      state.floatingTexts = [];
+
+      dom.pauseVeil.classList.remove('show');
+      dom.svgPause.style.display = 'block';
+      dom.svgPlay.style.display = 'none';
+      dom.btnPause.classList.remove('active');
+      dom.startOverlay.classList.toggle('hidden', beginImmediately);
+      dom.endOverlay.classList.add('hidden');
+
+      if (beginImmediately) {
+        sfx.init();
+        setCommanderBark('围住永昌四门，登高窥其虚实！', 4.2);
+        // 开局立即从东·环海门派来一艘快艇，配合前5秒轻量化引导
+        spawnEnemyShip(1, 'skiff');
+      }
+      updateHUD();
+    }
+
+    function togglePause() {
+      if (state.mode !== 'playing') return;
+      state.paused = !state.paused;
+      dom.pauseVeil.classList.toggle('show', state.paused);
+      dom.svgPause.style.display = state.paused ? 'none' : 'block';
+      dom.svgPlay.style.display = state.paused ? 'block' : 'none';
+      dom.btnPause.classList.toggle('active', state.paused);
+    }
+
+    function enterEndlessMode() {
+      state.endless = true;
+      state.mode = 'playing';
+      state.paused = false;
+      state.morale = 100;
+      state.gates.forEach(g => {
+        g.hp = Math.min(g.maxHp, g.hp + 35);
+        g.pressure = Math.max(g.pressure, 65);
+      });
+      state.enemies = [];
+      dom.endOverlay.classList.add('hidden');
+      showEventBanner('无尽守望 · 潮涌东海', '敌舰卷土重来，守住四门并持续迎击敌酋窥望！', false);
+      setCommanderBark('整顿水师，再犯永昌！', 3.6);
+      updateHUD();
+    }
+
+    function triggerVictoryCinematic() {
+      state.mode = 'victory_cinematic';
+      state.victoryTimer = 2.7;
+      state.morale = 0;
+      sfx.playPentatonic('victory');
+      setCommanderBark('堡内水田金黄、粮足水丰……速退！', 6.0);
+
+      for (const e of state.enemies) {
+        e.retreating = true;
+        e.fireCooldown = 999;
+      }
+      for (const p of state.paddies) {
+        p.fire = 0;
+        p.moisture = 58;
+        spawnRipple(p.cx, p.cy, 125, 'rgba(253, 224, 71, 0.88)', 3);
+        spawnParticles(p.cx, p.cy, '#fde047', 16, 150, 3.6);
+      }
+      spawnRipple(0, 0, 380, 'rgba(251, 191, 36, 0.72)', 4);
+      updateHUD();
+    }
+
+    function showEndModal(isVictory, brokenGateName = '') {
+      state.mode = isVictory ? 'victory' : 'gameover';
+      dom.statRice.textContent = `${Math.round(state.riceAvg)}%`;
+      dom.statDeter.textContent = `${state.deterCount} 次`;
+      dom.statShips.textContent = state.shipsSunk;
+      dom.statCulvert.textContent = `${state.culvertTransfers} 次`;
+
+      if (isVictory) {
+        dom.endBadge.textContent = '明嘉靖史载 · 见堡内水田，遂退';
+        dom.endTitle.textContent = '望田退敌';
+        dom.endDesc.textContent = '四门暗渠守望相助，城内百亩稻浪金黄。敌酋登高望田心怯，士气崩溃、全军撤退！';
+        dom.btnEndless.style.display = 'inline-flex';
+      } else {
+        dom.endBadge.textContent = `${brokenGateName || '水门'}告破`;
+        dom.endTitle.textContent = '城门失守';
+        dom.endDesc.textContent = '闭闸可迅速蓄压并由暗渠驰援危门；水压变澄蓝(45%)即可开闸冲船，白沫(75%)可掀狂澜！';
+        dom.btnEndless.style.display = 'none';
+      }
+      dom.endOverlay.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 5. 核心交互：四座外水门、两座引水闸、中央十三进士书院
+    // =========================================================================
+    function toggleGate(idx) {
+      if (state.mode !== 'playing' || state.paused) return;
+      const g = state.gates[idx];
+      if (!g) return;
+      sfx.init();
+
+      g.open = !g.open;
+
+      if (g.open) {
+        if (g.pressure >= 45) {
+          const isFury = g.pressure >= 75;
+          const power = (g.pressure - 40) / 60;
+          const drain = isFury ? g.pressure * 0.78 : Math.min(g.pressure, 36 + power * 24);
+          g.pressure = Math.max(4, g.pressure - drain);
+          g.surgeAnim = 1.0;
+
+          state.surges.push({
+            gateIdx: idx,
+            x: g.x + g.dirX * 16,
+            y: g.y + g.dirY * 16,
+            dirX: g.dirX,
+            dirY: g.dirY,
+            dist: 0,
+            maxDist: (idx === 1 || idx === 3) ? 410 : 250,
+            speed: isFury ? 740 : (540 + power * 140),
+            isFury,
+            power,
+            damage: isFury ? 210 : Math.round(72 + power * 42),
+            hitIds: new Set(),
+            width: isFury ? 60 : 44
+          });
+
+          sfx.playSurge(isFury);
+          state.hitStop = isFury ? 0.05 : 0.025;
+          state.shakeMag = Math.max(state.shakeMag, isFury ? 12 : 6.5);
+          spawnRipple(g.x + g.dirX * 26, g.y + g.dirY * 26, isFury ? 115 : 85, isFury ? 'rgba(224, 252, 255, 0.95)' : 'rgba(56, 189, 248, 0.9)', isFury ? 3.5 : 2.6);
+          spawnParticles(g.x + g.dirX * 22, g.y + g.dirY * 22, isFury ? '#ffffff' : '#a5f3fc', isFury ? 28 : 18, isFury ? 290 : 220, 4.2);
+          spawnFloatingText(g.x + g.dirX * 52, g.y + g.dirY * 36, isFury ? '狂澜泄洪!!' : '高压激流!', isFury ? '#ffffff' : '#67e8f9', isFury ? 17 : 14);
+        } else {
+          sfx.playGateToggle(true, false);
+          spawnFloatingText(g.x, g.y - 24, '水压未足 · 缓流开闸', '#94a3b8', 11.5);
+        }
+      } else {
+        sfx.playGateToggle(false, false);
+        spawnParticles(g.x, g.y, '#94a3b8', 8, 85, 2.5);
+        spawnFloatingText(g.x, g.y - 22, '闭闸蓄压', '#cbd5e1', 11.5);
+      }
+    }
+
+    function toggleValve(idx) {
+      if (state.mode !== 'playing' || state.paused) return;
+      const v = state.valves[idx];
+      if (!v) return;
+      sfx.init();
+
+      v.open = !v.open;
+      sfx.playGateToggle(v.open, true);
+
+      if (v.open) {
+        // 计算对应侧供水压力（取相邻三门平均水压）
+        const supplyP = getSideSupplyPressure(idx);
+        let doused = false;
+        for (const pid of v.paddyIds) {
+          const p = state.paddies[pid];
+          if (p.fire > 0 && supplyP >= 30) {
+            p.fire = 0;
+            p.splashGlow = 1.0;
+            doused = true;
+            // 灭火白色蒸汽云
+            spawnParticles(p.cx, p.cy, '#f8fafc', 24, 130, 5.2);
+            spawnParticles(p.cx, p.cy, '#67e8f9', 14, 150, 3.2);
+            spawnFloatingText(p.cx, p.cy - 18, '灭火水浪!', '#a5f3fc', 15);
+          }
+        }
+        if (doused) {
+          sfx.playSteamHiss();
+          // 轻微消耗对应侧外门水压
+          const gateIds = idx === 0 ? [3, 0, 2] : [1, 0, 2];
+          gateIds.forEach(gi => { state.gates[gi].pressure = Math.max(10, state.gates[gi].pressure - 7); });
+        } else {
+          spawnFloatingText(v.x, v.y - 24, '引水润田', '#6ee7b7', 11.5);
+        }
+      } else {
+        spawnFloatingText(v.x, v.y - 24, '闭阀防涝', '#fde68a', 11.5);
+      }
+    }
+
+    // 十三进士书院 · 【活水守望令】
+    function triggerAcademyOrder() {
+      if (state.mode !== 'playing' || state.paused) return;
+      sfx.init();
+
+      if (state.skillCharge < 100) {
+        spawnFloatingText(0, -36, `守望令蓄能 ${Math.floor(state.skillCharge)}%`, '#94a3b8', 12);
+        return;
+      }
+
+      state.skillCharge = 0;
+      state.skillReadyNotified = false;
+      state.riceShieldTimer = 6.0;
+
+      // 1. 四门瞬间满压 + 恢复耐久
+      for (const g of state.gates) {
+        g.pressure = 100;
+        g.hp = Math.min(g.maxHp, g.hp + 26);
+        g.culvertGlow = 1.0;
+        spawnRipple(g.x, g.y, 75, 'rgba(103, 232, 249, 0.9)', 2.5);
+      }
+
+      // 2. 扑灭一切火情 + 披上6秒金色护稻光晕 + 稳定水位
+      for (const p of state.paddies) {
+        if (p.fire > 0) {
+          p.fire = 0;
+          spawnParticles(p.cx, p.cy, '#f8fafc', 18, 120, 4.8);
+        }
+        p.moisture = Math.max(36, Math.min(68, p.moisture));
+        p.splashGlow = 1.0;
+        spawnRipple(p.cx, p.cy, 95, 'rgba(253, 224, 71, 0.85)', 2.4);
+      }
+
+      sfx.playPentatonic('skill');
+      state.shakeMag = Math.max(state.shakeMag, 7);
+      spawnRipple(0, 0, 340, 'rgba(56, 189, 248, 0.9)', 3.8);
+      spawnRipple(0, 0, 260, 'rgba(251, 191, 36, 0.9)', 3.0);
+      showEventBanner('十三进士 · 活水守望令', '四门满压 · 火患尽灭 · 城门修复 · 稻田金盾 6 秒', false);
+      updateHUD();
+    }
+
+    function getSideSupplyPressure(valveIdx) {
+      // 西阀(0)关联迎川[3]为主 + 镇山[0]/通市[2]；东阀(1)关联环海[1]为主 + 镇山[0]/通市[2]
+      const primary = valveIdx === 0 ? state.gates[3].pressure : state.gates[1].pressure;
+      const shared = (state.gates[0].pressure + state.gates[2].pressure) * 0.5;
+      return primary * 0.6 + shared * 0.4;
+    }
+
+    // =========================================================================
+    // 6. 敌船、火箭与【敌酋登高窥望】逻辑
+    // =========================================================================
+    function spawnEnemyShip(forcedGate = -1, forcedType = '', isRaid = false) {
+      const gateIdx = forcedGate >= 0 ? forcedGate : Math.floor(Math.random() * 4);
+      const gate = state.gates[gateIdx];
+
+      let type = forcedType;
+      if (!type) {
+        const r = Math.random();
+        if (state.playTime < 16) {
+          type = r < 0.78 ? 'skiff' : 'ram';
+        } else if (state.playTime < 45) {
+          type = r < 0.45 ? 'skiff' : (r < 0.73 ? 'ram' : 'fire');
+        } else {
+          type = r < 0.36 ? 'skiff' : (r < 0.68 ? 'ram' : 'fire');
+        }
+      }
+
+      // 避免场上火攻船过多造成视觉混乱
+      if (type === 'fire' && state.enemies.filter(e => e.type === 'fire' && !e.retreating).length >= 2) {
+        type = 'skiff';
+      }
+
+      const boost = state.endless ? 1.15 : 1.0;
+      const spec = {
+        skiff: { name: isRaid ? '突袭艇' : '快艇', hp: 52,  speed: isRaid ? 84 : 62, dps: 6,  len: 30, wid: 13, stopDist: 28 },
+        ram:   { name: '撞船', hp: 145, speed: 36, dps: 13, len: 43, wid: 19, stopDist: 32 },
+        fire:  { name: '火攻船', hp: 68, speed: 46, dps: 4, len: 35, wid: 15, stopDist: 146 }
+      }[type];
+
+      state.enemies.push({
+        id: Math.random().toString(36).slice(2),
+        type,
+        name: spec.name,
+        isRaid,
+        gateIdx,
+        x: gate.spawnX + (Math.random() - 0.5) * 10,
+        y: gate.spawnY + (Math.random() - 0.5) * 10,
+        hp: spec.hp * boost,
+        maxHp: spec.hp * boost,
+        speed: spec.speed * (state.endless ? 1.08 : 1),
+        dps: spec.dps,
+        len: spec.len,
+        wid: spec.wid,
+        stopDist: spec.stopDist,
+        ramTimer: 0.45,
+        fireCooldown: 2.3,
+        fireCharge: 0,
+        hitFlash: 0,
+        knockback: 0,
+        retreating: false,
+        wakePhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function launchFireArrow(ship) {
+      const gate = state.gates[ship.gateIdx];
+      const sorted = [...state.paddies].sort((a, b) =>
+        Math.hypot(a.cx - gate.x, a.cy - gate.y) - Math.hypot(b.cx - gate.x, b.cy - gate.y)
+      );
+      const nearTwo = sorted.slice(0, 2);
+      const target = nearTwo.find(p => p.fire < 20) || nearTwo[Math.floor(Math.random() * nearTwo.length)];
+
+      state.fireArrows.push({
+        sx: ship.x, sy: ship.y,
+        tx: target.cx + (Math.random() - 0.5) * 65,
+        ty: target.cy + (Math.random() - 0.5) * 38,
+        paddyId: target.id,
+        t: 0,
+        duration: 1.05
+      });
+      spawnParticles(ship.x, ship.y, '#fb923c', 7, 90, 2.5);
+    }
+
+    // 敌酋登高窥望状态机更新
+    function updateWatchtower(dt) {
+      const w = state.watch;
+      const wx = WORLD.watchtowerX, wy = WORLD.watchtowerY;
+
+      if (w.phase === 'cooldown') {
+        w.timer -= dt;
+        if (w.timer <= 0) {
+          w.phase = 'warning';
+          w.timer = w.warnDuration;
+          sfx.playWatchHorn();
+          showEventBanner('敌酋登高窥望！速稳稻田', '3 秒后探照光束将扫过四片水田，请灭明火、防干防涝', true);
+          setCommanderBark('登高远望，看永昌堡内粮田虚实！', 3.4);
+          spawnRipple(wx, wy, 120, 'rgba(251, 146, 60, 0.85)', 3);
+        }
+      } else if (w.phase === 'warning') {
+        w.timer -= dt;
+        // 瞄准起始角（瞄向东北与东南偏上方位）
+        w.beamAngle = Math.atan2(-190 - wy, 190 - wx);
+        if (w.timer <= 0) {
+          w.phase = 'sweeping';
+          w.sweepProgress = 0;
+          w.inspected = new Set();
+          w.passCount = 0;
+          w.failCount = 0;
+        }
+      } else if (w.phase === 'sweeping') {
+        w.sweepProgress += dt / w.sweepDuration;
+        // 光束从北偏东扫到南偏西，顺滑覆盖城内全部四片水田
+        const startAng = Math.atan2(-195 - wy, 170 - wx);
+        const endAng   = Math.atan2(195 - wy, -250 - wx);
+        const p = Math.min(1, w.sweepProgress);
+        // 缓动扫描更有压迫感
+        const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        w.beamAngle = startAng + (endAng - startAng) * ease;
+
+        // 检测光束中心线是否掠过尚未检定的水田
+        for (const pad of state.paddies) {
+          if (w.inspected.has(pad.id)) continue;
+          const padAng = Math.atan2(pad.cy - wy, pad.cx - wx);
+          // 因为 startAng > endAng 或 startAng < endAng，用差值接近 0 判定掠过
+          const angDiff = Math.abs(padAng - w.beamAngle);
+          if (angDiff < 0.055 || (p > 0.94)) {
+            inspectPaddy(pad);
+            w.inspected.add(pad.id);
+          }
+        }
+
+        if (w.sweepProgress >= 1) {
+          // 单次窥望结束：若四片水田全部通过检定，触发「四田皆丰 · 望田心怯」重创士气！
+          if (w.passCount === 4 && state.mode === 'playing') {
+            const bonusDmg = 10 + (state.riceAvg / 100) * 6;
+            state.morale = Math.max(0, state.morale - bonusDmg);
+            state.skillCharge = Math.min(100, state.skillCharge + 16);
+            state.deterCount++;
+            sfx.playInspectResult(true, true);
+            state.shakeMag = Math.max(state.shakeMag, 9);
+            showEventBanner('四田皆丰 · 望田心怯', `全城水田丰茂无瑕，敌军士气大挫 -${Math.round(bonusDmg)}%！`, false);
+            setCommanderBark('四面稻浪连片，久围必败……', 4.5);
+            spawnRipple(wx, wy, 160, 'rgba(253, 224, 71, 0.92)', 3.5);
+          } else if (w.failCount >= 2) {
+            setCommanderBark('城内农田受损，全军趁势急攻！', 4.0);
+          }
+
+          w.phase = 'cooldown';
+          w.timer = w.cooldown;
+
+          if (!state.endless && state.morale <= 0 && state.mode === 'playing') {
+            triggerVictoryCinematic();
+          }
+        }
+      }
+    }
+
+    function inspectPaddy(p) {
+      const shielded = state.riceShieldTimer > 0;
+      const isBurning = p.fire > 0;
+      const isDry = p.moisture < 25;
+      const isFlood = p.moisture > 78;
+      const passed = shielded || (!isBurning && !isDry && !isFlood);
+
+      p.inspectFlash = 1.0;
+      p.inspectPass = passed;
+
+      if (passed) {
+        state.watch.passCount++;
+        state.deterCount++;
+        // 稻浪越金黄，震慑士气越狠
+        const goldRatio = p.maturity / 100;
+        const dmg = 4.2 + goldRatio * 5.2;
+        state.morale = Math.max(0, state.morale - dmg);
+        state.skillCharge = Math.min(100, state.skillCharge + 6.5);
+
+        sfx.playInspectResult(true, false);
+        spawnStamp(p.cx, p.cy, '稻丰·慑敌', '#fde047', '#065f46');
+        spawnMoraleOrb(p.cx, p.cy, true, dmg);
+        spawnParticles(p.cx, p.cy, '#fde047', 14, 130, 3.2);
+
+        if (!state.endless && state.morale <= 0 && state.mode === 'playing') {
+          triggerVictoryCinematic();
+        }
+      } else {
+        state.watch.failCount++;
+        const reason = isBurning ? '火患·露怯' : (isDry ? '旱裂·露怯' : '涝淹·露怯');
+        state.morale = Math.min(100, state.morale + 4.5);
+
+        sfx.playInspectResult(false, false);
+        state.shakeMag = Math.max(state.shakeMag, 6);
+        spawnStamp(p.cx, p.cy, reason, '#fecaca', '#7f1d1d');
+        spawnMoraleOrb(p.cx, p.cy, false, 4.5);
+        spawnParticles(p.cx, p.cy, '#ef4444', 14, 130, 3.4);
+
+        // 敌军发现城内露怯，立刻从护城河刷出一艘高速突袭艇！
+        const raidGate = (p.id === 0 || p.id === 1) ? (Math.random() < 0.5 ? 3 : 0) : (Math.random() < 0.5 ? 1 : 2);
+        spawnEnemyShip(raidGate, 'skiff', true);
+      }
+    }
+
+    // =========================================================================
+    // 7. 特效生成辅助
+    // =========================================================================
+    function spawnParticles(x, y, color, count, speedMax = 150, sizeMax = 3.5) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 20 + Math.random() * speedMax;
+        const life = 0.25 + Math.random() * 0.45;
+        state.particles.push({
+          x, y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life, maxLife: life,
+          size: 1.4 + Math.random() * sizeMax,
+          color
+        });
+      }
+    }
+
+    function spawnRipple(x, y, maxR, color, lineWidth = 2.2) {
+      state.ripples.push({
+        x, y, r: 8, maxR,
+        life: 0.72, maxLife: 0.72,
+        color, lineWidth
+      });
+    }
+
+    function spawnFloatingText(x, y, text, color = '#fef08a', size = 13) {
+      state.floatingTexts.push({
+        x, y, vy: -34, text, color, size,
+        life: 1.15, maxLife: 1.15
+      });
+    }
+
+    function spawnStamp(x, y, text, fgColor, bgColor) {
+      state.stamps.push({
+        x, y, text, fgColor, bgColor,
+        life: 1.45, maxLife: 1.45
+      });
+    }
+
+    function spawnMoraleOrb(sx, sy, isGood, amount) {
+      state.moraleOrbs.push({
+        sx, sy,
+        tx: WORLD.watchtowerX,
+        ty: WORLD.watchtowerY,
+        isGood,
+        amount,
+        t: 0,
+        duration: 0.72
+      });
+    }
+
+    // =========================================================================
+    // 8. 核心模拟更新循环
+    // =========================================================================
+    function update(dt) {
+      state.time += dt;
+
+      if (state.paused) return;
+
+      // 震屏衰减
+      if (state.shakeMag > 0.1) {
+        state.shakeX = (Math.random() * 2 - 1) * state.shakeMag;
+        state.shakeY = (Math.random() * 2 - 1) * state.shakeMag;
+        state.shakeMag *= Math.pow(0.001, dt);
+      } else {
+        state.shakeMag = 0; state.shakeX = 0; state.shakeY = 0;
+      }
+
+      if (state.commanderBarkTimer > 0) state.commanderBarkTimer = Math.max(0, state.commanderBarkTimer - dt);
+
+      // 潮汐水岸平滑过渡 & 水车旋转
+      const curTide = TIDES[state.tideIndex];
+      state.currentMoatOffset += (curTide.moatOffset - state.currentMoatOffset) * Math.min(1, dt * 2.5);
+      const avgP = state.gates.reduce((s, g) => s + g.pressure, 0) / 4;
+      state.wheelAngle += dt * (0.9 + (avgP / 100) * 4.4);
+
+      // 闸门动画平滑插值
+      for (const g of state.gates) {
+        const target = g.open ? 1 : 0;
+        g.boltAnim += (target - g.boltAnim) * Math.min(1, dt * 14);
+        if (g.hitFlash > 0) g.hitFlash = Math.max(0, g.hitFlash - dt * 3);
+        if (g.surgeAnim > 0) g.surgeAnim = Math.max(0, g.surgeAnim - dt * 2.2);
+        if (g.culvertGlow > 0) g.culvertGlow = Math.max(0, g.culvertGlow - dt * 1.8);
+      }
+      for (const v of state.valves) {
+        const target = v.open ? 1 : 0;
+        v.anim += (target - v.anim) * Math.min(1, dt * 14);
+      }
+
+      updateFlowDots(dt, avgP);
+      updateVisualEffects(dt);
+
+      if (state.mode === 'victory_cinematic') {
+        for (const e of state.enemies) {
+          const g = state.gates[e.gateIdx];
+          e.x += g.dirX * 195 * dt;
+          e.y += g.dirY * 195 * dt;
+          e.wakePhase += dt * 14;
+        }
+        state.victoryTimer -= dt;
+        if (state.victoryTimer <= 0) {
+          showEndModal(true);
+        }
+        return;
+      }
+
+      if (state.mode !== 'playing') return;
+
+      if (state.hitStop > 0) {
+        state.hitStop -= dt;
+        return;
+      }
+
+      state.playTime += dt;
+      state.waveNum = 1 + Math.floor(state.playTime / 28);
+      if (state.riceShieldTimer > 0) state.riceShieldTimer = Math.max(0, state.riceShieldTimer - dt);
+
+      // 1. 东海潮汐周期循环
+      state.tideTimer -= dt;
+      if (state.tideTimer <= 0) {
+        state.tideIndex = (state.tideIndex + 1) % TIDES.length;
+        const nextTide = TIDES[state.tideIndex];
+        state.tideTimer = nextTide.duration;
+        showEventBanner(
+          `东海${nextTide.name}至`,
+          nextTide.id === 'high' ? '蓄压暴涨 1.6 倍！极易掀狂澜，注意闭阀防淹田'
+          : nextTide.id === 'low' ? '蓄压变缓、蒸发加快！善用闭闸暗渠调压与蓄水'
+          : '水势回稳，四门与稻田恢复均衡节奏',
+          false
+        );
+      }
+
+      // 2. 四座水门独立蓄压与暗渠跨城调压（守望相助）
+      const tide = TIDES[state.tideIndex];
+      for (const g of state.gates) {
+        if (!g.open) {
+          // 闭闸蓄压
+          g.pressure = Math.min(100, g.pressure + 10.8 * tide.pressureMult * dt);
+        } else {
+          // 开闸泄压
+          g.pressure = Math.max(0, g.pressure - (14.5 + g.pressure * 0.14) * dt);
+        }
+      }
+
+      // 暗渠跨城调压：当某闭合水门水压 > 72%，溢出的高压水自动生成发光青色光球驰援最危急或最低压水门
+      state.culvertCheckTimer -= dt;
+      if (state.culvertCheckTimer <= 0) {
+        state.culvertCheckTimer = 1.15;
+        for (let i = 0; i < 4; i++) {
+          const donor = state.gates[i];
+          if (donor.open || donor.pressure <= 72) continue;
+
+          // 寻找最需要驰援的目标水门（优先正遭敌人逼近/撞击且水压较低的水门）
+          let bestIdx = -1, bestScore = -999;
+          for (let j = 0; j < 4; j++) {
+            if (j === i) continue;
+            const cand = state.gates[j];
+            if (cand.pressure >= donor.pressure - 12 || cand.pressure >= 88) continue;
+            const underThreat = state.enemies.some(e => e.gateIdx === j && !e.retreating) ? 35 : 0;
+            const sc = (100 - cand.pressure) + underThreat;
+            if (sc > bestScore) { bestScore = sc; bestIdx = j; }
+          }
+
+          if (bestIdx >= 0) {
+            const transferAmt = 14;
+            donor.pressure = Math.max(58, donor.pressure - transferAmt * 0.72);
+            donor.culvertGlow = 0.9;
+            state.culvertOrbs.push({
+              fromIdx: i,
+              toIdx: bestIdx,
+              path: buildCulvertPath(i, bestIdx),
+              progress: 0,
+              amount: transferAmt
+            });
+            sfx.playCulvertTransfer();
+          }
+        }
+      }
+
+      // 推进暗渠水脉光球
+      for (let i = state.culvertOrbs.length - 1; i >= 0; i--) {
+        const orb = state.culvertOrbs[i];
+        orb.progress += dt * 1.45;
+        if (orb.progress >= 1) {
+          const target = state.gates[orb.toIdx];
+          target.pressure = Math.min(100, target.pressure + orb.amount);
+          target.culvertGlow = 1.0;
+          state.culvertTransfers++;
+          spawnRipple(target.x, target.y, 46, 'rgba(34, 211, 238, 0.85)', 2.2);
+          spawnParticles(target.x, target.y, '#67e8f9', 8, 95, 2.6);
+          spawnFloatingText(target.x, target.y - 26, '暗渠相济', '#67e8f9', 11.5);
+          state.culvertOrbs.splice(i, 1);
+        }
+      }
+
+      // 3. 四片城内水田：润田拔节 / 干裂 / 倒灌涝淹 / 引水灭火
+      let healthyCount = 0;
+      let fireCount = 0;
+      let floodCount = 0;
+      let dryCount = 0;
+      let maturitySum = 0;
+
+      for (const p of state.paddies) {
+        if (p.splashGlow > 0) p.splashGlow = Math.max(0, p.splashGlow - dt * 2.2);
+        if (p.inspectFlash > 0) p.inspectFlash = Math.max(0, p.inspectFlash - dt * 1.4);
+
+        const valve = state.valves[p.valveIdx];
+        const supplyP = getSideSupplyPressure(p.valveIdx);
+        const shielded = state.riceShieldTimer > 0;
+
+        // 蒸发 + 引水
+        const evap = (p.fire > 0 ? 8.2 : 3.6) * tide.evapMult;
+        let dMoist = -evap;
+        if (valve.open) {
+          const pour = (4.2 + supplyP * 0.135) * tide.pourMult;
+          dMoist += pour;
+
+          // 引水灭火持续判定
+          if (p.fire > 0 && supplyP >= 26) {
+            p.fire = Math.max(0, p.fire - (46 + supplyP * 0.48) * dt);
+            p.splashGlow = Math.max(p.splashGlow, 0.55);
+            if (Math.random() < 0.45) {
+              spawnParticles(p.cx + (Math.random() - 0.5) * 90, p.cy + (Math.random() - 0.5) * 50, '#f8fafc', 1, 55, 4.4);
+            }
+            sfx.playSteamHiss();
+          }
+        }
+
+        if (shielded) {
+          // 金色护稻光晕保护期间水位温和趋向最佳值 52%
+          p.moisture += (52 - p.moisture) * Math.min(1, dt * 2.5);
+          p.fire = 0;
+        } else {
+          p.moisture = Math.max(0, Math.min(100, p.moisture + dMoist * dt));
+        }
+
+        if (p.fire > 0) {
+          fireCount++;
+          p.fire = Math.min(100, p.fire + (p.moisture < 25 ? 7 : 2.5) * dt);
+          p.maturity = Math.max(0, p.maturity - 2.6 * dt);
+          if (Math.random() < 0.45) {
+            spawnParticles(p.cx + (Math.random() - 0.5) * 110, p.cy + (Math.random() - 0.5) * 60, Math.random() < 0.55 ? '#f97316' : '#1e293b', 1, 55, 3.6);
+          }
+        } else if (p.moisture >= 25 && p.moisture <= 78) {
+          healthyCount++;
+          // 健康润田：稻穗拔节变金
+          p.maturity = Math.min(100, p.maturity + 1.55 * dt);
+        } else if (p.moisture > 78) {
+          floodCount++;
+          p.maturity = Math.max(0, p.maturity - 0.75 * dt);
+        } else {
+          dryCount++;
+          p.maturity = Math.max(0, p.maturity - 0.85 * dt);
+        }
+
+        maturitySum += p.maturity;
+      }
+
+      state.riceAvg = maturitySum / 4;
+
+      // 稻浪达到里程碑（50% / 80%）响起五声清音提示
+      const nextTier = state.riceAvg >= 80 ? 2 : (state.riceAvg >= 50 ? 1 : 0);
+      if (nextTier > state.riceTierReached) {
+        state.riceTierReached = nextTier;
+        sfx.playPentatonic('tier');
+        spawnFloatingText(0, -68, nextTier === 2 ? '百亩稻浪金黄!' : '城内稻穗拔节!', '#fef08a', 15);
+      }
+
+      // 稻浪达 100% 直接压垮敌军士气触发「望田退敌」！
+      if (!state.endless && state.riceAvg >= 100 && state.mode === 'playing') {
+        triggerVictoryCinematic();
+        return;
+      }
+
+      // 4. 十三进士书院 · 活水守望令蓄能
+      state.skillCharge = Math.min(100, state.skillCharge + (3.2 + healthyCount * 1.35) * dt);
+      if (state.skillCharge >= 100 && !state.skillReadyNotified) {
+        state.skillReadyNotified = true;
+        sfx.playPentatonic('tier');
+        spawnRipple(0, 0, 88, 'rgba(251, 191, 36, 0.9)', 2.5);
+        spawnFloatingText(0, -40, '「活水守望令」已就绪 [Space]', '#fef08a', 14);
+      }
+
+      // 5. 敌酋登高窥望实时心理博弈
+      updateWatchtower(dt);
+
+      // 6. 高压激流 / 狂澜推进与冲船碰撞
+      for (let i = state.surges.length - 1; i >= 0; i--) {
+        const s = state.surges[i];
+        const step = s.speed * dt;
+        s.x += s.dirX * step;
+        s.y += s.dirY * step;
+        s.dist += step;
+
+        if (Math.random() < 0.9) {
+          const px = -s.dirY, py = s.dirX;
+          const off = (Math.random() - 0.5) * s.width;
+          spawnParticles(s.x + px * off, s.y + py * off, s.isFury ? '#ffffff' : '#a5f3fc', s.isFury ? 3 : 2, 120, s.isFury ? 4 : 3);
+        }
+
+        for (const e of state.enemies) {
+          if (e.gateIdx !== s.gateIdx || s.hitIds.has(e.id) || e.retreating) continue;
+          if (Math.hypot(e.x - s.x, e.y - s.y) < s.width * 0.72 + e.len * 0.5) {
+            s.hitIds.add(e.id);
+            e.hp -= s.damage;
+            e.hitFlash = 0.24;
+            e.knockback = s.isFury ? 340 : (195 + s.power * 110);
+            e.fireCharge = 0;
+
+            spawnParticles(e.x, e.y, '#e0f2fe', 16, 220, 3.6);
+            spawnParticles(e.x, e.y, '#ef4444', 6, 150, 2.8);
+            sfx.playShipSink();
+
+            if (e.hp <= 0) {
+              state.shipsSunk++;
+              spawnRipple(e.x, e.y, 58, 'rgba(103, 232, 249, 0.85)', 2.4);
+              spawnParticles(e.x, e.y, '#991b1b', 16, 200, 3.8);
+              spawnFloatingText(e.x, e.y - 20, s.isFury ? `狂澜碎${e.name}!` : `冲沉${e.name}!`, '#a5f3fc', 14);
+            } else {
+              spawnFloatingText(e.x, e.y - 20, `激流重创 -${s.damage}`, '#fde047', 13);
+            }
+          }
+        }
+
+        if (s.dist >= s.maxDist) state.surges.splice(i, 1);
+      }
+      state.enemies = state.enemies.filter(e => e.hp > 0);
+
+      // 7. 抛物线火箭飞行与点燃稻田
+      for (let i = state.fireArrows.length - 1; i >= 0; i--) {
+        const fa = state.fireArrows[i];
+        fa.t += dt;
+        const p = Math.min(1, fa.t / fa.duration);
+        const cx = fa.sx + (fa.tx - fa.sx) * p;
+        const cy = fa.sy + (fa.ty - fa.sy) * p - Math.sin(p * Math.PI) * 95;
+        if (Math.random() < 0.78) spawnParticles(cx, cy, '#fb923c', 1, 35, 2.4);
+
+        if (p >= 1) {
+          const pad = state.paddies[fa.paddyId];
+          if (state.riceShieldTimer > 0) {
+            spawnParticles(fa.tx, fa.ty, '#fde047', 12, 110, 3);
+            spawnFloatingText(pad.cx, pad.cy - 14, '金盾护稻!', '#fef08a', 13);
+          } else if (pad.moisture > 78) {
+            sfx.playSteamHiss();
+            spawnFloatingText(pad.cx, pad.cy - 14, '积水熄灭火箭', '#7dd3fc', 12);
+          } else {
+            pad.fire = Math.min(100, pad.fire + (pad.moisture < 25 ? 82 : 55));
+            sfx.playFireIgnite();
+            spawnParticles(fa.tx, fa.ty, '#f97316', 18, 135, 3.8);
+            spawnFloatingText(pad.cx, pad.cy - 18, `${pad.name}起火!`, '#fca5a5', 14);
+          }
+          state.fireArrows.splice(i, 1);
+        }
+      }
+
+      // 8. 敌船刷怪与行为
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        const maxShips = state.endless ? 10 : Math.min(9, 4 + Math.floor(state.playTime / 24));
+        if (state.enemies.length < maxShips) {
+          spawnEnemyShip();
+        }
+        const baseInt = Math.max(1.5, 3.05 - state.playTime * 0.015);
+        state.spawnTimer = baseInt * (0.8 + Math.random() * 0.4);
+      }
+
+      for (let i = state.enemies.length - 1; i >= 0; i--) {
+        const e = state.enemies[i];
+        const g = state.gates[e.gateIdx];
+        e.wakePhase += dt * 8.5;
+        if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+
+        if (e.knockback > 5) {
+          e.x += g.dirX * e.knockback * dt;
+          e.y += g.dirY * e.knockback * dt;
+          e.knockback *= Math.pow(0.02, dt);
+          continue;
+        }
+
+        const distToGate = (e.x - g.x) * g.dirX + (e.y - g.y) * g.dirY;
+        let spd = e.speed;
+        if (g.open && g.pressure > 18) {
+          spd *= Math.max(0.28, 1 - (g.pressure / 100) * (e.type === 'ram' ? 0.35 : 0.6));
+        }
+
+        if (e.type === 'fire' && distToGate <= e.stopDist) {
+          e.fireCooldown -= dt;
+          if (e.fireCooldown <= 1.0) e.fireCharge = 1 - Math.max(0, e.fireCooldown);
+          if (e.fireCooldown <= 0) {
+            launchFireArrow(e);
+            e.fireCooldown = 5.4;
+            e.fireCharge = 0;
+          }
+        } else if (distToGate > e.stopDist) {
+          e.x -= g.dirX * spd * dt;
+          e.y -= g.dirY * spd * dt;
+        } else {
+          if (g.open) {
+            const breach = e.type === 'ram' ? 28 : 16;
+            g.hp = Math.max(0, g.hp - breach);
+            g.hitFlash = 1.0;
+            state.shakeMag = Math.max(state.shakeMag, 9.5);
+            sfx.playGateRam();
+            spawnParticles(g.x, g.y, '#ef4444', 18, 175, 3.6);
+            spawnFloatingText(g.x, g.y - 24, `未闭闸遭突入 -${breach}`, '#fca5a5', 14);
+            state.enemies.splice(i, 1);
+            if (g.hp <= 0) { showEndModal(false, g.fullName); return; }
+          } else {
+            e.ramTimer -= dt;
+            if (e.ramTimer <= 0) {
+              e.ramTimer = 1.15;
+              g.hp = Math.max(0, g.hp - e.dps);
+              g.hitFlash = 0.85;
+              state.shakeMag = Math.max(state.shakeMag, e.type === 'ram' ? 5.5 : 3);
+              sfx.playGateRam();
+              spawnParticles(g.x + g.dirX * 14, g.y + g.dirY * 14, '#fb923c', 8, 95, 2.5);
+              if (g.hp <= 0) { showEndModal(false, g.fullName); return; }
+            }
+          }
+        }
+      }
+
+      updateWhisper(fireCount, floodCount, dryCount);
+      updateHUD();
+    }
+
+    function updateFlowDots(dt, avgP) {
+      const pNorm = avgP / 100;
+      for (const d of state.flowDots) {
+        if (d.lane < 4) {
+          const g = state.gates[d.lane];
+          const gp = g.pressure / 100;
+          const spd = g.open ? (0.45 + gp * 0.95) : (0.14 + gp * 0.22);
+          d.t = (d.t + spd * dt) % 1;
+        } else {
+          const v = state.valves[d.lane < 6 ? 0 : 1];
+          const spd = v.open ? (0.32 + pNorm * 0.72) : 0.03;
+          d.t = (d.t + spd * dt) % 1;
+        }
+      }
+    }
+
+    function updateVisualEffects(dt) {
+      for (let i = state.moraleOrbs.length - 1; i >= 0; i--) {
+        const mo = state.moraleOrbs[i];
+        mo.t += dt;
+        const p = Math.min(1, mo.t / mo.duration);
+        const cx = mo.sx + (mo.tx - mo.sx) * p;
+        const cy = mo.sy + (mo.ty - mo.sy) * p - Math.sin(p * Math.PI) * 70;
+        if (Math.random() < 0.75) {
+          spawnParticles(cx, cy, mo.isGood ? '#fde047' : '#ef4444', 1, 35, 2.5);
+        }
+        if (p >= 1) {
+          spawnRipple(mo.tx, mo.ty, 74, mo.isGood ? 'rgba(52, 211, 153, 0.9)' : 'rgba(239, 68, 68, 0.9)', 2.8);
+          spawnFloatingText(mo.tx, mo.ty - 32, mo.isGood ? `士气 -${Math.round(mo.amount)}%` : `士气 +${Math.round(mo.amount)}%`, mo.isGood ? '#6ee7b7' : '#fca5a5', 13);
+          state.moraleOrbs.splice(i, 1);
+        }
+      }
+
+      for (let i = state.stamps.length - 1; i >= 0; i--) {
+        state.stamps[i].life -= dt;
+        if (state.stamps[i].life <= 0) state.stamps.splice(i, 1);
+      }
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+        pt.vx *= 0.93; pt.vy *= 0.93;
+        pt.life -= dt;
+        if (pt.life <= 0) state.particles.splice(i, 1);
+      }
+      for (let i = state.ripples.length - 1; i >= 0; i--) {
+        const rp = state.ripples[i];
+        rp.life -= dt;
+        const p = 1 - rp.life / rp.maxLife;
+        rp.r = 8 + (rp.maxR - 8) * (1 - Math.pow(1 - p, 2.2));
+        if (rp.life <= 0) state.ripples.splice(i, 1);
+      }
+      for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatingTexts[i];
+        ft.y += ft.vy * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+      }
+    }
+
+    // 前 5 秒轻量化高亮引导 + 关键紧急提醒
+    function updateWhisper(fireCount, floodCount, dryCount) {
+      const el = dom.whisperPill;
+      if (state.watch.phase === 'warning') {
+        el.textContent = '⚠ 敌酋即将登高窥望！立刻扑灭火情、稳住四片水田';
+        el.className = 'whisper-pill alert';
+        return;
+      }
+      if (fireCount > 0) {
+        el.textContent = '🔥 水田起火！点击起火侧的 [Q / E] 引水闸引活水灭火';
+        el.className = 'whisper-pill alert';
+        return;
+      }
+      if (floodCount > 0) {
+        el.textContent = '🌊 水田涝淹！暂时关闭 [Q / E] 引水闸排水，谨防被敌酋窥望露怯';
+        el.className = 'whisper-pill alert';
+        return;
+      }
+      if (state.skillCharge >= 100) {
+        el.textContent = '✨ 十三进士「活水守望令」就绪！点击书院或按 [Space] 满压护稻';
+        el.className = 'whisper-pill';
+        return;
+      }
+      if (state.playTime < 6.5) {
+        el.textContent = '💡 敌艇逼近东·环海门！水压已呈澄蓝，点击「环海门」或按 [D] 泄洪冲船';
+        el.className = 'whisper-pill';
+        return;
+      }
+      if (dryCount > 0 && state.playTime < 22) {
+        el.textContent = '🌾 部分稻田偏干，开启 [Q / E] 引水润田迎击敌酋窥望';
+        el.className = 'whisper-pill';
+        return;
+      }
+      el.className = 'whisper-pill hidden-soft';
+    }
+
+    function updateHUD() {
+      const m = Math.max(0, Math.min(100, state.morale));
+      dom.hudMoraleVal.textContent = `${Math.round(m)}%`;
+      dom.hudMoraleBar.style.width = `${m}%`;
+
+      const r = Math.max(0, Math.min(100, state.riceAvg));
+      dom.hudRiceVal.textContent = `${Math.round(r)}%`;
+      dom.hudRiceBar.style.width = `${r}%`;
+
+      const tide = TIDES[state.tideIndex];
+      dom.tideBox.className = `tide-widget ${tide.cssClass}`;
+      dom.tideIcon.textContent = tide.icon;
+      dom.tideName.textContent = tide.name;
+      dom.tideTag.textContent = tide.tag;
+      dom.tideBarFill.style.width = `${Math.max(0, (state.tideTimer / tide.duration) * 100)}%`;
+      dom.tideBarFill.style.background = tide.barColor;
+
+      const mins = String(Math.floor(state.playTime / 60)).padStart(2, '0');
+      const secs = String(Math.floor(state.playTime % 60)).padStart(2, '0');
+      dom.hudWaveLabel.textContent = state.endless ? `无尽守望 · 第 ${state.waveNum} 潮` : `第 ${state.waveNum} 潮 · 守城时长`;
+      dom.hudTimeVal.textContent = `${mins}:${secs}`;
+    }
+
+    // =========================================================================
+    // 9. 东方水墨几何战术渲染管线
+    // =========================================================================
+    function waterColorByPressure(p) {
+      const t = Math.max(0, Math.min(1, p / 100));
+      if (t < 0.45) {
+        const k = t / 0.45;
+        return `rgb(${Math.round(13 + k * 9)}, ${Math.round(52 + k * 66)}, ${Math.round(78 + k * 74)})`;
+      } else if (t < 0.75) {
+        const k = (t - 0.45) / 0.3;
+        return `rgb(${Math.round(22 + k * 34)}, ${Math.round(118 + k * 78)}, ${Math.round(152 + k * 80)})`;
+      } else {
+        const k = (t - 0.75) / 0.25;
+        return `rgb(${Math.round(56 + k * 140)}, ${Math.round(196 + k * 54)}, ${Math.round(232 + k * 23)})`;
+      }
+    }
+
+    function drawRoundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x, y, w, h, r);
+      } else {
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+      }
+      ctx.closePath();
+    }
+
+    // 1. 地形等高线、护城河（随潮汐微涨落）与外水道
+    function drawOuterTerrainAndMoat() {
+      const hw = WORLD.width / 2 + 130;
+      const hh = WORLD.height / 2 + 130;
+      const fw = WORLD.fortHalfW;
+      const fh = WORLD.fortHalfH;
+      const moatPad = WORLD.moatWidth + state.currentMoatOffset;
+
+      // 墨青水墨山地基底
+      ctx.fillStyle = '#111e2a';
+      ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
+
+      // 四角水墨等高线山脊
+      ctx.strokeStyle = 'rgba(148, 179, 204, 0.075)';
+      ctx.lineWidth = 1.2;
+      [
+        { x: -495, y: -268, r: 155 },
+        { x: -485, y:  268, r: 145 },
+        { x:  480, y:  268, r: 148 },
+        { x: WORLD.watchtowerX, y: WORLD.watchtowerY, r: 175 }
+      ].forEach(h => {
+        for (let k = 1; k <= 3; k++) {
+          ctx.beginPath();
+          ctx.ellipse(h.x, h.y, h.r * (0.45 + k * 0.22), h.r * (0.31 + k * 0.16), -0.18, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+
+      // 护城河与四条外水道（潮汐涨潮更澄亮、落潮更深沉）
+      const tide = TIDES[state.tideIndex];
+      ctx.fillStyle = tide.id === 'high' ? '#0c2334' : (tide.id === 'low' ? '#08131d' : '#0a1926');
+      drawRoundRect(-(fw + moatPad), -(fh + moatPad), (fw + moatPad) * 2, (fh + moatPad) * 2, 18);
+      ctx.fill();
+
+      const laneW = 68 + state.currentMoatOffset * 0.7;
+      ctx.fillRect(-laneW / 2, -hh, laneW, hh * 2);
+      ctx.fillRect(-hw, -laneW / 2, hw * 2, laneW);
+
+      // 护城河石岸线
+      ctx.strokeStyle = tide.id === 'high' ? 'rgba(103, 232, 249, 0.36)' : 'rgba(100, 140, 170, 0.26)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      // NW
+      ctx.moveTo(-hw, -laneW / 2); ctx.lineTo(-(fw + moatPad), -laneW / 2);
+      ctx.lineTo(-(fw + moatPad), -(fh + moatPad)); ctx.lineTo(-laneW / 2, -(fh + moatPad)); ctx.lineTo(-laneW / 2, -hh);
+      // NE
+      ctx.moveTo(laneW / 2, -hh); ctx.lineTo(laneW / 2, -(fh + moatPad));
+      ctx.lineTo(fw + moatPad, -(fh + moatPad)); ctx.lineTo(fw + moatPad, -laneW / 2); ctx.lineTo(hw, -laneW / 2);
+      // SE
+      ctx.moveTo(hw, laneW / 2); ctx.lineTo(fw + moatPad, laneW / 2);
+      ctx.lineTo(fw + moatPad, fh + moatPad); ctx.lineTo(laneW / 2, fh + moatPad); ctx.lineTo(laneW / 2, hh);
+      // SW
+      ctx.moveTo(-laneW / 2, hh); ctx.lineTo(-laneW / 2, fh + moatPad);
+      ctx.lineTo(-(fw + moatPad), fh + moatPad); ctx.lineTo(-(fw + moatPad), laneW / 2); ctx.lineTo(-hw, laneW / 2);
+      ctx.stroke();
+
+      // 流动护城河水波
+      const waveSpeed = tide.id === 'high' ? 32 : (tide.id === 'low' ? 11 : 20);
+      const shift = (state.time * waveSpeed) % 40;
+      ctx.strokeStyle = tide.id === 'high' ? 'rgba(103, 232, 249, 0.22)' : 'rgba(56, 189, 248, 0.12)';
+      ctx.lineWidth = 1.3;
+      for (let i = -240; i <= 240; i += 52) {
+        ctx.beginPath();
+        ctx.moveTo(i + shift, -(fh + moatPad * 0.52)); ctx.lineTo(i + shift + 16, -(fh + moatPad * 0.52));
+        ctx.moveTo(i - shift, fh + moatPad * 0.52);    ctx.lineTo(i - shift + 16, fh + moatPad * 0.52);
+        ctx.stroke();
+      }
+      for (let j = -140; j <= 140; j += 52) {
+        ctx.beginPath();
+        ctx.moveTo(-(fw + moatPad * 0.52), j + shift); ctx.lineTo(-(fw + moatPad * 0.52), j + shift + 14);
+        ctx.moveTo(fw + moatPad * 0.52, j - shift);    ctx.lineTo(fw + moatPad * 0.52, j - shift + 14);
+        ctx.stroke();
+      }
+    }
+
+    // 2. 城池主体、动态分色十字水脉、暗渠虚线与四片水田
+    function drawFortressAndHydraulics() {
+      const fw = WORLD.fortHalfW;
+      const fh = WORLD.fortHalfH;
+      const wt = WORLD.wallThick;
+      const cw = WORLD.canalW;
+
+      // 城内青石底面
+      ctx.fillStyle = '#192633';
+      ctx.fillRect(-fw, -fh, fw * 2, fh * 2);
+
+      // 淡淡石板网格
+      ctx.strokeStyle = 'rgba(148, 179, 204, 0.06)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = -fw; x <= fw; x += 44) { ctx.moveTo(x, -fh); ctx.lineTo(x, fh); }
+      for (let y = -fh; y <= fh; y += 44) { ctx.moveTo(-fw, y); ctx.lineTo(fw, y); }
+      ctx.stroke();
+
+      // 四条独立渐变色主渠（直接反映各自水门水压：暗靛->澄蓝->白沫青）
+      // 北渠 [0]
+      ctx.fillStyle = waterColorByPressure(state.gates[0].pressure);
+      ctx.fillRect(-cw / 2, -fh, cw, fh);
+      // 东渠 [1]
+      ctx.fillStyle = waterColorByPressure(state.gates[1].pressure);
+      ctx.fillRect(0, -cw / 2, fw, cw);
+      // 南渠 [2]
+      ctx.fillStyle = waterColorByPressure(state.gates[2].pressure);
+      ctx.fillRect(-cw / 2, 0, cw, fh);
+      // 西渠 [3]
+      ctx.fillStyle = waterColorByPressure(state.gates[3].pressure);
+      ctx.fillRect(-fw, -cw / 2, fw, cw);
+
+      // 东西两条上下引水支渠
+      state.valves.forEach((v, idx) => {
+        const sp = getSideSupplyPressure(idx);
+        ctx.fillStyle = v.open ? waterColorByPressure(sp) : '#0f202c';
+        ctx.fillRect(v.x - 7, -96, 14, 192);
+        ctx.strokeStyle = 'rgba(148, 179, 204, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(v.x - 7, -96, 14, 192);
+      });
+
+      // 中央书院水枢圆池
+      const avgP = state.gates.reduce((s, g) => s + g.pressure, 0) / 4;
+      ctx.fillStyle = waterColorByPressure(avgP);
+      ctx.beginPath();
+      ctx.arc(0, 0, WORLD.basinR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#4c6175';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 渠内流速粒子（流速与色泽直观呈现水压）
+      drawFlowDots();
+
+      // 四片城内百亩水田
+      drawRicePaddies();
+
+      // 永昌堡四面青灰砖墙与城垛
+      const gap = 36;
+      ctx.fillStyle = '#384757';
+      ctx.strokeStyle = '#62788f';
+      ctx.lineWidth = 2;
+      [
+        [-fw - wt / 2, -fh - wt / 2, fw + wt / 2 - gap, wt],
+        [gap, -fh - wt / 2, fw + wt / 2 - gap, wt],
+        [-fw - wt / 2, fh - wt / 2, fw + wt / 2 - gap, wt],
+        [gap, fh - wt / 2, fw + wt / 2 - gap, wt],
+        [-fw - wt / 2, -fh + wt / 2, wt, fh - wt / 2 - gap],
+        [-fw - wt / 2, gap, wt, fh - wt / 2 - gap],
+        [fw - wt / 2, -fh + wt / 2, wt, fh - wt / 2 - gap],
+        [fw - wt / 2, gap, wt, fh - wt / 2 - gap]
+      ].forEach(([x, y, w, h]) => {
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+      });
+
+      // 城墙内侧发光虚线「暗渠」拓扑（守望相助水脉）
+      ctx.save();
+      ctx.strokeStyle = state.culvertOrbs.length > 0 ? 'rgba(103, 232, 249, 0.55)' : 'rgba(56, 189, 248, 0.24)';
+      ctx.lineWidth = state.culvertOrbs.length > 0 ? 2.4 : 1.6;
+      ctx.setLineDash([7, 7]);
+      ctx.lineDashOffset = -state.time * 24;
+      ctx.strokeRect(-(fw - 18), -(fh - 18), (fw - 18) * 2, (fh - 18) * 2);
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 暗渠跨城调压发光青色水脉光球
+      for (const orb of state.culvertOrbs) {
+        const pt = samplePolyline(orb.path, orb.progress);
+        const g = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, 18);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.45, 'rgba(34, 211, 238, 0.9)');
+        g.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 四角敌台角楼
+      [[-fw, -fh], [fw, -fh], [fw, fh], [-fw, fh]].forEach(([cx, cy]) => {
+        ctx.fillStyle = '#46586b';
+        ctx.strokeStyle = '#859db5';
+        ctx.lineWidth = 2;
+        drawRoundRect(cx - 17, cy - 17, 34, 34, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.8)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function samplePolyline(pts, progress) {
+      const segs = pts.length - 1;
+      const scaled = Math.max(0, Math.min(segs - 0.0001, progress * segs));
+      const idx = Math.floor(scaled);
+      const localT = scaled - idx;
+      const a = pts[idx], b = pts[idx + 1];
+      return { x: a.x + (b.x - a.x) * localT, y: a.y + (b.y - a.y) * localT };
+    }
+
+    function drawFlowDots() {
+      for (const d of state.flowDots) {
+        let x = 0, y = 0, alpha = 0.6, col = '#67e8f9';
+        if (d.lane < 4) {
+          const g = state.gates[d.lane];
+          const maxLen = (d.lane === 1 || d.lane === 3) ? (WORLD.fortHalfW - WORLD.basinR) : (WORLD.fortHalfH - WORLD.basinR);
+          const dist = WORLD.basinR + d.t * maxLen;
+          const px = -g.dirY, py = g.dirX;
+          x = g.dirX * dist + px * d.offset;
+          y = g.dirY * dist + py * d.offset;
+          col = g.pressure >= 75 ? '#ffffff' : (g.pressure >= 45 ? '#a5f3fc' : '#38bdf8');
+          alpha = g.open ? 0.85 : (0.25 + (g.pressure / 100) * 0.55);
+        } else {
+          const isWest = d.lane < 6;
+          const isNorth = d.lane % 2 === 0;
+          const v = state.valves[isWest ? 0 : 1];
+          if (!v.open) continue;
+          x = v.x + d.offset * 0.22;
+          y = (isNorth ? -1 : 1) * (16 + d.t * 78);
+          alpha = 0.6;
+        }
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(x, y, d.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 3. 四片百亩水田（无数字视觉表达：干裂黄土 / 嫩绿 / 翠绿 / 金黄稻浪 / 浑浊涝淹 / 火焰黑烟 / 金盾光晕）
+    function drawRicePaddies() {
+      const shielded = state.riceShieldTimer > 0;
+      for (const p of state.paddies) {
+        const isDry = p.moisture < 25;
+        const isFlood = p.moisture > 78;
+        const isHealthy = !isDry && !isFlood && p.fire <= 0;
+
+        ctx.save();
+
+        // 田底色
+        let bg = '#1b3a2e';
+        let border = '#3c6655';
+        if (isDry) { bg = '#4c3621'; border = '#ca8a04'; }
+        else if (isFlood) { bg = '#103957'; border = '#38bdf8'; }
+        else if (p.maturity >= 65) { bg = '#333f1b'; border = '#eab308'; }
+
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = shielded ? '#fef08a' : (p.fire > 0 ? '#ef4444' : border);
+        ctx.lineWidth = (shielded || p.fire > 0 || p.inspectFlash > 0) ? 2.6 : 1.6;
+        drawRoundRect(p.x, p.y, p.w, p.h, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // 干旱龟裂纹
+        if (isDry && !shielded) {
+          ctx.strokeStyle = 'rgba(22, 13, 6, 0.62)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(p.x + 26, p.y + 24); ctx.lineTo(p.x + 58, p.y + 48); ctx.lineTo(p.x + 42, p.y + 82);
+          ctx.moveTo(p.x + 124, p.y + 28); ctx.lineTo(p.x + 150, p.y + 62); ctx.lineTo(p.x + 114, p.y + 92);
+          ctx.stroke();
+        }
+
+        // 涝淹浑浊水波
+        if (isFlood && !shielded) {
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+          ctx.lineWidth = 1.6;
+          const wave = Math.sin(state.time * 4.5 + p.id) * 6;
+          for (let ry = p.y + 24; ry < p.y + p.h - 14; ry += 22) {
+            ctx.beginPath();
+            ctx.moveTo(p.x + 16 + wave, ry);
+            ctx.quadraticCurveTo(p.cx, ry - 5, p.x + p.w - 16 + wave, ry);
+            ctx.stroke();
+          }
+        }
+
+        // 随风摇曳稻穗（干裂枯黄 -> 嫩绿 -> 翠绿 -> 金黄丰收稻浪）
+        const mNorm = p.maturity / 100;
+        let rC, gC, bC;
+        if (isDry && !shielded) {
+          rC = 175; gC = 136; bC = 72;
+        } else if (mNorm < 0.5) {
+          const k = mNorm / 0.5;
+          rC = Math.round(134 - k * 82);
+          gC = Math.round(239 - k * 28);
+          bC = Math.round(172 - k * 42);
+        } else {
+          const k = (mNorm - 0.5) / 0.5;
+          rC = Math.round(52 + k * 202);
+          gC = Math.round(211 - k * 15);
+          bC = Math.round(130 - k * 96);
+        }
+
+        ctx.strokeStyle = (isFlood && !shielded) ? 'rgba(56, 189, 248, 0.48)' : `rgb(${rC}, ${gC}, ${bC})`;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        const windAmp = (state.mode === 'victory_cinematic' || state.mode === 'victory') ? 7.8 : (isHealthy || shielded ? 4.4 : 1.4);
+
+        ctx.beginPath();
+        for (const st of p.stalks) {
+          const sway = Math.sin(state.time * 3.5 + st.phase + st.x * 0.024) * windAmp;
+          const hScale = (isFlood && !shielded) ? 0.42 : (0.58 + mNorm * 0.62);
+          ctx.moveTo(st.x, st.y);
+          ctx.quadraticCurveTo(st.x + sway * 0.5, st.y - st.h * 0.55 * hScale, st.x + sway, st.y - st.h * hScale);
+        }
+        ctx.stroke();
+
+        // 金色护稻光晕（活水守望令期间）
+        if (shielded) {
+          const pulse = 0.22 + 0.1 * Math.sin(state.time * 8);
+          ctx.fillStyle = `rgba(254, 240, 138, ${pulse})`;
+          drawRoundRect(p.x, p.y, p.w, p.h, 8);
+          ctx.fill();
+        }
+
+        // 灭火水花高光 / 窥望检定瞬间闪光
+        if (p.splashGlow > 0) {
+          ctx.fillStyle = `rgba(103, 232, 249, ${p.splashGlow * 0.3})`;
+          drawRoundRect(p.x, p.y, p.w, p.h, 8);
+          ctx.fill();
+        }
+        if (p.inspectFlash > 0) {
+          ctx.fillStyle = p.inspectPass
+            ? `rgba(253, 224, 71, ${p.inspectFlash * 0.36})`
+            : `rgba(239, 68, 68, ${p.inspectFlash * 0.42})`;
+          drawRoundRect(p.x, p.y, p.w, p.h, 8);
+          ctx.fill();
+        }
+
+        // 火焰特效
+        if (p.fire > 0) {
+          ctx.fillStyle = `rgba(239, 68, 68, ${0.22 + 0.14 * Math.sin(state.time * 14)})`;
+          drawRoundRect(p.x, p.y, p.w, p.h, 8);
+          ctx.fill();
+
+          for (let k = 0; k < 3; k++) {
+            const fx = p.x + 42 + k * 50;
+            const fy = p.cy + (k % 2 === 0 ? -6 : 12);
+            const fh = 17 + (p.fire / 100) * 14 + Math.sin(state.time * 16 + k * 2) * 4;
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.moveTo(fx - 10, fy + 8);
+            ctx.quadraticCurveTo(fx - 4, fy - fh, fx, fy - fh);
+            ctx.quadraticCurveTo(fx + 6, fy - fh * 0.6, fx + 10, fy + 8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.moveTo(fx - 5, fy + 7);
+            ctx.quadraticCurveTo(fx, fy - fh * 0.55, fx + 5, fy + 7);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // 左上角简洁状态角标 + 底部无数字健康水位标尺
+        const tag = shielded ? '金盾护稻' : p.fire > 0 ? '起火!' : isDry ? '干裂' : isFlood ? '涝淹' : (p.maturity >= 75 ? '金黄丰收' : '润田');
+        const col = shielded ? '#fef08a' : p.fire > 0 ? '#fca5a5' : isDry ? '#fcd34d' : isFlood ? '#7dd3fc' : (p.maturity >= 75 ? '#fde047' : '#86efac');
+
+        ctx.fillStyle = 'rgba(6, 14, 22, 0.78)';
+        drawRoundRect(p.x + 6, p.y + 6, 62, 18, 5);
+        ctx.fill();
+
+        ctx.font = '800 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = col;
+        ctx.fillText(tag, p.x + 37, p.y + 15);
+
+        // 底部直观水位色带（绿色标出 25%–78% 安全带，游标滑块指示当前水位）
+        const bx = p.x + 8, by = p.y + p.h - 11, bw = p.w - 16, bh = 5;
+        ctx.fillStyle = 'rgba(5, 11, 18, 0.85)';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.3)';
+        ctx.fillRect(bx + bw * 0.25, by, bw * 0.53, bh);
+        ctx.fillStyle = isDry ? '#f59e0b' : isFlood ? '#38bdf8' : '#34d399';
+        ctx.fillRect(bx, by, bw * (p.moisture / 100), bh);
+
+        ctx.restore();
+      }
+    }
+
+    // 4. 中央「十三进士书院 · 活水水车」
+    function drawCentralAcademy() {
+      const hovered = state.hoverTarget && state.hoverTarget.type === 'academy';
+      const ready = state.skillCharge >= 100;
+
+      ctx.save();
+      // 蓄能环
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, WORLD.basinR - 5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = ready ? '#fde047' : '#22d3ee';
+      ctx.lineWidth = ready ? 5 : 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, WORLD.basinR - 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (state.skillCharge / 100));
+      ctx.stroke();
+
+      // 活水水车旋转叶片
+      ctx.save();
+      ctx.rotate(state.wheelAngle);
+      ctx.strokeStyle = ready ? '#fbbf24' : '#b4834b';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+        ctx.lineTo(Math.cos(a) * 37, Math.sin(a) * 37);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 27, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 书院八角亭
+      const pulse = ready ? (1 + Math.sin(state.time * 6) * 0.065) : 1;
+      ctx.scale(pulse, pulse);
+
+      if (ready || hovered) {
+        const g = ctx.createRadialGradient(0, 0, 8, 0, 0, 50);
+        g.addColorStop(0, ready ? 'rgba(253, 224, 71, 0.58)' : 'rgba(56, 189, 248, 0.35)');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 50, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = ready ? '#482d0b' : '#1b2b3a';
+      ctx.strokeStyle = ready ? '#fef08a' : (hovered ? '#67e8f9' : '#94a3b8');
+      ctx.lineWidth = (ready || hovered) ? 2.5 : 1.8;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const r = 24;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '900 12px "STKaiti", "KaiTi", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = ready ? '#fef08a' : '#e2e8f0';
+      ctx.fillText(ready ? '守望令' : '十三进士', 0, -4);
+
+      ctx.font = '700 9px ui-monospace, monospace';
+      ctx.fillStyle = ready ? '#fde047' : '#7dd3fc';
+      ctx.fillText(ready ? '[Space]' : '书院', 0, 9);
+      ctx.restore();
+    }
+
+    // 5. 四座独立水压“上桥下闸”水门 + 东西引水闸
+    function drawGatesAndValves() {
+      state.gates.forEach((g, idx) => {
+        const hovered = state.hoverTarget && state.hoverTarget.type === 'gate' && state.hoverTarget.index === idx;
+        const horiz = Math.abs(g.dirX) > 0;
+        const canSurge = !g.open && g.pressure >= 45;
+        const isFury = !g.open && g.pressure >= 75;
+        const introPulse = state.mode === 'playing' && state.playTime < 5.5 && idx === 1;
+
+        ctx.save();
+        ctx.translate(g.x, g.y);
+
+        // 暗渠相济光晕 / 悬停圈 / 前5秒新手脉冲圈
+        if (hovered || g.culvertGlow > 0.05 || introPulse) {
+          const r = g.hitR + (introPulse ? 5 + Math.sin(state.time * 8) * 4 : 4);
+          ctx.strokeStyle = introPulse ? '#fef08a' : (g.culvertGlow > 0.05 ? `rgba(103, 232, 249, ${g.culvertGlow})` : (isFury ? '#ffffff' : '#67e8f9'));
+          ctx.lineWidth = introPulse ? 3 : 2.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // 上桥（木石拱桥）
+        ctx.fillStyle = '#795232';
+        ctx.strokeStyle = '#c49664';
+        ctx.lineWidth = 1.6;
+        if (horiz) drawRoundRect(-11, -34, 22, 68, 4);
+        else drawRoundRect(-34, -11, 68, 22, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // 下闸（木栓滑移开合动画：boltAnim 0=紧闭, 1=全开）
+        const split = g.boltAnim * 18;
+        if (g.boltAnim > 0.15) {
+          // 露出奔涌青色水光
+          ctx.fillStyle = isFury ? 'rgba(224, 252, 255, 0.88)' : 'rgba(34, 211, 238, 0.78)';
+          if (horiz) ctx.fillRect(-13, -15, 26, 30);
+          else ctx.fillRect(-15, -13, 30, 26);
+        }
+
+        // 左右/上下两扇闸板随 boltAnim 平滑开合
+        ctx.fillStyle = g.hitFlash > 0 ? '#ef4444' : (isFury ? '#0e7490' : '#2a3847');
+        ctx.strokeStyle = g.hitFlash > 0 ? '#fecaca' : (isFury ? '#ffffff' : (canSurge ? '#38bdf8' : '#b45309'));
+        ctx.lineWidth = 2.2;
+        if (horiz) {
+          drawRoundRect(-6, -24 - split * 0.45, 12, 24 - split * 0.4, 2); ctx.fill(); ctx.stroke();
+          drawRoundRect(-6, split * 0.85, 12, 24 - split * 0.4, 2); ctx.fill(); ctx.stroke();
+        } else {
+          drawRoundRect(-24 - split * 0.45, -6, 24 - split * 0.4, 12, 2); ctx.fill(); ctx.stroke();
+          drawRoundRect(split * 0.85, -6, 24 - split * 0.4, 12, 2); ctx.fill(); ctx.stroke();
+        }
+
+        // 独立水压迷你槽 + 独立血条 + 历史门名标签（紧贴水门，无需读数字也能看颜色判断）
+        const bx = g.dirX * 44 + (horiz ? 0 : 60);
+        const by = g.dirY * 32 + (horiz ? -38 : 0);
+
+        ctx.fillStyle = 'rgba(10, 20, 31, 0.92)';
+        ctx.strokeStyle = isFury ? '#ffffff' : (canSurge ? '#38bdf8' : 'rgba(148, 163, 184, 0.45)');
+        ctx.lineWidth = isFury ? 2 : 1.4;
+        drawRoundRect(bx - 38, by - 18, 76, 36, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '800 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(`[${g.key}] ${g.name}`, bx, by - 8);
+
+        // 水压条（带 45% / 75% 刻度点）
+        const pbX = bx - 30, pbY = by + 1, pbW = 60, pbH = 5;
+        ctx.fillStyle = 'rgba(4, 10, 18, 0.9)';
+        ctx.fillRect(pbX, pbY, pbW, pbH);
+        ctx.fillStyle = isFury ? '#ffffff' : (canSurge ? '#22d3ee' : '#0284c7');
+        ctx.fillRect(pbX, pbY, pbW * (g.pressure / 100), pbH);
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.fillRect(pbX + pbW * 0.45, pbY, 1.2, pbH);
+        ctx.fillRect(pbX + pbW * 0.75, pbY, 1.2, pbH);
+
+        // 血条
+        const hpY = by + 9;
+        ctx.fillStyle = 'rgba(4, 10, 18, 0.9)';
+        ctx.fillRect(pbX, hpY, pbW, 4);
+        ctx.fillStyle = g.hp < 35 ? '#ef4444' : (g.hp < 65 ? '#f59e0b' : '#34d399');
+        ctx.fillRect(pbX, hpY, pbW * (g.hp / g.maxHp), 4);
+
+        ctx.restore();
+      });
+
+      // 东西引水闸 [Q / E]
+      state.valves.forEach((v, idx) => {
+        const hovered = state.hoverTarget && state.hoverTarget.type === 'valve' && state.hoverTarget.index === idx;
+        const hasFire = v.paddyIds.some(id => state.paddies[id].fire > 0);
+
+        ctx.save();
+        ctx.translate(v.x, v.y);
+
+        if (hovered || hasFire) {
+          const r = v.hitR + (hasFire ? Math.sin(state.time * 10) * 3 : 2);
+          ctx.strokeStyle = hasFire ? '#ef4444' : '#fde047';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = v.open ? '#0e5260' : '#1e293b';
+        ctx.strokeStyle = v.open ? '#34d399' : '#f59e0b';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -21); ctx.lineTo(24, 0); ctx.lineTo(0, 21); ctx.lineTo(-24, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '900 12px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = v.open ? '#a7f3d0' : '#fde68a';
+        ctx.fillText(v.key, 0, -4);
+
+        ctx.font = '700 9.5px "PingFang SC", sans-serif';
+        ctx.fillStyle = v.open ? '#6ee7b7' : '#fcd34d';
+        ctx.fillText(v.open ? '引水' : '闭阀', 0, 8);
+        ctx.restore();
+      });
+    }
+
+    // 6. 右上山脊「敌酋望楼」、环形倒计时圈与琥珀红窥望探照光束
+    function drawWatchtowerAndBeam() {
+      const wx = WORLD.watchtowerX, wy = WORLD.watchtowerY;
+      const w = state.watch;
+      const morale = Math.max(0, state.morale);
+
+      // A. 窥望瞄准虚线（预警阶段）或琥珀红探照光束（扫描阶段）
+      if (state.mode === 'playing') {
+        if (w.phase === 'warning') {
+          ctx.save();
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.45 + 0.4 * Math.sin(state.time * 16)})`;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.lineTo(wx + Math.cos(w.beamAngle) * 760, wy + Math.sin(w.beamAngle) * 760);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        } else if (w.phase === 'sweeping') {
+          ctx.save();
+          ctx.translate(wx, wy);
+          ctx.rotate(w.beamAngle);
+          const len = 840;
+          const halfSpread = 0.145;
+
+          const grad = ctx.createLinearGradient(0, 0, len, 0);
+          grad.addColorStop(0, 'rgba(245, 158, 11, 0.48)');
+          grad.addColorStop(0.45, 'rgba(220, 38, 38, 0.24)');
+          grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, len, -halfSpread, halfSpread);
+          ctx.closePath();
+          ctx.fill();
+
+          // 光束中央犀利窥望扫描线
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(len * 0.92, 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // B. 敌酋望楼本体、环形窥望倒计时圈与战旗
+      ctx.save();
+      ctx.translate(wx, wy);
+
+      // 山顶台基
+      ctx.fillStyle = 'rgba(20, 32, 44, 0.9)';
+      ctx.strokeStyle = w.phase !== 'cooldown' ? '#f97316' : 'rgba(148, 163, 184, 0.34)';
+      ctx.lineWidth = w.phase !== 'cooldown' ? 2.4 : 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 66, 36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 环形窥望倒计时圈（直观展示距离下次登高窥望还有多久）
+      const ringR = 42;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      let ringRatio = 1;
+      let ringCol = '#f59e0b';
+      if (w.phase === 'cooldown') {
+        ringRatio = 1 - Math.max(0, Math.min(1, w.timer / w.cooldown));
+        ringCol = '#f59e0b';
+      } else if (w.phase === 'warning') {
+        ringRatio = 1;
+        ringCol = Math.floor(state.time * 10) % 2 === 0 ? '#ef4444' : '#fde047';
+      } else {
+        ringRatio = 1 - w.sweepProgress;
+        ringCol = '#ef4444';
+      }
+      ctx.strokeStyle = ringCol;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringRatio);
+      ctx.stroke();
+
+      // 木构望楼屋顶
+      ctx.fillStyle = '#2d1c20';
+      ctx.strokeStyle = '#b91c1c';
+      ctx.lineWidth = 2;
+      drawRoundRect(-18, -14, 36, 26, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // 敌军旌旗（随士气低垂）
+      const droop = state.mode === 'victory_cinematic' || state.mode === 'victory' ? 1.0 : (1 - morale / 100) * 0.4;
+      ctx.save();
+      ctx.translate(18, 6);
+      ctx.rotate(droop * 1.15);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(0, -34);
+      ctx.stroke();
+
+      const flut = Math.sin(state.time * 7.5) * 3;
+      ctx.fillStyle = morale > 30 ? '#dc2626' : '#7f1d1d';
+      ctx.beginPath();
+      ctx.moveTo(0, -34); ctx.lineTo(26, -28 + flut); ctx.lineTo(20, -18 + flut * 0.7); ctx.lineTo(0, -16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 标题与状态
+      ctx.font = '800 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = w.phase !== 'cooldown' ? '#fde047' : '#fca5a5';
+      ctx.fillText(w.phase === 'sweeping' ? '正在窥望!' : (w.phase === 'warning' ? '登高号角!' : '敌酋望楼'), 0, 56);
+
+      // 敌酋实时台词气泡
+      if (state.commanderBarkTimer > 0 && state.commanderBark) {
+        const a = Math.min(1, state.commanderBarkTimer * 1.5);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.font = '700 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+        const tw = ctx.measureText(state.commanderBark).width + 22;
+        ctx.fillStyle = 'rgba(13, 21, 31, 0.94)';
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.7)';
+        ctx.lineWidth = 1.4;
+        drawRoundRect(-tw / 2, -74, tw, 28, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef2f2';
+        ctx.fillText(state.commanderBark, 0, -56);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    // 7. 激流浪墙、敌船与火箭
+    function drawShipsAndSurges() {
+      // 激流浪墙
+      for (const s of state.surges) {
+        const ang = Math.atan2(s.dirY, s.dirX);
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(ang);
+
+        const grad = ctx.createLinearGradient(-62, 0, 20, 0);
+        grad.addColorStop(0, 'rgba(34, 211, 238, 0)');
+        grad.addColorStop(0.6, s.isFury ? 'rgba(165, 243, 252, 0.85)' : 'rgba(34, 211, 238, 0.72)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0.98)');
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(20, 0);
+        ctx.quadraticCurveTo(6, -s.width * 0.56, -58, -s.width * 0.44);
+        ctx.lineTo(-58, s.width * 0.44);
+        ctx.quadraticCurveTo(6, s.width * 0.56, 20, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = s.isFury ? 4 : 2.8;
+        ctx.beginPath();
+        ctx.arc(-4, 0, s.width * 0.45, -1.15, 1.15);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 敌船
+      for (const e of state.enemies) {
+        const g = state.gates[e.gateIdx];
+        const mx = e.retreating ? g.dirX : -g.dirX;
+        const my = e.retreating ? g.dirY : -g.dirY;
+        const ang = Math.atan2(my, mx);
+
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(ang);
+
+        // 水波尾迹
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
+        ctx.lineWidth = 1.6;
+        const wo = Math.sin(e.wakePhase) * 3;
+        ctx.beginPath();
+        ctx.moveTo(-e.len * 0.45, -4); ctx.lineTo(-e.len * 0.95, -10 + wo);
+        ctx.moveTo(-e.len * 0.45,  4); ctx.lineTo(-e.len * 0.95,  10 - wo);
+        ctx.stroke();
+
+        // 船身
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (e.type === 'ram' ? '#1c1917' : '#2d1219');
+        ctx.strokeStyle = e.type === 'fire' ? '#fb923c' : (e.isRaid ? '#fde047' : '#ef4444');
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(e.len * 0.55, 0);
+        ctx.quadraticCurveTo(e.len * 0.2, -e.wid * 0.58, -e.len * 0.45, -e.wid * 0.42);
+        ctx.lineTo(-e.len * 0.52, 0);
+        ctx.lineTo(-e.len * 0.45, e.wid * 0.42);
+        ctx.quadraticCurveTo(e.len * 0.2, e.wid * 0.58, e.len * 0.55, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        if (e.type === 'ram') {
+          ctx.fillStyle = '#94a3b8';
+          ctx.beginPath();
+          ctx.moveTo(e.len * 0.74, 0); ctx.lineTo(e.len * 0.38, -6); ctx.lineTo(e.len * 0.38, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#b91c1c';
+          ctx.fillRect(-5, -e.wid * 0.7, 7, e.wid * 1.4);
+        } else if (e.type === 'fire') {
+          const gr = 8 + e.fireCharge * 13;
+          const fg = ctx.createRadialGradient(8, 0, 1, 8, 0, gr);
+          fg.addColorStop(0, '#fef08a');
+          fg.addColorStop(0.5, 'rgba(249, 115, 22, 0.72)');
+          fg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(8, 0, gr, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = e.isRaid ? '#f97316' : '#dc2626';
+          ctx.beginPath();
+          ctx.moveTo(4, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 受损血条
+        if (!e.retreating && e.hp < e.maxHp) {
+          const bw = 34;
+          ctx.fillStyle = 'rgba(0,0,0,0.75)';
+          ctx.fillRect(e.x - bw / 2, e.y - 22, bw, 4);
+          ctx.fillStyle = '#f87171';
+          ctx.fillRect(e.x - bw / 2, e.y - 22, bw * Math.max(0, e.hp / e.maxHp), 4);
+        }
+      }
+
+      // 抛物线火箭
+      for (const fa of state.fireArrows) {
+        const p = Math.min(1, fa.t / fa.duration);
+        const cx = fa.sx + (fa.tx - fa.sx) * p;
+        const cy = fa.sy + (fa.ty - fa.sy) * p - Math.sin(p * Math.PI) * 95;
+        const pp = Math.max(0, p - 0.06);
+        const px = fa.sx + (fa.tx - fa.sx) * pp;
+        const py = fa.sy + (fa.ty - fa.sy) * pp - Math.sin(pp * Math.PI) * 95;
+
+        ctx.save();
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(px, py); ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 8. 顶层流光球、书法印章、粒子与「望田退敌」胜利演出
+    function drawTopEffects() {
+      // 飞向望楼的翡翠金光 / 血红流光球
+      for (const mo of state.moraleOrbs) {
+        const p = Math.min(1, mo.t / mo.duration);
+        const cx = mo.sx + (mo.tx - mo.sx) * p;
+        const cy = mo.sy + (mo.ty - mo.sy) * p - Math.sin(p * Math.PI) * 70;
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 20);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.4, mo.isGood ? 'rgba(52, 211, 153, 0.95)' : 'rgba(239, 68, 68, 0.95)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 涟漪
+      for (const rp of state.ripples) {
+        const a = Math.max(0, rp.life / rp.maxLife);
+        ctx.save();
+        ctx.strokeStyle = rp.color;
+        ctx.globalAlpha = a;
+        ctx.lineWidth = rp.lineWidth;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 粒子
+      for (const pt of state.particles) {
+        const a = Math.max(0, pt.life / pt.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * (0.4 + 0.6 * a), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 窥望检定书法印章反馈
+      for (const st of state.stamps) {
+        const p = 1 - st.life / st.maxLife;
+        const alpha = st.life < 0.4 ? st.life / 0.4 : 1;
+        const scale = p < 0.14 ? (1.35 - p * 2.5) : 1.0;
+
+        ctx.save();
+        ctx.translate(st.x, st.y - p * 18);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = alpha;
+
+        ctx.fillStyle = st.bgColor;
+        ctx.strokeStyle = st.fgColor;
+        ctx.lineWidth = 2.2;
+        drawRoundRect(-56, -18, 112, 36, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '900 17px "STKaiti", "KaiTi", "Songti SC", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = st.fgColor;
+        ctx.fillText(st.text, 0, 1);
+        ctx.restore();
+      }
+
+      // 飘字
+      for (const ft of state.floatingTexts) {
+        const a = Math.max(0, ft.life / ft.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.font = `900 ${ft.size}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = 'rgba(6, 13, 21, 0.88)';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      // 「望田退敌」大印章演出
+      if (state.mode === 'victory_cinematic') {
+        const elapsed = 2.7 - state.victoryTimer;
+        const scale = elapsed < 0.24 ? (1.55 - elapsed * 2.3) : 1.0;
+        const alpha = Math.min(1, elapsed * 4);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.scale(scale, scale);
+
+        ctx.fillStyle = 'rgba(9, 18, 28, 0.84)';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 4;
+        drawRoundRect(-184, -58, 368, 116, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '900 56px "STKaiti", "KaiTi", "Songti SC", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fef08a';
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 24;
+        ctx.fillText('望田退敌', 0, -7);
+
+        ctx.shadowBlur = 0;
+        ctx.font = '700 14px "PingFang SC", sans-serif';
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillText('见堡内水田丰足，敌酋士气崩溃、全军遂退', 0, 36);
+        ctx.restore();
+      }
+    }
+
+    function render() {
+      ctx.save();
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+      ctx.clearRect(0, 0, view.width, view.height);
+
+      ctx.translate(
+        view.offsetX + state.shakeX * view.scale,
+        view.offsetY + state.shakeY * view.scale
+      );
+      ctx.scale(view.scale, view.scale);
+
+      drawOuterTerrainAndMoat();
+      drawFortressAndHydraulics();
+      drawCentralAcademy();
+      drawGatesAndValves();
+      drawShipsAndSurges();
+      drawWatchtowerAndBeam();
+      drawTopEffects();
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 10. 键鼠与触控交互绑定
+    // =========================================================================
+    function hitTest(wx, wy) {
+      if (Math.hypot(wx, wy) <= WORLD.basinR - 4) {
+        return { type: 'academy', index: 0 };
+      }
+      for (let i = 0; i < state.gates.length; i++) {
+        const g = state.gates[i];
+        if (Math.hypot(wx - g.x, wy - g.y) <= g.hitR + 14) {
+          return { type: 'gate', index: i };
+        }
+      }
+      for (let i = 0; i < state.valves.length; i++) {
+        const v = state.valves[i];
+        if (Math.hypot(wx - v.x, wy - v.y) <= v.hitR + 10) {
+          return { type: 'valve', index: i };
+        }
+      }
+      return null;
+    }
+
+    function activateAt(clientX, clientY) {
+      if (state.mode !== 'playing' || state.paused) return;
+      const pt = clientToWorld(clientX, clientY);
+      const hit = hitTest(pt.x, pt.y);
+      if (!hit) return;
+      if (hit.type === 'gate') toggleGate(hit.index);
+      else if (hit.type === 'valve') toggleValve(hit.index);
+      else if (hit.type === 'academy') triggerAcademyOrder();
+    }
+
+    function bindEvents() {
+      window.addEventListener('resize', resizeCanvas);
+
+      canvas.addEventListener('mousemove', (e) => {
+        const pt = clientToWorld(e.clientX, e.clientY);
+        state.hoverTarget = hitTest(pt.x, pt.y);
+        canvas.style.cursor = (state.mode === 'playing' && !state.paused && state.hoverTarget) ? 'pointer' : 'default';
+      });
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (e.button === 0) activateAt(e.clientX, e.clientY);
+      });
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0 && state.mode === 'playing' && !state.paused) {
+          e.preventDefault();
+          activateAt(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        const c = e.code;
+        if (c === 'Space') e.preventDefault();
+        if (c === 'KeyP' || c === 'Escape') { togglePause(); return; }
+        if (state.mode !== 'playing' || state.paused) return;
+
+        // 0:北镇山(W) 1:东环海(D) 2:南通市(S) 3:西迎川(A)
+        if (c === 'KeyW') toggleGate(0);
+        else if (c === 'KeyD') toggleGate(1);
+        else if (c === 'KeyS') toggleGate(2);
+        else if (c === 'KeyA') toggleGate(3);
+        else if (c === 'KeyQ') toggleValve(0);
+        else if (c === 'KeyE') toggleValve(1);
+        else if (c === 'Space') triggerAcademyOrder();
+      });
+
+      dom.btnStart.addEventListener('click', () => resetGame(true));
+      dom.btnRestart.addEventListener('click', () => resetGame(true));
+      dom.btnQuickRestart.addEventListener('click', () => resetGame(true));
+      dom.btnEndless.addEventListener('click', () => enterEndlessMode());
+      dom.btnPause.addEventListener('click', () => togglePause());
+      dom.btnResume.addEventListener('click', () => togglePause());
+
+      dom.btnMute.addEventListener('click', () => {
+        const muted = sfx.toggleMute();
+        dom.svgSoundOn.style.display = muted ? 'none' : 'block';
+        dom.svgSoundOff.style.display = muted ? 'block' : 'none';
+      });
+    }
+
+    // =========================================================================
+    // 11. 主循环启动
+    // =========================================================================
+    let lastTs = 0;
+    function gameLoop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      lastTs = ts;
+
+      update(dt);
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      initFlowDots();
+      bindEvents();
+      resetGame(false);
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
