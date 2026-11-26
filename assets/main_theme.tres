@@ -1,7 +1,6 @@
-[gd_resource type="Theme" load_steps=2 format=3]
+[gd_resource type="Theme" format=3 uid="uid://ce7u11pxgisx1"]
 
-; 全局 UI 主题：随包分发的 Noto Sans SC 子集，Web 端不依赖系统字体。
-[ext_resource type="FontFile" path="res://assets/fonts/NotoSansSC-subset.ttf" id="1_sans"]
+[ext_resource type="FontFile" uid="uid://dvy6n3bfgnuy2" path="res://assets/fonts/NotoSansSC-subset.ttf" id="1_sans"]
 
 [resource]
 default_font = ExtResource("1_sans")
