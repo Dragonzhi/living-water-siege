@@ -1,0 +1,135 @@
+{
+	"schema_version": 1,
+	"id": "level_02",
+	"chapter": "第二章",
+	"name": "撞角惊涛",
+	"theme_mode": "day",
+	"night_fog": false,
+	"objective": "四门皆临敌。撞船会以撞角重创门体，楼船皮厚需狂澜方能冲沉；暗渠沿城墙环环相济。",
+	"quote": "潮头忽起，撞角破浪而来；四门守军皆握闸待令。",
+
+	"world": {
+		"width": 1280,
+		"height": 720
+	},
+	"fort": {
+		"center": [640, 372],
+		"half_size": [256, 178],
+		"wall_thickness": 22
+	},
+
+	"tide": {
+		"enabled": false,
+		"phases": [
+			{
+				"id": "normal", "name": "平潮", "tag": "水势均衡", "duration": 22,
+				"pressure_mult": 1.0, "pour_mult": 1.0, "evap_mult": 1.0, "moat_offset": 0
+			},
+			{
+				"id": "high", "name": "涨潮", "tag": "蓄压×1.6 · 防涝", "duration": 20,
+				"pressure_mult": 1.6, "pour_mult": 1.55, "evap_mult": 0.72, "moat_offset": 7
+			},
+			{
+				"id": "low", "name": "落潮", "tag": "蓄压慢 · 易干", "duration": 20,
+				"pressure_mult": 0.68, "pour_mult": 0.72, "evap_mult": 1.48, "moat_offset": -6
+			}
+		]
+	},
+	"watchtower": {
+		"enabled": true,
+		"x": 1048,
+		"y": 168,
+		"first_delay": 13.5,
+		"cooldown": 15.0,
+		"warning_duration": 2.4,
+		"sweep_duration": 4.8,
+		"beam_length": 900,
+		"beam_half_angle": 0.15
+	},
+	"waves": {
+		"enabled": true,
+		"opening_delay": 1.2,
+		"opening_gate": "gate_east",
+		"opening_type": "skiff",
+		"base_interval": 3.1,
+		"min_interval": 1.55,
+		"interval_decay": 0.014,
+		"max_ships": 6,
+		"composition": [
+			{ "type": "skiff", "weight": 1.0, "unlock_at": 0 },
+			{ "type": "ram", "weight": 0.85, "unlock_at": 8 },
+			{ "type": "heavy", "weight": 0.30, "unlock_at": 32 }
+		]
+	},
+
+	"morale_max": 100,
+	"repair": {
+		"enabled": false
+	},
+
+	"nodes": [
+		{
+			"id": "gate_north", "type": "gate", "name": "镇山", "full_name": "镇山门",
+			"shortcut": "W", "x": 640, "y": 194, "facing": [0, -1],
+			"enabled": true, "open": false, "pressure": 40, "durability": 95
+		},
+		{
+			"id": "gate_east", "type": "gate", "name": "环海", "full_name": "环海门",
+			"shortcut": "D", "x": 896, "y": 372, "facing": [1, 0],
+			"enabled": true, "open": false, "pressure": 62, "durability": 120
+		},
+		{
+			"id": "gate_south", "type": "gate", "name": "通市", "full_name": "通市门",
+			"shortcut": "S", "x": 640, "y": 550, "facing": [0, 1],
+			"enabled": true, "open": false, "pressure": 38, "durability": 95
+		},
+		{
+			"id": "gate_west", "type": "gate", "name": "迎川", "full_name": "迎川门",
+			"shortcut": "A", "x": 384, "y": 372, "facing": [-1, 0],
+			"enabled": true, "open": false, "pressure": 52, "durability": 120
+		},
+
+		{
+			"id": "valve_west", "type": "valve", "name": "西引水闸", "shortcut": "Q",
+			"x": 516, "y": 372, "open": true
+		},
+		{
+			"id": "valve_east", "type": "valve", "name": "东引水闸", "shortcut": "E",
+			"x": 764, "y": 372, "open": false
+		},
+
+		{
+			"id": "field_west", "type": "field", "name": "西畴", "rect": [424, 228, 176, 112],
+			"moisture": 44, "maturity": 16, "fire": 0
+		},
+		{
+			"id": "field_east", "type": "field", "name": "东畴", "rect": [688, 404, 176, 112],
+			"moisture": 48, "maturity": 18, "fire": 0
+		},
+
+		{
+			"id": "academy", "type": "academy", "name": "十三进士书院",
+			"x": 640, "y": 372, "charge": 30
+		}
+	],
+
+	"edges": [
+		{ "type": "culvert", "from": "gate_east", "to": "gate_north", "weight": 1.0, "bidirectional": true },
+		{ "type": "culvert", "from": "gate_north", "to": "gate_west", "weight": 1.0, "bidirectional": true },
+		{ "type": "culvert", "from": "gate_west", "to": "gate_south", "weight": 1.0, "bidirectional": true },
+		{ "type": "culvert", "from": "gate_south", "to": "gate_east", "weight": 1.0, "bidirectional": true },
+		{ "type": "feeder", "from": "gate_west", "to": "valve_west", "weight": 1.0 },
+		{ "type": "feeder", "from": "gate_east", "to": "valve_east", "weight": 1.0 },
+		{ "type": "canal", "from": "valve_west", "to": "field_west", "weight": 1.0 },
+		{ "type": "canal", "from": "valve_east", "to": "field_east", "weight": 1.0 }
+	],
+
+	"guide": {
+		"intro": "撞船与楼船会优先撞击闭闸未破的水门；四门暗渠相通，可把高压水送往最危急处。",
+		"steps": [
+			"楼船血量厚，75% 狂澜才能稳定将其冲沉",
+			"城门出现裂缝时，可开闸放舟、亦可蓄压以激流清场",
+			"四门水压不必平均，危急门闭闸、安全门开闸引流"
+		]
+	}
+}

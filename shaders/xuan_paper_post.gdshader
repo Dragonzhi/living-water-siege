@@ -41,16 +41,16 @@ void fragment() {
 	vec2 v = (UV - 0.5) * 2.0;
 	float vignette = smoothstep(0.36, 1.28, length(v));
 
-	vec3 paper_tint = mix(vec3(0.94, 0.91, 0.85), vec3(0.075, 0.115, 0.17), night_mix);
-	vec3 ink_tint = mix(vec3(0.075, 0.095, 0.115), vec3(0.008, 0.018, 0.035), night_mix);
+	vec3 paper_tint = mix(vec3(0.94, 0.91, 0.85), vec3(0.070, 0.100, 0.150), night_mix);
+	vec3 ink_tint = mix(vec3(0.075, 0.095, 0.115), vec3(0.008, 0.016, 0.030), night_mix);
 
 	float grain_alpha = grain_strength * (0.30 + fibers * 0.70) + specks * 0.028;
-	float vignette_alpha = vignette * vignette_strength * (0.62 + night_mix * 0.9);
-	float night_wash = night_mix * (0.38 + vignette * 0.20);
+	float vignette_alpha = vignette * vignette_strength * (0.62 + night_mix * 0.75);
+	float night_wash = night_mix * (0.58 + vignette * 0.16);
 	float alpha = grain_alpha + vignette_alpha + night_wash;
 
 	vec3 color = mix(paper_tint, ink_tint, clamp(vignette * 0.72 + 0.06, 0.0, 1.0));
-	color = mix(color, vec3(0.045, 0.070, 0.110), night_mix);
+	color = mix(color, vec3(0.040, 0.060, 0.100), night_mix);
 	color += vec3(grain * 0.12);
-	COLOR = vec4(color, clamp(alpha, 0.0, 0.64));
+	COLOR = vec4(color, clamp(alpha, 0.0, 0.78));
 }

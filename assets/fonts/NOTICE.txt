@@ -1,0 +1,10 @@
+Living Water Sans / Living Water Serif are subsetted and renamed variants of
+Source Han Sans / Source Han Serif (distributed by Google as Noto Sans SC /
+Noto Serif SC), Copyright 2014-2021 Adobe (http://www.adobe.com/), licensed
+under the SIL Open Font License, Version 1.1.
+
+The subsets contain only the glyphs used by this project (plus common
+fallback glyphs for custom levels). They are not sold separately. The
+reserved font name "Source" is not used by the modified fonts.
+
+Full license: assets/fonts/OFL.txt

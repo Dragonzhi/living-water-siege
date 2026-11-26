@@ -1,0 +1,145 @@
+{
+	"schema_version": 1,
+	"id": "level_03",
+	"chapter": "第三章",
+	"name": "潮信两至",
+	"theme_mode": "day",
+	"night_fog": false,
+	"objective": "东海潮信涨落无常：涨潮蓄压快却易涝，落潮蓄压慢而田易干。看潮调闸，三畴皆丰。",
+	"quote": "早潮未退，晚潮又至；守城人须读懂水势的呼吸。",
+
+	"world": {
+		"width": 1280,
+		"height": 720
+	},
+	"fort": {
+		"center": [640, 372],
+		"half_size": [256, 178],
+		"wall_thickness": 22
+	},
+
+	"tide": {
+		"enabled": true,
+		"phases": [
+			{
+				"id": "normal", "name": "平潮", "tag": "水势均衡 · 18s", "duration": 18,
+				"pressure_mult": 1.0, "pour_mult": 1.0, "evap_mult": 1.0, "moat_offset": 0
+			},
+			{
+				"id": "high", "name": "涨潮", "tag": "蓄压×1.65 · 引水×1.5", "duration": 16,
+				"pressure_mult": 1.65, "pour_mult": 1.5, "evap_mult": 0.74, "moat_offset": 8
+			},
+			{
+				"id": "low", "name": "落潮", "tag": "蓄压×0.62 · 蒸发×1.5", "duration": 16,
+				"pressure_mult": 0.62, "pour_mult": 0.70, "evap_mult": 1.5, "moat_offset": -7
+			}
+		]
+	},
+	"watchtower": {
+		"enabled": true,
+		"x": 1048,
+		"y": 168,
+		"first_delay": 12.0,
+		"cooldown": 15.0,
+		"warning_duration": 2.5,
+		"sweep_duration": 4.8,
+		"beam_length": 900,
+		"beam_half_angle": 0.15
+	},
+	"waves": {
+		"enabled": true,
+		"opening_delay": 1.0,
+		"opening_gate": "gate_east",
+		"opening_type": "skiff",
+		"base_interval": 3.2,
+		"min_interval": 1.6,
+		"interval_decay": 0.014,
+		"max_ships": 6,
+		"composition": [
+			{ "type": "skiff", "weight": 1.0, "unlock_at": 0 },
+			{ "type": "ram", "weight": 0.7, "unlock_at": 6 },
+			{ "type": "heavy", "weight": 0.22, "unlock_at": 38 }
+		]
+	},
+
+	"morale_max": 100,
+	"repair": {
+		"enabled": false
+	},
+
+	"nodes": [
+		{
+			"id": "gate_north", "type": "gate", "name": "镇山", "full_name": "镇山门",
+			"shortcut": "W", "x": 640, "y": 194, "facing": [0, -1],
+			"enabled": true, "open": false, "pressure": 46, "durability": 100
+		},
+		{
+			"id": "gate_east", "type": "gate", "name": "环海", "full_name": "环海门",
+			"shortcut": "D", "x": 896, "y": 372, "facing": [1, 0],
+			"enabled": true, "open": false, "pressure": 58, "durability": 110
+		},
+		{
+			"id": "gate_south", "type": "gate", "name": "通市", "full_name": "通市门",
+			"shortcut": "S", "x": 640, "y": 550, "facing": [0, 1],
+			"enabled": false, "open": false, "pressure": 50, "durability": 100
+		},
+		{
+			"id": "gate_west", "type": "gate", "name": "迎川", "full_name": "迎川门",
+			"shortcut": "A", "x": 384, "y": 372, "facing": [-1, 0],
+			"enabled": true, "open": false, "pressure": 50, "durability": 110
+		},
+
+		{
+			"id": "valve_west", "type": "valve", "name": "西引水闸", "shortcut": "Q",
+			"x": 500, "y": 372, "open": true
+		},
+		{
+			"id": "valve_east", "type": "valve", "name": "东引水闸", "shortcut": "E",
+			"x": 780, "y": 372, "open": true
+		},
+		{
+			"id": "valve_north", "type": "valve", "name": "北引水闸", "shortcut": "T",
+			"x": 640, "y": 316, "open": false
+		},
+
+		{
+			"id": "field_north", "type": "field", "name": "北畴", "rect": [552, 214, 176, 78],
+			"moisture": 40, "maturity": 12, "fire": 0
+		},
+		{
+			"id": "field_west", "type": "field", "name": "西畴", "rect": [412, 390, 160, 90],
+			"moisture": 46, "maturity": 20, "fire": 0
+		},
+		{
+			"id": "field_east", "type": "field", "name": "东畴", "rect": [708, 390, 160, 90],
+			"moisture": 44, "maturity": 16, "fire": 0
+		},
+
+		{
+			"id": "academy", "type": "academy", "name": "十三进士书院",
+			"x": 640, "y": 372, "charge": 34
+		}
+	],
+
+	"edges": [
+		{ "type": "culvert", "from": "gate_east", "to": "gate_north", "weight": 1.0, "bidirectional": true },
+		{ "type": "culvert", "from": "gate_north", "to": "gate_west", "weight": 1.0, "bidirectional": true },
+		{ "type": "culvert", "from": "gate_west", "to": "gate_south", "weight": 1.0, "bidirectional": true },
+		{ "type": "culvert", "from": "gate_south", "to": "gate_east", "weight": 1.0, "bidirectional": true },
+		{ "type": "feeder", "from": "gate_west", "to": "valve_west", "weight": 1.0 },
+		{ "type": "feeder", "from": "gate_east", "to": "valve_east", "weight": 1.0 },
+		{ "type": "feeder", "from": "gate_north", "to": "valve_north", "weight": 1.0 },
+		{ "type": "canal", "from": "valve_west", "to": "field_west", "weight": 1.0 },
+		{ "type": "canal", "from": "valve_east", "to": "field_east", "weight": 1.0 },
+		{ "type": "canal", "from": "valve_north", "to": "field_north", "weight": 1.0 }
+	],
+
+	"guide": {
+		"intro": "涨潮时蓄压极快、引水也猛，谨防稻田过涝；落潮时田土易干，需提早闭阀保水。",
+		"steps": [
+			"潮信条会显示当前潮汐与剩余时间",
+			"涨潮适合闭闸蓄压，但引水闸开太久会淹田",
+			"落潮时蒸发加快，必要时闭闸保压、开闸润田"
+		]
+	}
+}

@@ -61,35 +61,21 @@ const NIGHT_LANTERN := Color("#FFB84D")
 const NIGHT_EMBER := Color("#FF7B33")
 
 # ---------------------------------------------------------------------------
-# 字体：优先 CJK 系统字体，Web 端由浏览器 fallback 兜底
+# 字体：随包分发的 Noto CJK 子集，保证 Web 端不依赖浏览器中文字体。
+# 等宽字体优先系统等宽，缺字时回退到随包 Sans 子集。
 # ---------------------------------------------------------------------------
-static var _sans_cache: SystemFont = null
-static var _serif_cache: SystemFont = null
+const SANS_FONT := preload("res://assets/fonts/NotoSansSC-subset.ttf")
+const SERIF_FONT := preload("res://assets/fonts/NotoSerifSC-subset.ttf")
+
 static var _mono_cache: SystemFont = null
 
 
 static func sans_font() -> Font:
-	if _sans_cache == null:
-		_sans_cache = SystemFont.new()
-		_sans_cache.font_names = PackedStringArray([
-			"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
-			"Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC",
-			"SimHei", "sans-serif",
-		])
-		_sans_cache.allow_system_fallback = true
-	return _sans_cache
+	return SANS_FONT
 
 
 static func serif_font() -> Font:
-	if _serif_cache == null:
-		_serif_cache = SystemFont.new()
-		_serif_cache.font_names = PackedStringArray([
-			"STKaiti", "KaiTi", "BiauKai", "Songti SC", "STSong",
-			"Noto Serif CJK SC", "Source Han Serif SC", "SimSun",
-			"Microsoft YaHei", "serif",
-		])
-		_serif_cache.allow_system_fallback = true
-	return _serif_cache
+	return SERIF_FONT
 
 
 static func mono_font() -> Font:
@@ -100,6 +86,8 @@ static func mono_font() -> Font:
 			"Noto Sans Mono CJK SC", "monospace",
 		])
 		_mono_cache.allow_system_fallback = true
+		var fallback_list: Array[Font] = [SANS_FONT]
+		_mono_cache.fallbacks = fallback_list
 	return _mono_cache
 
 

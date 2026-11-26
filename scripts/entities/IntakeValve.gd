@@ -57,7 +57,10 @@ func _draw() -> void:
 	if hovered:
 		DrawKit.bracket(self, Rect2(-34.0, -34.0, 68.0, 66.0), ThemePalette.AMBER, 10.0, 2.2)
 		var hint := "点击闭阀 · 防涝" if valve.is_open else "点击引水 · 润田"
-		var box := Rect2(-56.0, -92.0, 112.0, 22.0)
+		var hint_y: float = -92.0
+		if _labels_below():
+			hint_y = 58.0
+		var box := Rect2(-56.0, hint_y, 112.0, 22.0)
 		DrawKit.fill(self, box, ThemePalette.with_alpha(ThemePalette.INK, 0.92), 5.0, ThemePalette.AMBER, 1.2)
 		DrawKit.label_center(self, _font_sans, box.get_center(), hint, 10, ThemePalette.PAPER_LIGHT, 104.0)
 
@@ -123,7 +126,8 @@ func _draw_wheel() -> void:
 func _draw_labels() -> void:
 	var state_text := "引水" if valve.is_open else "闭阀"
 	var state_color := ThemePalette.JADE if valve.is_open else ThemePalette.AMBER
-	var pill := Rect2(-33.0, -54.0, 66.0, 21.0)
+	var pill_y: float = 38.0 if _labels_below() else -54.0
+	var pill := Rect2(-33.0, pill_y, 66.0, 21.0)
 	DrawKit.fill(self, Rect2(pill.position + Vector2(2.0, 3.0), pill.size), ThemePalette.SHADOW_SOFT, 4.0)
 	DrawKit.fill(self, pill, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.96), 4.0, ThemePalette.INK, 1.2)
 	draw_rect(Rect2(pill.position.x + 3.0, pill.position.y + 4.0, 3.0, pill.size.y - 8.0), state_color)
@@ -136,6 +140,11 @@ func _draw_labels() -> void:
 		ThemePalette.INK,
 		60.0
 	)
+
+
+func _labels_below() -> bool:
+	# 南侧引水闸贴近书院水车，名牌下挂以免遮住轮盘。
+	return valve != null and valve.position.y > 400.0
 
 
 func _has_fire() -> bool:

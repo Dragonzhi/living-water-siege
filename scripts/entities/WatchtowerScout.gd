@@ -115,7 +115,8 @@ func step(delta: float) -> void:
 
 
 func set_enemy_morale(value: float) -> void:
-	enemy_morale = clampf(value, 0.0, 100.0)
+	var max_morale: float = network.morale_max if network != null else 100.0
+	enemy_morale = clampf(value, 0.0, max_morale)
 
 
 func get_phase() -> StringName:
@@ -365,7 +366,8 @@ func _draw_tower() -> void:
 	draw_circle(Vector2(0.0, -64.0), 2.2, ThemePalette.CRIMSON)
 
 	# 敌军旌旗随士气低垂
-	var droop: float = (1.0 - enemy_morale / 100.0) * 0.45
+	var max_morale: float = network.morale_max if network != null else 100.0
+	var droop: float = (1.0 - enemy_morale / maxf(1.0, max_morale)) * 0.45
 	draw_set_transform(Vector2(24.0, 2.0), droop, Vector2.ONE)
 	draw_line(Vector2.ZERO, Vector2(0.0, -36.0), ThemePalette.PAPER_SHADE, 2.0, true)
 	var flutter: float = sin(_time * 7.5) * 2.5
@@ -375,7 +377,7 @@ func _draw_tower() -> void:
 		Vector2(19.0, -21.0 + flutter * 0.6),
 		Vector2(0.0, -19.0),
 	])
-	draw_colored_polygon(flag, ThemePalette.CRIMSON if enemy_morale > 30.0 else ThemePalette.CRIMSON_DEEP)
+	draw_colored_polygon(flag, ThemePalette.CRIMSON if enemy_morale > max_morale * 0.3 else ThemePalette.CRIMSON_DEEP)
 	flag.append(flag[0])
 	draw_polyline(flag, ThemePalette.INK, 1.2, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

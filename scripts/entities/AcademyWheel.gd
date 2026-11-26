@@ -187,6 +187,13 @@ func _draw_wheel() -> void:
 
 
 func _draw_label(ready: bool) -> void:
+	if _central_valve_nearby():
+		# 四阀关卡里南北引水闸贴近水车，改用左侧小印，避免与闸门名牌互叠。
+		DrawKit.seal(self, _font_serif, Rect2(-80.0, -68.0, 24.0, 24.0), "书", ThemePalette.CRIMSON, 13)
+		if ready:
+			draw_circle(Vector2(-68.0, -80.0), 2.4, ThemePalette.AMBER_LIGHT)
+		return
+
 	var tag_rect := Rect2(-48.0, -76.0, 96.0, 21.0)
 	DrawKit.fill(self, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.SHADOW_SOFT, 4.0)
 	DrawKit.fill(self, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
@@ -198,3 +205,15 @@ func _draw_label(ready: bool) -> void:
 	DrawKit.fill(self, Rect2(pill.position + Vector2(2.0, 3.0), pill.size), ThemePalette.SHADOW_SOFT, 4.0)
 	DrawKit.fill(self, pill, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.92), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.55), 1.0)
 	DrawKit.label_center(self, _font_sans, pill.get_center(), status, 9, status_color, 64.0)
+
+
+func _central_valve_nearby() -> bool:
+	if network == null or academy == null:
+		return false
+	for valve_id in network.valve_order:
+		var valve := network.get_valve(valve_id)
+		if valve == null:
+			continue
+		if absf(valve.position.x - academy.position.x) < 70.0 and absf(valve.position.y - academy.position.y) < 100.0:
+			return true
+	return false

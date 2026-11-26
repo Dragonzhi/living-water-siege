@@ -1,0 +1,68 @@
+{
+	"schema_version": 1,
+	"levels": [
+		{
+			"id": "level_01",
+			"chapter": "第一章",
+			"name": "引水入城",
+			"path": "res://data/levels/level_01.json",
+			"theme": "day",
+			"blurb": "闭闸蓄压，引水润田，学会以激流退敌。",
+			"endless": false
+		},
+		{
+			"id": "level_02",
+			"chapter": "第二章",
+			"name": "撞角惊涛",
+			"path": "res://data/levels/level_02.json",
+			"theme": "day",
+			"blurb": "四门皆临敌，撞船与楼船轮番叩关。",
+			"endless": false
+		},
+		{
+			"id": "level_03",
+			"chapter": "第三章",
+			"name": "潮信两至",
+			"path": "res://data/levels/level_03.json",
+			"theme": "day",
+			"blurb": "东海涨落无常，蓄压与防涝皆须随潮而变。",
+			"endless": false
+		},
+		{
+			"id": "level_04",
+			"chapter": "第四章",
+			"name": "火矢焚田",
+			"path": "res://data/levels/level_04.json",
+			"theme": "dusk",
+			"blurb": "火攻船隔岸射矢，单向暗渠只可顺流相济。",
+			"endless": false
+		},
+		{
+			"id": "level_05",
+			"chapter": "第五章",
+			"name": "中元夜守",
+			"path": "res://data/levels/level_05.json",
+			"theme": "lantern_night",
+			"blurb": "夜雾锁城，河灯照水，香火愿力助水车长转。",
+			"endless": false
+		},
+		{
+			"id": "level_06",
+			"chapter": "第六章",
+			"name": "四门终局",
+			"path": "res://data/levels/level_06.json",
+			"theme": "day",
+			"blurb": "潮、火、撞角齐至；闭门蓄压方能修补门体。",
+			"endless": false
+		},
+		{
+			"id": "endless",
+			"chapter": "无尽",
+			"name": "潮涌东海",
+			"path": "res://data/levels/endless.json",
+			"theme": "day",
+			"blurb": "敌军无穷无尽，看你能守住几潮风雨。",
+			"endless": true
+		}
+	]
+}

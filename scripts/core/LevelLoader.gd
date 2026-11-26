@@ -15,6 +15,8 @@ var valve_views: Dictionary = {}
 var field_views: Dictionary = {}
 var academy_view: AcademyWheel = null
 var watchtower_view: WatchtowerScout = null
+var lantern_night: LanternNight = null
+var _night_canvas: CanvasLayer = null
 
 var _actors: Node2D = null
 var _time: float = 0.0
@@ -68,6 +70,7 @@ func load_level(path: String) -> bool:
 	_hovered = {}
 	_build_views()
 	_build_water_surfaces()
+	_build_night_ambience()
 	queue_redraw()
 	return true
 
@@ -78,6 +81,7 @@ func _clear_actors() -> void:
 	field_views.clear()
 	academy_view = null
 	watchtower_view = null
+	_clear_night_ambience()
 	_clear_water_surfaces()
 	if _actors != null and is_instance_valid(_actors):
 		remove_child(_actors)
@@ -131,6 +135,41 @@ func _build_views() -> void:
 			_actors.add_child(tower)
 			tower.setup(network, tower_config)
 			watchtower_view = tower
+
+
+func get_night_layer() -> LanternNight:
+	return lantern_night
+
+
+func _build_night_ambience() -> void:
+	_clear_night_ambience()
+	if network == null:
+		return
+	var night_value: Variant = level_data.get("night", {})
+	var night_config: Dictionary = night_value if night_value is Dictionary else {}
+	var is_night: bool = network.theme_mode == &"lantern_night" or bool(level_data.get("night_fog", false))
+	if not is_night and not bool(night_config.get("enabled", false)):
+		return
+	var night := LanternNight.new()
+	_night_canvas = CanvasLayer.new()
+	_night_canvas.name = "NightFX"
+	_night_canvas.layer = 19
+	_night_canvas.follow_viewport_enabled = true
+	add_child(_night_canvas)
+	_night_canvas.add_child(night)
+	night.setup(network, night_config, fort_rect)
+	lantern_night = night
+
+
+func _clear_night_ambience() -> void:
+	if _night_canvas != null and is_instance_valid(_night_canvas):
+		remove_child(_night_canvas)
+		_night_canvas.queue_free()
+		_night_canvas = null
+		lantern_night = null
+	elif lantern_night != null and is_instance_valid(lantern_night):
+		lantern_night.queue_free()
+		lantern_night = null
 
 
 func add_dynamic_actor(node: Node2D) -> void:
@@ -742,6 +781,30 @@ func _draw_culvert_ring() -> void:
 	var active := network.get_transfers().size() > 0
 	var color := ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.62) if active else ThemePalette.ink_alpha(0.3)
 	DrawKit.dashed_polyline(self, path, color, 2.0 if active else 1.5, 9.0 if active else 7.0, 6.0, -_time * (42.0 if active else 16.0))
+	_draw_one_way_arrows(active)
+
+
+func _draw_one_way_arrows(active: bool) -> void:
+	for edge in network.get_culvert_edges():
+		if edge.bidirectional:
+			continue
+		var path := network.build_culvert_path(edge.from_id, edge.to_id)
+		if path.size() < 2:
+			continue
+		var arrow_color := ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.78) if active else ThemePalette.with_alpha(ThemePalette.INK, 0.4)
+		for fraction in [0.24, 0.5, 0.76]:
+			var point := DrawKit.sample_polyline(path, float(fraction))
+			var ahead := DrawKit.sample_polyline(path, minf(1.0, float(fraction) + 0.035))
+			var direction := (ahead - point).normalized()
+			if direction.length_squared() < 0.01:
+				continue
+			var perpendicular := Vector2(-direction.y, direction.x)
+			var arrow := PackedVector2Array([
+				point + direction * 6.5,
+				point - direction * 4.0 + perpendicular * 4.2,
+				point - direction * 4.0 - perpendicular * 4.2,
+			])
+			draw_colored_polygon(arrow, arrow_color)
 
 
 func _draw_walls() -> void:

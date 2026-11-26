@@ -1,12 +1,8 @@
 [gd_resource type="Theme" load_steps=2 format=3]
 
-; 全局 UI 主题：以系统中文字体作为占位。
-; 后续可替换为裁剪后的开源中文字体子集，不影响任何 UI 脚本。
-
-[sub_resource type="SystemFont" id="SystemFont_cjk"]
-font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "sans-serif")
-allow_system_fallback = true
+; 全局 UI 主题：随包分发的 Noto Sans SC 子集，Web 端不依赖系统字体。
+[ext_resource type="FontFile" path="res://assets/fonts/NotoSansSC-subset.ttf" id="1_sans"]
 
 [resource]
-default_font = SubResource("SystemFont_cjk")
+default_font = ExtResource("1_sans")
 default_font_size = 16

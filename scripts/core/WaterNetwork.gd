@@ -12,6 +12,7 @@ signal culvert_started(donor_id: StringName, target_id: StringName, path: Packed
 signal culvert_arrived(target_id: StringName, amount: float, path: PackedVector2Array)
 signal field_state_changed(field_id: StringName, previous_state: StringName, new_state: StringName)
 signal field_extinguished(field_id: StringName)
+signal field_ignited(field_id: StringName, amount: float)
 signal rice_milestone(tier: int)
 signal gate_damaged(gate_id: StringName, amount: float, durability: float)
 signal gate_destroyed(gate_id: StringName)
@@ -61,6 +62,7 @@ class Gate:
 	var hit_flash: float = 0.0
 	var surge_anim: float = 0.0
 	var culvert_glow: float = 0.0
+	var repairing: bool = false
 
 
 class Valve:
@@ -128,6 +130,11 @@ var world_size: Vector2 = Vector2(1280.0, 720.0)
 var fort_center: Vector2 = Vector2(640.0, 372.0)
 var fort_half: Vector2 = Vector2(256.0, 178.0)
 var wall_thickness: float = 22.0
+var mode: StringName = &"story"
+var morale_max: float = 100.0
+var repair_enabled: bool = false
+var repair_threshold: float = 55.0
+var repair_rate: float = 2.0
 
 # ---------------------------------------------------------------------------
 # 拓扑与模拟状态
@@ -187,6 +194,13 @@ func configure(data: Dictionary) -> bool:
 	theme_mode = StringName(str(data.get("theme_mode", "day")))
 	objective = str(data.get("objective", ""))
 	quote = str(data.get("quote", ""))
+	mode = StringName(str(data.get("mode", "story")))
+	morale_max = maxf(1.0, float(data.get("morale_max", 100.0)))
+
+	var repair: Dictionary = _as_dict(data.get("repair", {}))
+	repair_enabled = bool(repair.get("enabled", false))
+	repair_threshold = clampf(float(repair.get("pressure_threshold", 55.0)), 0.0, 100.0)
+	repair_rate = maxf(0.0, float(repair.get("rate", 2.0)))
 
 	var world: Dictionary = _as_dict(data.get("world", {}))
 	if not world.is_empty():
@@ -270,6 +284,11 @@ func reset_state() -> void:
 	theme_mode = &"day"
 	objective = ""
 	quote = ""
+	mode = &"story"
+	morale_max = 100.0
+	repair_enabled = false
+	repair_threshold = 55.0
+	repair_rate = 2.0
 	tide_pressure_mult = 1.0
 	tide_pour_mult = 1.0
 	tide_evap_mult = 1.0
@@ -423,6 +442,10 @@ func _step_gates(delta: float) -> void:
 				100.0,
 				gate.pressure + PRESSURE_FILL_RATE * tide_pressure_mult * delta
 			)
+		gate.repairing = false
+		if repair_enabled and not gate.is_open and gate.pressure >= repair_threshold and gate.durability < gate.max_durability:
+			gate.durability = minf(gate.max_durability, gate.durability + repair_rate * delta)
+			gate.repairing = true
 
 
 func _step_culvert(delta: float) -> void:
@@ -587,6 +610,25 @@ func cast_living_water_order() -> bool:
 		field.inspect_flash = 0.0
 	guardian_order_cast.emit()
 	return true
+
+
+func ignite_field(field_id: StringName, amount: float) -> bool:
+	## 火矢 / 火攻点燃稻田。金盾期间免疫。
+	var field := get_field(field_id)
+	if field == null or amount <= 0.0:
+		return false
+	if rice_shield_timer > 0.0:
+		return false
+	var was_burning := field.fire > 0.0
+	field.fire = clampf(maxf(field.fire, 8.0) + amount, 0.0, 100.0)
+	field.splash_glow = 0.8
+	if not was_burning:
+		field_ignited.emit(field_id, amount)
+	return true
+
+
+func is_endless() -> bool:
+	return mode == &"endless"
 
 
 func damage_gate(gate_id: StringName, amount: float) -> float:

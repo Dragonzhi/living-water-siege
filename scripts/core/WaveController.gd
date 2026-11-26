@@ -25,6 +25,8 @@ const DEFAULT_TIDE_PHASES := [
 var network: WaterNetwork = null
 
 var waves_enabled: bool = false
+var endless: bool = false
+var endless_escalation: int = 0
 var play_time: float = 0.0
 var wave_number: int = 1
 var alive_count: int = 0
@@ -57,9 +59,11 @@ func setup(p_network: WaterNetwork, level_data: Dictionary) -> void:
 	play_time = 0.0
 	wave_number = 1
 	alive_count = 0
+	endless_escalation = 0
 
 	var waves: Dictionary = _as_dict(level_data.get("waves", {}))
 	waves_enabled = bool(waves.get("enabled", false))
+	endless = bool(waves.get("endless", false)) or (p_network != null and p_network.is_endless())
 	base_interval = float(waves.get("base_interval", 3.2))
 	min_interval = float(waves.get("min_interval", 1.7))
 	interval_decay = float(waves.get("interval_decay", 0.012))
@@ -114,12 +118,27 @@ func step(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer > 0.0:
 		return
-	if alive_count < max_ships:
+	if alive_count < effective_max_ships():
 		var gate_id := _random_gate()
 		if gate_id != &"":
 			spawn_requested.emit(_choose_type(), gate_id, false)
 	var interval: float = maxf(min_interval, base_interval - play_time * interval_decay)
+	if endless:
+		interval *= pow(0.92, float(endless_escalation))
 	spawn_timer = interval * _rng.randf_range(0.8, 1.2)
+
+
+func effective_max_ships() -> int:
+	return mini(9, max_ships + endless_escalation)
+
+
+func escalate_endless() -> void:
+	## 无尽模式：敌军士气溃散后，下一潮更凶。
+	if not endless:
+		return
+	endless_escalation = mini(8, endless_escalation + 1)
+	min_interval = maxf(0.85, min_interval * 0.95)
+	base_interval = maxf(min_interval, base_interval * 0.93)
 
 
 func _step_tide(delta: float) -> void:

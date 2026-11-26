@@ -36,6 +36,15 @@ func unlock() -> void:
 	player.play()
 
 
+func _exit_tree() -> void:
+	for player in _players:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+	_players.clear()
+	_streams.clear()
+
+
 func set_muted(value: bool) -> void:
 	_muted = value
 	var game_state := get_node_or_null("/root/GameState")
@@ -98,6 +107,10 @@ func play_fire() -> void:
 	play(&"fire", -8.0, 1.0)
 
 
+func play_fire_arrow() -> void:
+	play(&"fire_arrow", -7.0, 1.0)
+
+
 func play_gate_ram() -> void:
 	play(&"gate_ram", -5.0, 1.0)
 
@@ -139,6 +152,7 @@ func _build_streams() -> void:
 	_streams[&"chime_bad"] = _synth_chime(false)
 	_streams[&"steam"] = _synth_steam()
 	_streams[&"fire"] = _synth_fire()
+	_streams[&"fire_arrow"] = _synth_fire_arrow()
 	_streams[&"gate_ram"] = _synth_gate_ram()
 	_streams[&"skill"] = _synth_skill()
 	_streams[&"victory"] = _synth_victory()
@@ -328,6 +342,28 @@ func _synth_fire() -> AudioStreamWAV:
 		if _rng.randf() < 0.012:
 			crackle = _rng.randf_range(0.25, 0.8)
 		samples[i] = (lowpass * 1.1 + crackle * noise) * env * 0.38
+	return _make_wav(samples)
+
+
+func _synth_fire_arrow() -> AudioStreamWAV:
+	var duration := 0.52
+	var count := int(duration * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var lowpass := 0.0
+	var highpass := 0.0
+	for i in range(count):
+		var t := float(i) / float(SAMPLE_RATE)
+		var p: float = clampf(t / duration, 0.0, 1.0)
+		var env: float = sin(p * PI) * (1.0 - p * 0.45)
+		var noise := _rng.randf_range(-1.0, 1.0)
+		lowpass = lerpf(lowpass, noise, 0.18)
+		highpass = noise - lowpass
+		var whistle: float = sin(TAU * (980.0 - 520.0 * p) * t) * 0.12
+		var crackle := 0.0
+		if _rng.randf() < 0.02:
+			crackle = _rng.randf_range(0.2, 0.6)
+		samples[i] = (highpass * 0.22 + lowpass * 0.18 + whistle + crackle * noise) * env * 0.55
 	return _make_wav(samples)
 
 

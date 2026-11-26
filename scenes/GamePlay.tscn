@@ -57,7 +57,7 @@ theme = ExtResource("7_theme")
 script = ExtResource("6_hud")
 
 [node name="PostFX" type="CanvasLayer" parent="."]
-layer = 100
+layer = 18
 
 [node name="PaperPost" type="ColorRect" parent="PostFX"]
 layout_mode = 3

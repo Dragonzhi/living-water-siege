@@ -53,8 +53,10 @@ func get_nameplate_rect() -> Rect2:
 		var side: float = 1.0 if gate.facing.x >= 0.0 else -1.0
 		return Rect2(-66.0 + side * 64.0, 56.0, 132.0, 54.0)
 	if gate.facing.y < 0.0:
-		return Rect2(-66.0, -110.0, 132.0, 54.0)
-	return Rect2(-66.0, 56.0, 132.0, 54.0)
+		# 北门：上方是 HUD 顶栏，名牌改挂门内左侧城墙上。
+		return Rect2(-166.0, -30.0, 132.0, 54.0)
+	# 南门：下方被 HUD 底栏占据，名牌改挂门内左侧，避免遮挡。
+	return Rect2(-166.0, 4.0, 132.0, 54.0)
 
 
 func _is_horizontal() -> bool:
@@ -271,6 +273,16 @@ func _draw_nameplate() -> void:
 		hp_color = ThemePalette.AMBER
 	draw_rect(Rect2(hp_rect.position, Vector2(hp_rect.size.x * hp_ratio, hp_rect.size.y)), hp_color)
 	draw_rect(hp_rect, ThemePalette.with_alpha(ThemePalette.INK, 0.55), false, 1.0)
+
+	# 闭门蓄压修补中：牌角一枚青绿「修」印
+	if gate.repairing:
+		var badge := Vector2(plate.end.x - 13.0, plate.position.y + 12.0)
+		draw_circle(badge, 8.5, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.92))
+		draw_arc(badge, 8.5, 0.0, TAU, 18, ThemePalette.JADE, 1.2, true)
+		draw_line(badge + Vector2(-3.6, 0.0), badge + Vector2(3.6, 0.0), ThemePalette.JADE.darkened(0.22), 1.6, true)
+		draw_line(badge + Vector2(0.0, -3.6), badge + Vector2(0.0, 3.6), ThemePalette.JADE.darkened(0.22), 1.6, true)
+		var pulse: float = 0.35 + 0.2 * sin(_time * 6.0)
+		draw_circle(badge, 12.0, ThemePalette.with_alpha(ThemePalette.JADE_LIGHT, pulse * 0.22))
 
 
 func _status_text() -> String:

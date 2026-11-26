@@ -1,8 +1,9 @@
 extends Node2D
-## 阶段 2 的游戏主控：
-## 水网模拟 + 敌船波次 + 望楼窥望 + 潮汐 + 活水守望令 + 胜负结算。
+## 游戏主控：
+## 关卡载入 + 水网模拟 + 敌船波次 + 望楼窥望 + 潮汐 + 火矢 + 夜守环境 + 胜负结算。
 
-const LEVEL_PATH := "res://data/levels/level_01.json"
+const MENU_SCENE := "res://scenes/MainMenu.tscn"
+const GAMEPLAY_SCENE := "res://scenes/GamePlay.tscn"
 
 enum RunMode { PLAYING, VICTORY_CINEMATIC, VICTORY, DEFEAT }
 
@@ -22,34 +23,67 @@ var paused: bool = false
 var debug_visible: bool = false
 var morale: float = 100.0
 var wave_number: int = 1
+var endless: bool = false
+var level_path: String = ""
 
 var _boats: Array[EnemyBoat] = []
 var _surges: Array[WaterSurge] = []
+var _arrows: Array[FireArrow] = []
+var _lantern_night: LanternNight = null
 var _culvert_toast_cooldown: float = 0.0
 var _victory_timer: float = 0.0
 var _tide_moat_offset: float = 0.0
 var _first_spawn_seen: bool = false
+var _heavy_warned: bool = false
 var _skill_ready_notified: bool = false
 var _low_gate_warned: Dictionary = {}
 var _audio_unlocked: bool = false
+var _blessing_toast_cooldown: float = 0.0
+var _morale_break_cooldown: float = 0.0
+var _next_level_id: String = ""
+var _next_level_path: String = ""
+var _next_level_label: String = ""
 
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
 	hud.pause_requested.connect(_toggle_pause)
 	hud.restart_requested.connect(restart_level)
-	if not level_loader.load_level(LEVEL_PATH):
+	hud.next_level_requested.connect(_on_next_level_requested)
+	hud.menu_requested.connect(_on_menu_requested)
+
+	var selection := GameState.take_pending_level()
+	level_path = str(selection.get("path", ""))
+	if level_path == "" or not FileAccess.file_exists(level_path):
+		level_path = GameState.current_level_path
+	if level_path == "" or not FileAccess.file_exists(level_path):
+		level_path = LevelCatalog.path_for(GameState.current_level_id)
+
+	if not level_loader.load_level(level_path):
 		hud.show_toast("误", "关卡载入失败", "请查看调试面板或编辑器输出", true)
 		return
 	network = level_loader.network
 	watchtower = level_loader.watchtower_view
+	_lantern_night = level_loader.get_night_layer()
+	endless = network.is_endless() or bool(selection.get("endless", false))
+	morale = network.morale_max
 
-	hud.set_level_info(network.chapter, network.level_name, network.objective)
-	GameState.set_current_level(String(network.level_id))
+	hud.set_night_mode(network.theme_mode == &"lantern_night")
+	hud.set_level_info(network.chapter, network.level_name, network.objective, endless)
+	hud.set_control_hints(network)
+	GameState.set_current_level(String(network.level_id), level_path)
+
+	var next_id := "" if endless else GameState.next_level_id(String(network.level_id))
+	if next_id != "":
+		_next_level_id = next_id
+		_next_level_path = LevelCatalog.path_for(next_id)
+		_next_level_label = "进入无尽守望" if LevelCatalog.is_endless(next_id) else "下一关"
+	hud.configure_end_actions(_next_level_path != "", _next_level_label)
 
 	network.culvert_started.connect(_on_culvert_started)
 	network.culvert_arrived.connect(_on_culvert_arrived)
 	network.field_state_changed.connect(_on_field_state_changed)
+	network.field_ignited.connect(_on_field_ignited)
 	network.rice_milestone.connect(_on_rice_milestone)
 	network.surge_requested.connect(_on_surge_requested)
 	network.gate_destroyed.connect(_on_gate_destroyed)
@@ -61,7 +95,9 @@ func _ready() -> void:
 		watchtower.sweep_finished.connect(_on_sweep_finished)
 		watchtower.set_enemy_morale(morale)
 		watchtower.bind_beam_overlay(scout_beam)
-	paper_post.set_night_mix(1.0 if network.theme_mode == &"lantern_night" else 0.0)
+	if _lantern_night != null:
+		_lantern_night.blessing_triggered.connect(_on_lantern_blessing)
+	paper_post.set_night_mix(_night_mix_for_theme(network.theme_mode))
 
 	wave_controller.setup(network, level_loader.level_data)
 	wave_controller.spawn_requested.connect(_on_spawn_requested)
@@ -77,7 +113,7 @@ func _ready() -> void:
 		bool(initial_tide.get("enabled", false))
 	)
 
-	hud.show_toast("引", "引水入城", network.objective, false)
+	hud.show_toast("引", network.level_name, network.objective, false)
 
 
 func _process(delta: float) -> void:
@@ -98,12 +134,15 @@ func _process(delta: float) -> void:
 			watchtower.step(delta)
 			watchtower.set_enemy_morale(morale)
 		wave_controller.step(delta)
+		if _lantern_night != null:
+			_lantern_night.step(delta, _boats)
 		_step_boats(delta)
+		_step_arrows(delta)
 		_cleanup_boats()
 		wave_controller.set_alive_count(_boats.size())
 		if mode == RunMode.PLAYING:
 			_step_surges(delta)
-			if network.get_average_maturity() >= 99.99:
+			if not endless and network.get_average_maturity() >= 99.99:
 				_begin_victory()
 	elif mode == RunMode.VICTORY_CINEMATIC:
 		_victory_timer -= delta
@@ -113,6 +152,10 @@ func _process(delta: float) -> void:
 
 	if _culvert_toast_cooldown > 0.0:
 		_culvert_toast_cooldown = maxf(0.0, _culvert_toast_cooldown - delta)
+	if _blessing_toast_cooldown > 0.0:
+		_blessing_toast_cooldown = maxf(0.0, _blessing_toast_cooldown - delta)
+	if _morale_break_cooldown > 0.0:
+		_morale_break_cooldown = maxf(0.0, _morale_break_cooldown - delta)
 
 	var wave_num: int = wave_controller.get_wave_number()
 	if wave_num != wave_number:
@@ -327,14 +370,50 @@ func _on_spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: b
 	boat.setup(enemy_type, gate, network, is_raid, randf_range(-26.0, 26.0))
 	boat.gate_attacked.connect(_on_boat_gate_attacked)
 	boat.breach_occurred.connect(_on_boat_breach)
+	boat.fire_arrow_requested.connect(_on_fire_arrow_requested)
 	_boats.append(boat)
 	fx.spawn_ripple(boat.position, ThemePalette.WATER_HIGH, 32.0, 0.45, 1.6)
 	fx.spawn_water_splash(boat.position)
 	if is_raid:
 		hud.show_toast("袭", "突袭艇来袭", "%s门外浪头急响，速闭水门御敌" % gate.display_name, true)
+	elif enemy_type == &"heavy" and not _heavy_warned:
+		_heavy_warned = true
+		hud.show_toast("楼", "楼船压境", "楼船门体厚重，需 75% 狂澜方能冲沉", true)
 	elif not _first_spawn_seen:
 		_first_spawn_seen = true
-		hud.show_toast("敌", "敌船来袭", "%s门外有快艇逼近，蓄压开闸可冲沉敌船" % gate.display_name, true)
+		hud.show_toast("敌", "敌船来袭", "%s门外有敌船逼近，蓄压开闸可冲沉敌船" % gate.display_name, true)
+
+
+func _step_arrows(delta: float) -> void:
+	for i in range(_arrows.size() - 1, -1, -1):
+		var arrow: FireArrow = _arrows[i]
+		if arrow.step(delta):
+			_arrows.remove_at(i)
+			arrow.queue_free()
+
+
+func _on_fire_arrow_requested(from: Vector2, target: Vector2, field_id: StringName) -> void:
+	if mode != RunMode.PLAYING or network == null:
+		return
+	var arrow := FireArrow.new()
+	level_loader.add_dynamic_actor(arrow)
+	arrow.setup(from, target, field_id)
+	arrow.impacted.connect(_on_fire_arrow_impacted)
+	_arrows.append(arrow)
+	AudioManager.play_fire_arrow()
+	fx.spawn_sparks(from, ThemePalette.AMBER_LIGHT)
+
+
+func _on_fire_arrow_impacted(field_id: StringName, world_position: Vector2) -> void:
+	if network == null or mode != RunMode.PLAYING:
+		return
+	fx.spawn_sparks(world_position, ThemePalette.NIGHT_EMBER)
+	var ignited := network.ignite_field(field_id, 18.0)
+	if not ignited:
+		var field := network.get_field(field_id)
+		if field != null:
+			fx.spawn_gold_motes(field.center())
+			fx.spawn_text(field.center() + Vector2(0.0, -18.0), "金盾护稻", ThemePalette.RIPE_LIGHT, 12)
 
 
 func _step_boats(delta: float) -> void:
@@ -497,12 +576,51 @@ func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonu
 
 
 func _change_morale(delta: float) -> void:
-	morale = clampf(morale + delta, 0.0, 100.0)
+	var max_morale: float = network.morale_max if network != null else 100.0
+	morale = clampf(morale + delta, 0.0, max_morale)
 
 
 func _check_victory() -> void:
-	if mode == RunMode.PLAYING and morale <= 0.0:
+	if mode != RunMode.PLAYING or morale > 0.0:
+		return
+	if endless:
+		if _morale_break_cooldown > 0.0:
+			morale = maxf(morale, 5.0)
+			return
+		_endless_morale_break()
+	else:
 		_begin_victory()
+
+
+func _endless_morale_break() -> void:
+	if network == null or mode != RunMode.PLAYING:
+		return
+	morale = network.morale_max * 0.65
+	_morale_break_cooldown = 8.0
+	wave_controller.escalate_endless()
+	network.register_deter()
+	for gate_id in network.gate_order:
+		var gate := network.get_gate(gate_id)
+		if gate != null and gate.enabled:
+			gate.durability = minf(gate.max_durability, gate.durability + 12.0)
+			gate.culvert_glow = 1.0
+	network.add_academy_charge(15.0)
+	for field_id in network.field_order:
+		var field := network.get_field(field_id)
+		if field != null:
+			fx.spawn_ripple(field.center(), ThemePalette.AMBER_LIGHT, 80.0, 0.6, 2.2)
+	AudioManager.play_skill()
+	camera.shake(10.0, 0.3)
+	camera.hitstop(0.035)
+	if watchtower != null:
+		fx.spawn_ripple(watchtower.position, ThemePalette.AMBER_LIGHT, 150.0, 0.9, 3.2)
+	fx.spawn_gold_motes(network.fort_center)
+	hud.show_toast(
+		"振",
+		"敌军气夺 · 潮涌更急",
+		"士气溃散！四门修补，水车积愿；下一潮敌势更凶",
+		false
+	)
 
 
 # ---------------------------------------------------------------------------
@@ -546,6 +664,9 @@ func _begin_victory() -> void:
 	for surge in _surges:
 		surge.queue_free()
 	_surges.clear()
+	for arrow in _arrows:
+		arrow.queue_free()
+	_arrows.clear()
 	if network != null:
 		for field_id in network.field_order:
 			var field := network.get_field(field_id)
@@ -576,6 +697,12 @@ func _trigger_defeat(gate_id: StringName) -> void:
 	mode = RunMode.DEFEAT
 	if watchtower != null:
 		watchtower.stop_scouting()
+	for arrow in _arrows:
+		arrow.queue_free()
+	_arrows.clear()
+	for surge in _surges:
+		surge.queue_free()
+	_surges.clear()
 	var gate_name := "水门"
 	if network != null:
 		var gate := network.get_gate(gate_id)
@@ -603,6 +730,9 @@ func _build_stats() -> Dictionary:
 		"ships": 0,
 		"culvert": 0,
 		"time": int(elapsed),
+		"wave": wave_number,
+		"endless": endless,
+		"level_id": String(network.level_id) if network != null else "",
 	}
 	if network != null:
 		stats["rice"] = int(round(network.get_average_maturity()))
@@ -634,6 +764,28 @@ func _toggle_debug() -> void:
 func restart_level() -> void:
 	Engine.time_scale = 1.0
 	get_tree().reload_current_scene()
+
+
+func _on_menu_requested() -> void:
+	Engine.time_scale = 1.0
+	GameState.clear_pending_level()
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+func _on_next_level_requested() -> void:
+	if _next_level_path == "" or not FileAccess.file_exists(_next_level_path):
+		return
+	Engine.time_scale = 1.0
+	GameState.queue_level(_next_level_path, _next_level_id, LevelCatalog.is_endless(_next_level_id))
+	get_tree().change_scene_to_file(GAMEPLAY_SCENE)
+
+
+func _night_mix_for_theme(theme_mode: StringName) -> float:
+	if theme_mode == &"lantern_night":
+		return 1.0
+	if theme_mode == &"dusk":
+		return 0.30
+	return 0.0
 
 
 func _on_culvert_started(_donor_id: StringName, _target_id: StringName, _path: PackedVector2Array) -> void:
@@ -671,15 +823,50 @@ func _on_field_state_changed(field_id: StringName, previous_state: StringName, n
 		&"flood":
 			hud.show_toast("涝", "%s涝淹" % field_name, "暂闭引水闸排水，谨防敌酋窥望露怯", true)
 		&"fire":
-			camera.shake(5.0, 0.2)
-			AudioManager.play_fire()
-			fx.spawn_sparks(field.center(), ThemePalette.NIGHT_EMBER)
-			hud.show_toast("火", "%s起火" % field_name, "立即开启引水闸，以活水灭火", true)
+			# 点燃时的镜头、音效与播报统一由 field_ignited 处理，避免重复。
+			pass
 		&"healthy":
 			if previous_state == &"dry" or previous_state == &"flood" or previous_state == &"fire":
 				AudioManager.play_steam()
 				fx.spawn_steam(field.center())
 				hud.show_toast("润", "%s转润" % field_name, "水田状态回稳，稻禾复生", false)
+
+
+func _on_field_ignited(field_id: StringName, _amount: float) -> void:
+	if network == null:
+		return
+	var field := network.get_field(field_id)
+	if field == null:
+		return
+	camera.shake(5.0, 0.2)
+	AudioManager.play_fire()
+	fx.spawn_sparks(field.center(), ThemePalette.NIGHT_EMBER)
+	fx.spawn_text(field.center() + Vector2(0.0, -18.0), "火矢引燃", ThemePalette.AMBER_LIGHT, 13)
+	hud.show_toast("火", "%s起火" % field.display_name, "立即开启对应引水闸，以活水灭火", true)
+
+
+func _on_lantern_blessing(shrine_name: String, field_name: String, charge: float) -> void:
+	if network == null or mode != RunMode.PLAYING:
+		return
+	var field := _find_field_by_name(field_name)
+	if field != null:
+		fx.spawn_emerald_motes(field.center())
+		fx.spawn_text(field.center() + Vector2(0.0, -14.0), "香火愿力 +%d" % int(round(charge)), ThemePalette.AMBER_LIGHT, 12)
+	AudioManager.play_chime(true)
+	if _blessing_toast_cooldown > 0.0:
+		return
+	_blessing_toast_cooldown = 6.5
+	hud.show_toast("香", "%s香火愿力" % shrine_name, "%s康健，水车得愿力 +%d" % [field_name, int(round(charge))], false)
+
+
+func _find_field_by_name(field_name: String) -> WaterNetwork.Field:
+	if network == null:
+		return null
+	for field_id in network.field_order:
+		var field := network.get_field(field_id)
+		if field != null and field.display_name == field_name:
+			return field
+	return null
 
 
 func _on_rice_milestone(tier: int) -> void:

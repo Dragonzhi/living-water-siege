@@ -1,10 +1,11 @@
 class_name EnemyBoat
 extends Node2D
-## 敌船实体：快艇 / 撞船 / 火攻船。
-## 行为、受损、撞门与溃退都在这里；生成与波次由 WaveController 统一调度。
+## 敌船实体：快艇 / 撞船 / 楼船 / 火攻船。
+## 行为、受损、撞门、火矢与溃退都在这里；生成与波次由 WaveController 统一调度。
 
 signal gate_attacked(gate_id: StringName, damage: float, world_position: Vector2)
 signal breach_occurred(gate_id: StringName, damage: float, world_position: Vector2)
+signal fire_arrow_requested(from: Vector2, target: Vector2, field_id: StringName)
 
 const SPECS := {
 	&"skiff": {
@@ -14,6 +15,10 @@ const SPECS := {
 	&"ram": {
 		"name": "撞船", "hp": 145.0, "speed": 36.0, "dps": 13.0,
 		"length": 43.0, "width": 19.0, "stop": 32.0,
+	},
+	&"heavy": {
+		"name": "楼船", "hp": 240.0, "speed": 27.0, "dps": 18.0,
+		"length": 56.0, "width": 24.0, "stop": 40.0,
 	},
 	&"fire": {
 		"name": "火攻船", "hp": 68.0, "speed": 46.0, "dps": 4.0,
@@ -42,6 +47,8 @@ var retreating: bool = false
 var dead: bool = false
 var hit_flash: float = 0.0
 var wake_phase: float = 0.0
+var speed_multiplier: float = 1.0
+var fire_timer: float = 3.2
 
 var _time: float = 0.0
 var _ram_timer: float = 0.45
@@ -75,6 +82,8 @@ func setup(
 		speed = 84.0
 		max_hp *= 0.86
 	hp = max_hp
+	fire_timer = randf_range(2.4, 4.2) if type == &"fire" else 0.0
+	speed_multiplier = 1.0
 
 	var perpendicular := Vector2(-gate.facing.y, gate.facing.x)
 	position = gate.position + gate.facing * 350.0 + perpendicular * lane
@@ -100,14 +109,19 @@ func step(delta: float) -> void:
 		return
 
 	var distance_out: float = (position - gate.position).dot(gate.facing)
-	var current_speed := speed
+	var current_speed := speed * speed_multiplier
 	if gate.is_open and gate.pressure > 18.0:
 		var slowdown: float = 0.35 if type == &"ram" else 0.6
 		current_speed *= maxf(0.28, 1.0 - (gate.pressure / 100.0) * slowdown)
 
 	if type == &"fire" and distance_out <= stop_distance:
-		# 火攻船在射程外停船；火矢点火在后续关卡接入
-		_ram_timer -= delta
+		# 火攻船在射程外停船抛射火矢
+		fire_timer -= delta
+		if fire_timer <= 0.0:
+			fire_timer = randf_range(5.4, 6.8)
+			var target_field := _pick_fire_target()
+			if target_field != null:
+				fire_arrow_requested.emit(position, target_field.center(), target_field.id)
 		return
 
 	if distance_out > stop_distance:
@@ -115,7 +129,11 @@ func step(delta: float) -> void:
 		return
 
 	if gate.is_open:
-		var breach_damage: float = 28.0 if type == &"ram" else 16.0
+		var breach_damage: float = 16.0
+		if type == &"ram":
+			breach_damage = 28.0
+		elif type == &"heavy":
+			breach_damage = 38.0
 		network.damage_gate(gate_id, breach_damage)
 		breach_occurred.emit(gate_id, breach_damage, position)
 		dead = true
@@ -125,6 +143,24 @@ func step(delta: float) -> void:
 			_ram_timer = 1.15
 			network.damage_gate(gate_id, dps)
 			gate_attacked.emit(gate_id, dps, position)
+
+
+func _pick_fire_target() -> WaterNetwork.Field:
+	if network == null:
+		return null
+	var best: WaterNetwork.Field = null
+	var best_score := INF
+	for field_id in network.field_order:
+		var field := network.get_field(field_id)
+		if field == null:
+			continue
+		var distance := position.distance_to(field.center())
+		var dryness: float = 100.0 - field.moisture
+		var score: float = distance - dryness * 0.85 + field.fire * 14.0
+		if score < best_score:
+			best_score = score
+			best = field
+	return best
 
 
 func apply_surge(damage: float, knockback_force: float) -> bool:
@@ -206,6 +242,9 @@ func _draw_hull() -> void:
 	if type == &"ram":
 		deck_color = ThemePalette.WALL_TOP
 		trim_color = ThemePalette.CRIMSON_DEEP
+	elif type == &"heavy":
+		deck_color = ThemePalette.WOOD
+		trim_color = ThemePalette.CRIMSON_DEEP
 	elif type == &"fire":
 		deck_color = ThemePalette.WOOD
 		trim_color = ThemePalette.AMBER
@@ -236,6 +275,24 @@ func _draw_hull() -> void:
 		draw_colored_polygon(ram, ThemePalette.INK)
 		ram.append(ram[0])
 		draw_polyline(ram, ThemePalette.CRIMSON_DEEP, 1.2, true)
+
+	# 楼船二层女墙
+	if type == &"heavy":
+		var castle := Rect2(-half_len * 0.28, -half_w * 0.78, half_len * 0.56, half_w * 1.56)
+		DrawKit.slab(
+			self,
+			castle,
+			ThemePalette.WALL_TOP,
+			ThemePalette.WALL_SIDE,
+			ThemePalette.INK,
+			4.0,
+			2.0,
+			Vector2(3.0, 4.0)
+		)
+		for i in range(4):
+			var notch_x: float = castle.position.x + 4.0 + float(i) * (castle.size.x - 10.0) / 3.0
+			draw_rect(Rect2(notch_x, castle.position.y + 2.0, 5.0, 3.0), ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.7))
+		draw_rect(Rect2(castle.position.x + 5.0, castle.position.y + 7.0, 7.0, 7.0), ThemePalette.with_alpha(ThemePalette.NIGHT_EMBER, 0.55))
 
 	# 桅杆与敌旗
 	var mast := Vector2(-1.0, 0.0)
