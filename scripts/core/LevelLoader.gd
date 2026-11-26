@@ -4,6 +4,8 @@ extends Node2D
 ## 只读取 JSON、实例化实体视图、绘制城墙/水道/暗渠/宣纸地形。
 ## 水网数值全部在 WaterNetwork 中，视图不反向写模拟。
 
+const WATER_SHADER := preload("res://shaders/water_flow.gdshader")
+
 var network: WaterNetwork = null
 var level_data: Dictionary = {}
 var fort_rect: Rect2 = Rect2()
@@ -19,6 +21,9 @@ var _time: float = 0.0
 var _tide_moat_offset: float = 0.0
 var _tide_phase: StringName = &""
 var _tide_enabled: bool = false
+var _water_layers: Array[Dictionary] = []
+var _water_edges: Array[Line2D] = []
+var _transfer_glows: Array[PulseGlow] = []
 var _hover_key: String = ""
 var _hovered: Dictionary = {}
 var _fibers: Array[Vector4] = []
@@ -35,6 +40,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_water_surfaces()
+	_update_transfer_glows()
 	queue_redraw()
 
 
@@ -60,6 +67,7 @@ func load_level(path: String) -> bool:
 	_hover_key = ""
 	_hovered = {}
 	_build_views()
+	_build_water_surfaces()
 	queue_redraw()
 	return true
 
@@ -70,6 +78,7 @@ func _clear_actors() -> void:
 	field_views.clear()
 	academy_view = null
 	watchtower_view = null
+	_clear_water_surfaces()
 	if _actors != null and is_instance_valid(_actors):
 		remove_child(_actors)
 		_actors.queue_free()
@@ -131,6 +140,230 @@ func add_dynamic_actor(node: Node2D) -> void:
 		_actors.add_child(node)
 	else:
 		add_child(node)
+
+
+func spawn_pulse_glow(
+	world_position: Vector2,
+	pixel_size: Vector2,
+	color: Color,
+	lifetime: float,
+	intensity: float = 1.0
+) -> PulseGlow:
+	var glow := PulseGlow.new()
+	glow.setup(pixel_size, color, intensity, Vector2.RIGHT, lifetime)
+	glow.z_index = 45
+	add_child(glow)
+	glow.position = world_position - pixel_size * 0.5
+	return glow
+
+
+func _build_water_surfaces() -> void:
+	_clear_water_surfaces()
+	if network == null:
+		return
+
+	var west := _find_horizontal_gate(-1.0)
+	var east := _find_horizontal_gate(1.0)
+	var center := network.fort_center
+	var world := network.world_size
+	var gap := 64.0
+	var half_wall: float = network.wall_thickness * 0.5
+	var band: float = gap - half_wall
+
+	if west != null and east != null:
+		_add_water_surface(
+			Rect2(west.position.x, center.y - 19.0, east.position.x - west.position.x, 38.0),
+			Vector2.RIGHT,
+			&"canal"
+		)
+		_add_water_edge(Vector2(west.position.x, center.y - 19.0), Vector2(east.position.x, center.y - 19.0))
+		_add_water_edge(Vector2(west.position.x, center.y + 19.0), Vector2(east.position.x, center.y + 19.0))
+
+	_add_water_surface(
+		Rect2(fort_rect.position.x + 22.0, fort_rect.position.y - gap, fort_rect.size.x - 44.0, band),
+		Vector2.RIGHT,
+		&"moat"
+	)
+	_add_water_surface(
+		Rect2(fort_rect.position.x + 22.0, fort_rect.end.y + half_wall, fort_rect.size.x - 44.0, band),
+		Vector2.RIGHT,
+		&"moat"
+	)
+	_add_water_surface(
+		Rect2(fort_rect.position.x - gap, fort_rect.position.y + 22.0, band, fort_rect.size.y - 44.0),
+		Vector2.DOWN,
+		&"moat"
+	)
+	_add_water_surface(
+		Rect2(fort_rect.end.x + half_wall, fort_rect.position.y + 22.0, band, fort_rect.size.y - 44.0),
+		Vector2.DOWN,
+		&"moat"
+	)
+
+	_add_water_edge(
+		Vector2(fort_rect.position.x + 22.0, fort_rect.position.y - gap),
+		Vector2(fort_rect.end.x - 22.0, fort_rect.position.y - gap)
+	)
+	_add_water_edge(
+		Vector2(fort_rect.position.x + 22.0, fort_rect.position.y - half_wall),
+		Vector2(fort_rect.end.x - 22.0, fort_rect.position.y - half_wall)
+	)
+	_add_water_edge(
+		Vector2(fort_rect.position.x + 22.0, fort_rect.end.y + half_wall),
+		Vector2(fort_rect.end.x - 22.0, fort_rect.end.y + half_wall)
+	)
+	_add_water_edge(
+		Vector2(fort_rect.position.x + 22.0, fort_rect.end.y + gap),
+		Vector2(fort_rect.end.x - 22.0, fort_rect.end.y + gap)
+	)
+	_add_water_edge(
+		Vector2(fort_rect.position.x - gap, fort_rect.position.y + 22.0),
+		Vector2(fort_rect.position.x - gap, fort_rect.end.y - 22.0)
+	)
+	_add_water_edge(
+		Vector2(fort_rect.position.x - half_wall, fort_rect.position.y + 22.0),
+		Vector2(fort_rect.position.x - half_wall, fort_rect.end.y - 22.0)
+	)
+	_add_water_edge(
+		Vector2(fort_rect.end.x + half_wall, fort_rect.position.y + 22.0),
+		Vector2(fort_rect.end.x + half_wall, fort_rect.end.y - 22.0)
+	)
+	_add_water_edge(
+		Vector2(fort_rect.end.x + gap, fort_rect.position.y + 22.0),
+		Vector2(fort_rect.end.x + gap, fort_rect.end.y - 22.0)
+	)
+
+	_add_water_surface(
+		Rect2(0.0, center.y - 34.0, fort_rect.position.x - gap, 68.0),
+		Vector2.RIGHT,
+		&"approach"
+	)
+	_add_water_surface(
+		Rect2(fort_rect.end.x + gap, center.y - 34.0, world.x - (fort_rect.end.x + gap), 68.0),
+		Vector2.RIGHT,
+		&"approach"
+	)
+	_add_water_surface(
+		Rect2(center.x - 34.0, 0.0, 68.0, fort_rect.position.y - gap),
+		Vector2.DOWN,
+		&"approach"
+	)
+	_add_water_surface(
+		Rect2(center.x - 34.0, fort_rect.end.y + gap, 68.0, world.y - (fort_rect.end.y + gap)),
+		Vector2.DOWN,
+		&"approach"
+	)
+	_add_water_edge(Vector2(0.0, center.y - 34.0), Vector2(fort_rect.position.x - gap, center.y - 34.0))
+	_add_water_edge(Vector2(0.0, center.y + 34.0), Vector2(fort_rect.position.x - gap, center.y + 34.0))
+	_add_water_edge(Vector2(fort_rect.end.x + gap, center.y - 34.0), Vector2(world.x, center.y - 34.0))
+	_add_water_edge(Vector2(fort_rect.end.x + gap, center.y + 34.0), Vector2(world.x, center.y + 34.0))
+	_add_water_edge(Vector2(center.x - 34.0, 0.0), Vector2(center.x - 34.0, fort_rect.position.y - gap))
+	_add_water_edge(Vector2(center.x + 34.0, 0.0), Vector2(center.x + 34.0, fort_rect.position.y - gap))
+	_add_water_edge(Vector2(center.x - 34.0, fort_rect.end.y + gap), Vector2(center.x - 34.0, world.y))
+	_add_water_edge(Vector2(center.x + 34.0, fort_rect.end.y + gap), Vector2(center.x + 34.0, world.y))
+
+
+func _add_water_surface(rect: Rect2, flow_dir: Vector2, kind: StringName) -> void:
+	if rect.size.x <= 3.0 or rect.size.y <= 3.0:
+		return
+	var node := ColorRect.new()
+	node.position = rect.position
+	node.size = rect.size
+	node.color = Color.WHITE
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.z_index = 5
+	var shader_material := ShaderMaterial.new()
+	shader_material.shader = WATER_SHADER
+	shader_material.set_shader_parameter("rect_size", rect.size)
+	shader_material.set_shader_parameter("flow_dir", flow_dir)
+	shader_material.set_shader_parameter("low_color", ThemePalette.WATER_LOW)
+	shader_material.set_shader_parameter("high_color", ThemePalette.WATER_HIGH)
+	shader_material.set_shader_parameter("foam_color", ThemePalette.WATER_FOAM)
+	node.material = shader_material
+	add_child(node)
+	_water_layers.append({
+		"rect": node,
+		"material": shader_material,
+		"kind": kind,
+	})
+
+
+func _add_water_edge(from_point: Vector2, to_point: Vector2) -> void:
+	var line := Line2D.new()
+	line.points = PackedVector2Array([from_point, to_point])
+	line.width = 1.8
+	line.default_color = ThemePalette.INK
+	line.antialiased = true
+	line.z_index = 6
+	add_child(line)
+	_water_edges.append(line)
+
+
+func _clear_water_surfaces() -> void:
+	for layer in _water_layers:
+		var node: ColorRect = layer.get("rect")
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	_water_layers.clear()
+	for edge in _water_edges:
+		if edge != null and is_instance_valid(edge):
+			edge.queue_free()
+	_water_edges.clear()
+	for glow in _transfer_glows:
+		if glow != null and is_instance_valid(glow):
+			glow.queue_free()
+	_transfer_glows.clear()
+
+
+func _update_water_surfaces() -> void:
+	if network == null:
+		return
+	var average_pressure: float = clampf(network.get_average_pressure() / 100.0, 0.0, 1.0)
+	var tide_speed: float = 0.0
+	if _tide_enabled:
+		if _tide_phase == &"high":
+			tide_speed = 0.35
+		elif _tide_phase == &"low":
+			tide_speed = -0.16
+	for layer in _water_layers:
+		var shader_material: ShaderMaterial = layer.get("material")
+		var kind: StringName = layer.get("kind", &"moat")
+		var pressure := average_pressure
+		var speed := 0.55 + average_pressure * 1.4
+		if kind != &"canal":
+			pressure = clampf(0.20 + tide_speed * 0.32, 0.0, 1.0)
+			speed = 0.26 + maxf(tide_speed, 0.0) * 0.7
+		if shader_material != null:
+			shader_material.set_shader_parameter("pressure", pressure)
+			shader_material.set_shader_parameter("flow_speed", speed)
+			shader_material.set_shader_parameter("tide_lift", tide_speed)
+
+
+func _update_transfer_glows() -> void:
+	var transfers: Array = network.get_transfers() if network != null else []
+	for i in range(transfers.size()):
+		var glow: PulseGlow
+		if i < _transfer_glows.size():
+			glow = _transfer_glows[i]
+		else:
+			glow = PulseGlow.new()
+			glow.setup(Vector2(64.0, 64.0), ThemePalette.WATER_HIGH, 0.5, Vector2.RIGHT, -1.0)
+			glow.z_index = 45
+			add_child(glow)
+			_transfer_glows.append(glow)
+		var transfer: WaterNetwork.Transfer = transfers[i]
+		var point := DrawKit.sample_polyline(transfer.path, transfer.progress)
+		var ahead := DrawKit.sample_polyline(transfer.path, minf(1.0, transfer.progress + 0.08))
+		var direction := (ahead - point).normalized()
+		if direction.length_squared() < 0.001:
+			direction = Vector2.RIGHT
+		glow.visible = true
+		glow.position = point - Vector2(32.0, 32.0)
+		glow.rotation = atan2(direction.y, direction.x)
+		glow.set_trail_dir(Vector2.RIGHT)
+		glow.set_intensity(0.42 + 0.12 * sin(_time * 9.0 + float(i)))
+	for i in range(transfers.size(), _transfer_glows.size()):
+		_transfer_glows[i].visible = false
 
 
 func set_tide_visual(moat_offset: float, phase_id: StringName, enabled: bool) -> void:

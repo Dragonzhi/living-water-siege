@@ -29,6 +29,17 @@ func setup(gate: WaterNetwork.Gate, power: float, fury: bool) -> void:
 	is_fury = fury
 	max_distance = 410.0 if absf(direction.x) > 0.5 else 250.0
 	z_index = 26
+	var glow := PulseGlow.new()
+	glow.setup(
+		Vector2(170.0, 120.0),
+		ThemePalette.WATER_FOAM if is_fury else ThemePalette.WATER_HIGH,
+		0.55 if is_fury else 0.40,
+		Vector2.RIGHT,
+		-1.0
+	)
+	glow.position = Vector2(-85.0, -60.0)
+	glow.rotation = atan2(direction.y, direction.x)
+	add_child(glow)
 	queue_redraw()
 
 

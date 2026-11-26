@@ -21,6 +21,7 @@ const PHASE_SWEEPING: StringName = &"sweeping"
 var network: WaterNetwork = null
 var phase: StringName = PHASE_COOLDOWN
 var enemy_morale: float = 100.0
+var beam_overlay: ScoutBeamOverlay = null
 
 var first_delay: float = 12.5
 var cooldown_duration: float = 16.0
@@ -70,7 +71,14 @@ func setup(p_network: WaterNetwork, config: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_beam_overlay()
 	queue_redraw()
+
+
+func bind_beam_overlay(overlay: ScoutBeamOverlay) -> void:
+	beam_overlay = overlay
+	if beam_overlay != null and phase == PHASE_COOLDOWN:
+		beam_overlay.clear_beam()
 
 
 func step(delta: float) -> void:
@@ -128,7 +136,24 @@ func stop_scouting() -> void:
 	_countdown_total = cooldown_duration
 	sweep_progress = 0.0
 	beam_angle = beam_start_angle
+	if beam_overlay != null:
+		beam_overlay.clear_beam()
 	queue_redraw()
+
+
+func _update_beam_overlay() -> void:
+	if beam_overlay == null:
+		return
+	if phase == PHASE_COOLDOWN:
+		beam_overlay.clear_beam()
+		return
+	var active_angle: float = beam_start_angle if phase == PHASE_WARNING else beam_angle
+	var alpha: float = 0.32 if phase == PHASE_WARNING else 1.0
+	var canvas_transform := get_viewport().get_canvas_transform()
+	var origin_pixel: Vector2 = canvas_transform * global_position
+	var target_world: Vector2 = global_position + Vector2(cos(active_angle), sin(active_angle)) * beam_length
+	var target_pixel: Vector2 = canvas_transform * target_world
+	beam_overlay.update_beam(origin_pixel, target_pixel, beam_half_angle, alpha)
 
 
 func _compute_sweep_angles() -> void:
@@ -250,6 +275,8 @@ func _draw_beam() -> void:
 		)
 		return
 	if phase != PHASE_SWEEPING:
+		return
+	if beam_overlay != null:
 		return
 
 	# 外层柔光扇形

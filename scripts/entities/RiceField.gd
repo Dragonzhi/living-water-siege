@@ -4,6 +4,8 @@ extends Node2D
 ## 状态机在 WaterNetwork.Field：水位、成熟度、干裂/涝淹/起火。
 ## 视觉上以田埂厚度、稻穗颜色与摆动、水膜、龟裂纹直接表达，不依赖数字。
 
+const RICE_SHADER := preload("res://shaders/rice_field.gdshader")
+
 var field: WaterNetwork.Field = null
 var network: WaterNetwork = null
 
@@ -11,6 +13,8 @@ var _time: float = 0.0
 var _stalks: Array[Stalk] = []
 var _font_sans: Font
 var _font_serif: Font
+var _shader_overlay: ColorRect = null
+var _shader_material: ShaderMaterial = null
 
 
 class Stalk:
@@ -30,6 +34,7 @@ func setup(p_field: WaterNetwork.Field, p_network: WaterNetwork) -> void:
 	_font_sans = ThemePalette.sans_font()
 	_font_serif = ThemePalette.serif_font()
 	_build_stalks()
+	_build_shader_overlay()
 	queue_redraw()
 
 
@@ -37,7 +42,39 @@ func _process(delta: float) -> void:
 	if field == null:
 		return
 	_time += delta
+	_update_shader_uniforms()
 	queue_redraw()
+
+
+func _build_shader_overlay() -> void:
+	var size := field.rect.size
+	var overlay_size := Vector2(maxf(8.0, size.x - 14.0), maxf(8.0, size.y - 48.0))
+	_shader_overlay = ColorRect.new()
+	_shader_overlay.position = Vector2(7.0, 30.0)
+	_shader_overlay.size = overlay_size
+	_shader_overlay.color = Color.WHITE
+	_shader_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shader_overlay.z_index = 0
+	_shader_material = ShaderMaterial.new()
+	_shader_material.shader = RICE_SHADER
+	_shader_overlay.material = _shader_material
+	_shader_material.set_shader_parameter("rect_size", overlay_size)
+	_shader_material.set_shader_parameter("gold_color", ThemePalette.RIPE)
+	_shader_material.set_shader_parameter("sprout_color", ThemePalette.SPROUT)
+	_shader_material.set_shader_parameter("flood_color", ThemePalette.FLOOD)
+	_shader_material.set_shader_parameter("dry_color", ThemePalette.SOIL_DARK)
+	_shader_material.set_shader_parameter("ember_color", ThemePalette.NIGHT_EMBER)
+	add_child(_shader_overlay)
+
+
+func _update_shader_uniforms() -> void:
+	if _shader_material == null:
+		return
+	_shader_material.set_shader_parameter("moisture", clampf(field.moisture / 100.0, 0.0, 1.0))
+	_shader_material.set_shader_parameter("growth", clampf(field.maturity / 100.0, 0.0, 1.0))
+	_shader_material.set_shader_parameter("burn", clampf(field.fire / 100.0, 0.0, 1.0))
+	var highlight: float = field.inspect_flash if field.inspect_pass else 0.0
+	_shader_material.set_shader_parameter("highlight", clampf(highlight, 0.0, 1.0))
 
 
 func _build_stalks() -> void:

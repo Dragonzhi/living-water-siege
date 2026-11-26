@@ -11,6 +11,8 @@ enum RunMode { PLAYING, VICTORY_CINEMATIC, VICTORY, DEFEAT }
 @onready var hud: HudController = $HUD/Root
 @onready var fx: BattleFX = $FX
 @onready var wave_controller: WaveController = $WaveController
+@onready var scout_beam: ScoutBeamOverlay = $AmbientFX/ScoutBeam
+@onready var paper_post: XuanPaperPost = $PostFX/PaperPost
 
 var network: WaterNetwork = null
 var watchtower: WatchtowerScout = null
@@ -29,6 +31,7 @@ var _tide_moat_offset: float = 0.0
 var _first_spawn_seen: bool = false
 var _skill_ready_notified: bool = false
 var _low_gate_warned: Dictionary = {}
+var _audio_unlocked: bool = false
 
 
 func _ready() -> void:
@@ -57,6 +60,8 @@ func _ready() -> void:
 		watchtower.field_inspected.connect(_on_field_inspected)
 		watchtower.sweep_finished.connect(_on_sweep_finished)
 		watchtower.set_enemy_morale(morale)
+		watchtower.bind_beam_overlay(scout_beam)
+	paper_post.set_night_mix(1.0 if network.theme_mode == &"lantern_night" else 0.0)
 
 	wave_controller.setup(network, level_loader.level_data)
 	wave_controller.spawn_requested.connect(_on_spawn_requested)
@@ -85,6 +90,7 @@ func _process(delta: float) -> void:
 		if network.academy != null:
 			if network.academy.charge >= 100.0 and not _skill_ready_notified:
 				_skill_ready_notified = true
+				AudioManager.play_chime(true)
 				hud.show_toast("令", "活水守望令已就绪", "按 Space 或点击书院：四门满压 · 灭火 · 金盾护稻 6 秒", false)
 			elif network.academy.charge < 99.0:
 				_skill_ready_notified = false
@@ -127,6 +133,17 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------------------
 # 输入
 # ---------------------------------------------------------------------------
+func _input(event: InputEvent) -> void:
+	if _audio_unlocked:
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		_audio_unlocked = true
+		AudioManager.unlock()
+	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		_audio_unlocked = true
+		AudioManager.unlock()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		if paused or network == null or mode != RunMode.PLAYING:
@@ -228,9 +245,11 @@ func _toggle_gate(gate_id: StringName) -> void:
 		return
 
 	var gate_name := str(result.get("gate_name", "水门"))
+	AudioManager.play_gate_toggle(action == "open")
 	if action == "open":
 		if bool(result.get("surge", false)):
 			var fury := bool(result.get("fury", false))
+			AudioManager.play_surge(fury)
 			camera.shake(15.0 if fury else 9.0, 0.34 if fury else 0.22)
 			if fury:
 				camera.hitstop(0.055)
@@ -254,6 +273,7 @@ func _toggle_valve(valve_id: StringName) -> void:
 		return
 	var valve_name := str(result.get("valve_name", "引水闸"))
 	var action := str(result.get("action", ""))
+	AudioManager.play_gate_toggle(action == "open")
 	if action == "open":
 		if int(result.get("extinguished", 0)) > 0:
 			camera.shake(4.0, 0.16)
@@ -274,10 +294,13 @@ func _cast_academy_order() -> void:
 		return
 	_skill_ready_notified = false
 	_low_gate_warned.clear()
+	AudioManager.play_skill()
 	camera.shake(8.0, 0.26)
 	camera.hitstop(0.04)
 	hud.show_toast("令", "活水守望令", "四门满压 · 火患尽灭 · 城门修复 · 金盾护稻 6 秒", false)
 	var academy_position := network.academy.position
+	level_loader.spawn_pulse_glow(academy_position, Vector2(200.0, 200.0), ThemePalette.AMBER, 1.25, 0.32)
+	fx.spawn_gold_motes(academy_position)
 	fx.spawn_ripple(academy_position, ThemePalette.WATER_HIGH, 340.0, 0.9, 3.8)
 	fx.spawn_ripple(academy_position, ThemePalette.AMBER, 260.0, 0.76, 3.0)
 	for gate_id in network.gate_order:
@@ -306,6 +329,7 @@ func _on_spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: b
 	boat.breach_occurred.connect(_on_boat_breach)
 	_boats.append(boat)
 	fx.spawn_ripple(boat.position, ThemePalette.WATER_HIGH, 32.0, 0.45, 1.6)
+	fx.spawn_water_splash(boat.position)
 	if is_raid:
 		hud.show_toast("袭", "突袭艇来袭", "%s门外浪头急响，速闭水门御敌" % gate.display_name, true)
 	elif not _first_spawn_seen:
@@ -334,7 +358,9 @@ func _cleanup_boats() -> void:
 
 func _on_boat_gate_attacked(gate_id: StringName, _damage: float, world_position: Vector2) -> void:
 	camera.shake(2.2, 0.1)
-	fx.spawn_burst(world_position, ThemePalette.AMBER, 8, 120.0, 2.4)
+	AudioManager.play_gate_ram()
+	fx.spawn_wood_chips(world_position)
+	fx.spawn_sparks(world_position, ThemePalette.AMBER)
 	if network == null or _low_gate_warned.has(gate_id):
 		return
 	var gate := network.get_gate(gate_id)
@@ -345,7 +371,11 @@ func _on_boat_gate_attacked(gate_id: StringName, _damage: float, world_position:
 
 func _on_boat_breach(gate_id: StringName, damage: float, world_position: Vector2) -> void:
 	camera.shake(9.0, 0.26)
-	fx.spawn_burst(world_position, ThemePalette.CRIMSON, 18, 220.0, 3.5)
+	AudioManager.play_gate_ram()
+	AudioManager.play_ship_sink()
+	fx.spawn_wood_chips(world_position)
+	fx.spawn_water_splash(world_position)
+	fx.spawn_sparks(world_position, ThemePalette.CRIMSON_LIGHT)
 	fx.spawn_text(world_position + Vector2(0.0, -28.0), "水门未闭 -%d" % int(round(damage)), ThemePalette.CRIMSON_LIGHT, 14)
 	var gate_name := "水门"
 	if network != null:
@@ -378,11 +408,13 @@ func _step_surges(delta: float) -> void:
 				continue
 			surge.register_hit(boat)
 			var sunk := boat.apply_surge(surge.damage, surge.knockback)
-			fx.spawn_burst(boat.position, ThemePalette.WATER_FOAM, 14, 220.0, 3.4)
-			fx.spawn_burst(boat.position, ThemePalette.CRIMSON_LIGHT, 6, 150.0, 2.6)
+			fx.spawn_water_splash(boat.position, surge.is_fury)
+			fx.spawn_wood_chips(boat.position)
 			camera.shake(6.0 if surge.is_fury else 3.0, 0.14)
 			if sunk:
 				network.register_ship_sunk()
+				AudioManager.play_ship_sink()
+				camera.hitstop(0.03)
 				fx.spawn_ripple(boat.position, ThemePalette.WATER_HIGH, 58.0, 0.6, 2.4)
 				var sink_text := ("狂澜碎%s" % boat.display_name) if surge.is_fury else ("冲沉%s" % boat.display_name)
 				fx.spawn_text(boat.position + Vector2(0.0, -26.0), sink_text, ThemePalette.WATER_FOAM, 14)
@@ -398,6 +430,7 @@ func _step_surges(delta: float) -> void:
 # ---------------------------------------------------------------------------
 func _on_watch_warning() -> void:
 	camera.shake(4.0, 0.2)
+	AudioManager.play_horn()
 	hud.show_toast("望", "敌酋登高窥望！", "速稳水田，灭明火、防干防涝，勿使敌酋窥见虚实", true)
 	if watchtower != null:
 		fx.spawn_ripple(watchtower.position, ThemePalette.AMBER, 120.0, 0.62, 2.4)
@@ -421,6 +454,7 @@ func _on_field_inspected(
 	if field == null or watchtower == null:
 		return
 	_change_morale(morale_delta)
+	AudioManager.play_chime(passed)
 	var field_center := field.center()
 	fx.spawn_stamp(field_center + Vector2(0.0, -8.0), reason, passed)
 	fx.spawn_morale_orb(field_center, watchtower.position, passed, absf(morale_delta))
@@ -428,10 +462,10 @@ func _on_field_inspected(
 		network.add_academy_charge(6.5)
 		network.register_deter()
 		camera.shake(2.0, 0.1)
-		fx.spawn_burst(field_center, ThemePalette.AMBER_LIGHT, 12, 120.0, 2.8)
+		fx.spawn_emerald_motes(field_center)
 	else:
 		camera.shake(5.0, 0.18)
-		fx.spawn_burst(field_center, ThemePalette.CRIMSON, 14, 150.0, 3.2)
+		fx.spawn_sparks(field_center, ThemePalette.CRIMSON_LIGHT)
 		hud.show_toast("怯", "%s露怯" % field.display_name, "敌酋窥见%s，敌军士气回升" % reason.replace("·露怯", ""), true)
 		if raid_gate_id != &"":
 			wave_controller.request_raid(raid_gate_id)
@@ -443,6 +477,7 @@ func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonu
 		return
 	if all_passed:
 		_change_morale(-bonus_damage)
+		AudioManager.play_chime(true)
 		if network != null:
 			network.add_academy_charge(16.0)
 			network.register_deter()
@@ -455,6 +490,7 @@ func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonu
 		)
 		if watchtower != null:
 			fx.spawn_ripple(watchtower.position, ThemePalette.AMBER_LIGHT, 160.0, 0.8, 3.4)
+			fx.spawn_gold_motes(watchtower.position)
 		_check_victory()
 	elif fail_count >= 2:
 		hud.show_toast("怯", "稻田露怯", "敌酋窥见荒芜，围城敌军气焰复振", true)
@@ -475,6 +511,8 @@ func _check_victory() -> void:
 func _on_tide_changed(phase: Dictionary) -> void:
 	var snapshot := wave_controller.get_tide_snapshot()
 	hud.update_tide(snapshot)
+	var phase_id := StringName(str(phase.get("id", "normal")))
+	AudioManager.play_tide(phase_id == &"high")
 	var name := str(phase.get("name", "潮信"))
 	var tag := str(phase.get("tag", "水势变幻"))
 	hud.show_toast("潮", "东海%s至" % name, tag, false)
@@ -517,8 +555,10 @@ func _begin_victory() -> void:
 				field.inspect_flash = 1.0
 				field.inspect_pass = true
 				fx.spawn_ripple(field.center(), ThemePalette.AMBER_LIGHT, 120.0, 0.8, 3.0)
-				fx.spawn_burst(field.center(), ThemePalette.RIPE_LIGHT, 18, 140.0, 3.2)
+				fx.spawn_gold_motes(field.center())
 		fx.spawn_ripple(network.fort_center, ThemePalette.AMBER, 380.0, 1.0, 4.0)
+		level_loader.spawn_pulse_glow(network.fort_center, Vector2(420.0, 420.0), ThemePalette.AMBER_LIGHT, 1.6, 0.55)
+	AudioManager.play_victory()
 	camera.shake(12.0, 0.4)
 	hud.show_toast("退", "望田退敌", "敌酋登高望田心怯，士气瓦解，全军溃退！", false)
 	if network != null:
@@ -534,11 +574,14 @@ func _trigger_defeat(gate_id: StringName) -> void:
 	if mode != RunMode.PLAYING:
 		return
 	mode = RunMode.DEFEAT
+	if watchtower != null:
+		watchtower.stop_scouting()
 	var gate_name := "水门"
 	if network != null:
 		var gate := network.get_gate(gate_id)
 		if gate != null:
 			gate_name = gate.full_name
+	AudioManager.play_chime(false)
 	camera.shake(14.0, 0.4)
 	if network != null:
 		var broken_gate := network.get_gate(gate_id)
@@ -607,6 +650,11 @@ func _on_culvert_arrived(target_id: StringName, _amount: float, _path: PackedVec
 		if gate != null:
 			target_name = gate.display_name + "门"
 	camera.shake(3.0, 0.14)
+	AudioManager.play_culvert()
+	if network != null:
+		var target_gate := network.get_gate(target_id)
+		if target_gate != null:
+			fx.spawn_water_splash(target_gate.position)
 	hud.show_toast("渠", "暗渠相济", "高压水脉沿城墙暗渠驰援%s" % target_name, false)
 
 
@@ -624,9 +672,13 @@ func _on_field_state_changed(field_id: StringName, previous_state: StringName, n
 			hud.show_toast("涝", "%s涝淹" % field_name, "暂闭引水闸排水，谨防敌酋窥望露怯", true)
 		&"fire":
 			camera.shake(5.0, 0.2)
+			AudioManager.play_fire()
+			fx.spawn_sparks(field.center(), ThemePalette.NIGHT_EMBER)
 			hud.show_toast("火", "%s起火" % field_name, "立即开启引水闸，以活水灭火", true)
 		&"healthy":
 			if previous_state == &"dry" or previous_state == &"flood" or previous_state == &"fire":
+				AudioManager.play_steam()
+				fx.spawn_steam(field.center())
 				hud.show_toast("润", "%s转润" % field_name, "水田状态回稳，稻禾复生", false)
 
 

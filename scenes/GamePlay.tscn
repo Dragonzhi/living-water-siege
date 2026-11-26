@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/GamePlay.gd" id="1_gameplay"]
 [ext_resource type="Script" path="res://scripts/core/LevelLoader.gd" id="2_loader"]
@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://scripts/ui/JuiceCamera.gd" id="5_camera"]
 [ext_resource type="Script" path="res://scripts/ui/HudController.gd" id="6_hud"]
 [ext_resource type="Theme" path="res://assets/main_theme.tres" id="7_theme"]
+[ext_resource type="Script" path="res://scripts/ui/ScoutBeamOverlay.gd" id="8_scout"]
+[ext_resource type="Script" path="res://scripts/ui/XuanPaperPost.gd" id="9_post"]
 
 [node name="GamePlay" type="Node2D"]
 script = ExtResource("1_gameplay")
@@ -26,6 +28,20 @@ position = Vector2(640, 360)
 enabled = true
 script = ExtResource("5_camera")
 
+[node name="AmbientFX" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="ScoutBeam" type="ColorRect" parent="AmbientFX"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+script = ExtResource("8_scout")
+
 [node name="HUD" type="CanvasLayer" parent="."]
 layer = 20
 
@@ -39,3 +55,17 @@ grow_vertical = 2
 mouse_filter = 2
 theme = ExtResource("7_theme")
 script = ExtResource("6_hud")
+
+[node name="PostFX" type="CanvasLayer" parent="."]
+layer = 100
+
+[node name="PaperPost" type="ColorRect" parent="PostFX"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+script = ExtResource("9_post")

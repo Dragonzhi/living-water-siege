@@ -1,8 +1,8 @@
 class_name BattleFX
 extends Node2D
-## 阶段 2 的轻量战斗表现层：
-## 士气光球、水波涟漪、漂浮字、稻田印章与简易迸溅粒子。
-## 阶段 3 将用 CPUParticles2D 与 Shader 进一步替换/增强。
+## 战斗表现层：
+## 士气光球、水波涟漪、漂浮字、稻田印章与 CPUParticles2D 迸溅粒子。
+## 粒子纹理在运行时程序化生成，不依赖外部贴图。
 
 class Orb:
 	var start: Vector2 = Vector2.ZERO
@@ -40,31 +40,23 @@ class Stamp:
 	var duration: float = 1.45
 
 
-class Spark:
-	var position: Vector2 = Vector2.ZERO
-	var velocity: Vector2 = Vector2.ZERO
-	var color: Color = Color.WHITE
-	var radius: float = 2.0
-	var elapsed: float = 0.0
-	var duration: float = 0.45
-
-
 var _orbs: Array[Orb] = []
 var _ripples: Array[Ripple] = []
 var _texts: Array[FloatingText] = []
 var _stamps: Array[Stamp] = []
-var _sparks: Array[Spark] = []
 
 var _paused: bool = false
 var _time: float = 0.0
 var _font_sans: Font
 var _font_serif: Font
+var _particle_texture: ImageTexture = null
 
 
 func _ready() -> void:
 	z_index = 60
 	_font_sans = ThemePalette.sans_font()
 	_font_serif = ThemePalette.serif_font()
+	_build_particle_texture()
 
 
 func _process(delta: float) -> void:
@@ -130,16 +122,177 @@ func spawn_burst(
 	speed: float = 140.0,
 	size: float = 3.0
 ) -> void:
-	for i in range(count):
-		var angle: float = randf_range(0.0, TAU)
-		var magnitude: float = randf_range(speed * 0.25, speed)
-		var spark := Spark.new()
-		spark.position = position
-		spark.velocity = Vector2(cos(angle), sin(angle)) * magnitude
-		spark.color = color
-		spark.radius = randf_range(size * 0.5, size)
-		spark.duration = randf_range(0.3, 0.6)
-		_sparks.append(spark)
+	_emit_cpu_particles(
+		position, color, count, 0.45,
+		speed * 0.3, speed, 260.0,
+		size * 0.55, size * 1.15, 180.0
+	)
+
+
+func spawn_water_splash(position: Vector2, fury: bool = false) -> void:
+	_emit_cpu_particles(
+		position,
+		ThemePalette.WATER_FOAM,
+		30 if fury else 18,
+		0.58,
+		60.0,
+		280.0 if fury else 210.0,
+		300.0,
+		2.0,
+		4.2 if fury else 3.4,
+		120.0
+	)
+
+
+func spawn_wood_chips(position: Vector2) -> void:
+	_emit_cpu_particles(
+		position,
+		ThemePalette.WOOD_LIGHT,
+		12,
+		0.52,
+		90.0,
+		230.0,
+		420.0,
+		2.0,
+		4.0,
+		160.0
+	)
+
+
+func spawn_steam(position: Vector2) -> void:
+	_emit_cpu_particles(
+		position,
+		ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.72),
+		16,
+		0.95,
+		24.0,
+		85.0,
+		-45.0,
+		3.5,
+		7.5,
+		80.0
+	)
+
+
+func spawn_sparks(position: Vector2, color: Color = ThemePalette.AMBER_LIGHT) -> void:
+	_emit_cpu_particles(
+		position,
+		color,
+		12,
+		0.4,
+		110.0,
+		250.0,
+		300.0,
+		1.2,
+		2.6,
+		180.0
+	)
+
+
+func spawn_emerald_motes(position: Vector2) -> void:
+	_emit_cpu_particles(
+		position,
+		ThemePalette.JADE_LIGHT,
+		18,
+		0.9,
+		45.0,
+		150.0,
+		-20.0,
+		1.6,
+		3.4,
+		150.0
+	)
+	_emit_cpu_particles(
+		position,
+		ThemePalette.AMBER_LIGHT,
+		8,
+		0.8,
+		30.0,
+		100.0,
+		-15.0,
+		1.4,
+		2.8,
+		120.0
+	)
+
+
+func spawn_gold_motes(position: Vector2) -> void:
+	_emit_cpu_particles(
+		position,
+		ThemePalette.AMBER_LIGHT,
+		24,
+		1.2,
+		50.0,
+		180.0,
+		-25.0,
+		1.8,
+		3.8,
+		180.0
+	)
+
+
+func _build_particle_texture() -> void:
+	var image := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	for y in range(8):
+		for x in range(8):
+			var distance: float = Vector2(float(x) - 3.5, float(y) - 3.5).length() / 4.0
+			var alpha: float = clampf(1.0 - distance, 0.0, 1.0)
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha * alpha))
+	_particle_texture = ImageTexture.create_from_image(image)
+
+
+func _emit_cpu_particles(
+	position: Vector2,
+	color: Color,
+	count: int,
+	lifetime: float,
+	velocity_min: float,
+	velocity_max: float,
+	gravity_y: float,
+	scale_min: float,
+	scale_max: float,
+	spread: float
+) -> void:
+	var particles := CPUParticles2D.new()
+	particles.one_shot = true
+	particles.emitting = false
+	particles.amount = maxi(1, count)
+	particles.lifetime = maxf(0.05, lifetime)
+	particles.explosiveness = 1.0
+	particles.randomness = 0.45
+	particles.local_coords = false
+	particles.texture = _particle_texture
+	particles.direction = Vector2.UP
+	particles.spread = spread
+	particles.gravity = Vector2(0.0, gravity_y)
+	particles.initial_velocity_min = maxf(0.0, velocity_min)
+	particles.initial_velocity_max = maxf(velocity_min, velocity_max)
+	particles.scale_amount_min = scale_min
+	particles.scale_amount_max = maxf(scale_min, scale_max)
+	particles.color = color
+	particles.damping_min = 8.0
+	particles.damping_max = 28.0
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	gradient.colors = PackedColorArray([
+		color,
+		ThemePalette.with_alpha(color, 0.65),
+		ThemePalette.with_alpha(color, 0.0),
+	])
+	particles.color_ramp = gradient
+	particles.z_index = 0
+	add_child(particles)
+	particles.global_position = position
+	particles.emitting = true
+	var cleanup := Timer.new()
+	cleanup.one_shot = true
+	cleanup.wait_time = particles.lifetime + 0.6
+	cleanup.autostart = true
+	particles.add_child(cleanup)
+	cleanup.timeout.connect(func() -> void:
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
 
 
 func clear_all() -> void:
@@ -147,7 +300,6 @@ func clear_all() -> void:
 	_ripples.clear()
 	_texts.clear()
 	_stamps.clear()
-	_sparks.clear()
 	queue_redraw()
 
 
@@ -180,14 +332,6 @@ func _update_effects(delta: float) -> void:
 		if stamp.elapsed >= stamp.duration:
 			_stamps.remove_at(i)
 
-	for i in range(_sparks.size() - 1, -1, -1):
-		var spark: Spark = _sparks[i]
-		spark.elapsed += delta
-		spark.position += spark.velocity * delta
-		spark.velocity *= pow(0.12, delta)
-		if spark.elapsed >= spark.duration:
-			_sparks.remove_at(i)
-
 
 func _draw() -> void:
 	for ripple in _ripples:
@@ -196,10 +340,6 @@ func _draw() -> void:
 		var radius: float = 8.0 + (ripple.max_radius - 8.0) * eased
 		var alpha: float = (1.0 - t) * ripple.color.a
 		draw_arc(ripple.position, radius, 0.0, TAU, 32, Color(ripple.color.r, ripple.color.g, ripple.color.b, alpha), ripple.line_width, true)
-
-	for spark in _sparks:
-		var t: float = clampf(spark.elapsed / maxf(0.01, spark.duration), 0.0, 1.0)
-		draw_circle(spark.position, spark.radius * (1.0 - t * 0.6), ThemePalette.with_alpha(spark.color, 1.0 - t))
 
 	for stamp in _stamps:
 		_draw_stamp(stamp)

@@ -682,31 +682,35 @@ func _state_text(state: StringName) -> String:
 
 
 func _play_toast_queue() -> void:
-	if _toast_busy:
+	if _toast_busy or _toast_queue.is_empty():
 		return
 	_toast_busy = true
-	while not _toast_queue.is_empty() and is_inside_tree():
-		var data: Dictionary = _toast_queue.pop_front()
-		var warn: bool = bool(data.get("warn", false))
-		_toast_seal.text = str(data.get("seal", "渠"))
-		_toast_title.text = str(data.get("title", ""))
-		_toast_subtitle.text = str(data.get("subtitle", ""))
-		var seal_color: Color = ThemePalette.CRIMSON_DEEP if warn else ThemePalette.CRIMSON
-		_toast_seal_panel.add_theme_stylebox_override("panel", _panel_style(seal_color, ThemePalette.INK, 2, 3, false))
-		_toast_title.add_theme_color_override("font_color", ThemePalette.CRIMSON_DEEP if warn else ThemePalette.INK)
-		_toast_panel.visible = true
-		_toast_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
-		var tween_in := create_tween()
-		tween_in.tween_property(_toast_panel, "modulate:a", 1.0, 0.16)
-		await get_tree().create_timer(2.35).timeout
-		if not is_inside_tree():
-			break
-		var tween_out := create_tween()
-		tween_out.tween_property(_toast_panel, "modulate:a", 0.0, 0.26)
-		await tween_out.finished
-		_toast_panel.visible = false
-		await get_tree().create_timer(0.08).timeout
+	var data: Dictionary = _toast_queue.pop_front()
+	_apply_toast(data)
+	_toast_panel.visible = true
+	_toast_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tween := create_tween()
+	tween.tween_property(_toast_panel, "modulate:a", 1.0, 0.16)
+	tween.tween_interval(2.35)
+	tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.26)
+	tween.tween_callback(_on_toast_finished)
+
+
+func _apply_toast(data: Dictionary) -> void:
+	var warn: bool = bool(data.get("warn", false))
+	_toast_seal.text = str(data.get("seal", "渠"))
+	_toast_title.text = str(data.get("title", ""))
+	_toast_subtitle.text = str(data.get("subtitle", ""))
+	var seal_color: Color = ThemePalette.CRIMSON_DEEP if warn else ThemePalette.CRIMSON
+	_toast_seal_panel.add_theme_stylebox_override("panel", _panel_style(seal_color, ThemePalette.INK, 2, 3, false))
+	_toast_title.add_theme_color_override("font_color", ThemePalette.CRIMSON_DEEP if warn else ThemePalette.INK)
+
+
+func _on_toast_finished() -> void:
+	_toast_panel.visible = false
 	_toast_busy = false
+	if not _toast_queue.is_empty():
+		_play_toast_queue()
 
 
 # ---------------------------------------------------------------------------
