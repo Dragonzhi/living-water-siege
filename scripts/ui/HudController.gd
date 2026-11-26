@@ -16,11 +16,29 @@ var _level_objective: String = ""
 var _title_label: Label
 var _chapter_label: Label
 var _time_label: Label
+var _time_caption: Label
 var _whisper_panel: PanelContainer
 var _whisper_label: Label
 var _debug_panel: PanelContainer
 var _debug_label: Label
 var _pause_overlay: Control
+
+var _morale_bar: ProgressBar
+var _morale_value: Label
+var _rice_bar: ProgressBar
+var _rice_value: Label
+var _tide_label: Label
+var _shown_morale: int = -1
+var _shown_rice: int = -1
+var _shown_wave: int = -1
+var _last_tide_text: String = ""
+
+var _end_overlay: Control
+var _end_seal_label: Label
+var _end_badge_label: Label
+var _end_title_label: Label
+var _end_desc_label: Label
+var _end_stat_values: Array[Label] = []
 
 var _toast_panel: PanelContainer
 var _toast_seal: Label
@@ -45,6 +63,7 @@ func _ready() -> void:
 	_build_toast()
 	_build_debug_panel()
 	_build_pause_overlay()
+	_build_end_overlay()
 
 
 func _process(delta: float) -> void:
@@ -59,9 +78,72 @@ func _process(delta: float) -> void:
 		_refresh_debug()
 
 
-func update_runtime(network: WaterNetwork, elapsed: float) -> void:
+func update_runtime(network: WaterNetwork, elapsed: float, morale: float, wave_number: int) -> void:
 	_network = network
 	_elapsed = elapsed
+	var morale_int: int = int(round(clampf(morale, 0.0, 100.0)))
+	if morale_int != _shown_morale:
+		_shown_morale = morale_int
+		_morale_bar.value = float(morale_int)
+		_morale_value.text = "%d%%" % morale_int
+	var rice: float = network.get_average_maturity() if network != null else 0.0
+	var rice_int: int = int(round(clampf(rice, 0.0, 100.0)))
+	if rice_int != _shown_rice:
+		_shown_rice = rice_int
+		_rice_bar.value = float(rice_int)
+		_rice_value.text = "%d%%" % rice_int
+	if wave_number != _shown_wave:
+		_shown_wave = wave_number
+		_time_caption.text = "第 %d 潮 · 守城时长" % wave_number
+
+
+func update_tide(snapshot: Dictionary) -> void:
+	var text := "潮信未起 · 暗渠自济"
+	var color := ThemePalette.INK_MIST
+	if bool(snapshot.get("enabled", false)):
+		var phase_name := str(snapshot.get("name", "平潮"))
+		var seconds: int = int(ceil(float(snapshot.get("seconds_left", 0.0))))
+		var tag := str(snapshot.get("tag", ""))
+		var debug_prefix := "演练 · " if bool(snapshot.get("debug", false)) else ""
+		text = "%s潮信 · %s %ds · %s" % [debug_prefix, phase_name, seconds, tag]
+		var phase_id := StringName(str(snapshot.get("id", "normal")))
+		match phase_id:
+			&"high":
+				color = ThemePalette.WATER_HIGH
+			&"low":
+				color = ThemePalette.AMBER.darkened(0.1)
+			_:
+				color = ThemePalette.JADE
+	if text != _last_tide_text:
+		_last_tide_text = text
+		_tide_label.text = text
+		_tide_label.add_theme_color_override("font_color", color)
+
+
+func show_end(victory: bool, stats: Dictionary, reason: String) -> void:
+	_pause_overlay.visible = false
+	_paused = false
+	_end_overlay.visible = true
+	_end_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tween := create_tween()
+	tween.tween_property(_end_overlay, "modulate:a", 1.0, 0.28)
+	_end_seal_label.text = "退" if victory else "失"
+	if victory:
+		_end_badge_label.text = "明嘉靖史载 · 见堡内水田，遂退"
+		_end_title_label.text = "望田退敌"
+		_end_desc_label.text = "四门暗渠守望相助，城内百亩稻浪翻涌。敌酋登高望田心怯，士气瓦解、全军溃退！"
+	else:
+		_end_badge_label.text = "水门告破 · %s" % (reason if reason != "" else "城防失守")
+		_end_title_label.text = "城门失守"
+		_end_desc_label.text = "闭闸可蓄压，暗渠会自动驰援危门。45% 开闸成激流，75% 开闸掀狂澜；留意望楼号角，及时稳田。"
+	var values := [
+		"%d%%" % int(stats.get("rice", 0)),
+		"%d 次" % int(stats.get("deter", 0)),
+		"%d" % int(stats.get("ships", 0)),
+		"%d 次" % int(stats.get("culvert", 0)),
+	]
+	for i in range(mini(values.size(), _end_stat_values.size())):
+		_end_stat_values[i].text = values[i]
 
 
 func set_level_info(chapter: String, level_name: String, objective: String) -> void:
@@ -164,6 +246,10 @@ func _build_top_bar() -> void:
 	_chapter_label = _make_label("第一章 · 引水入城", 11, ThemePalette.INK_SOFT, false)
 	text_col.add_child(_chapter_label)
 
+	# 中间：敌军士气 / 城内稻浪 / 潮汐
+	var status_panel := _build_status_panel()
+	row.add_child(status_panel)
+
 	# 右侧：守城时长 + 按钮
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -185,9 +271,9 @@ func _build_top_bar() -> void:
 	time_col.add_theme_constant_override("separation", 0)
 	time_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	right_row.add_child(time_col)
-	var time_caption := _make_label("守城时长", 10, ThemePalette.INK_SOFT, false)
-	time_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	time_col.add_child(time_caption)
+	_time_caption = _make_label("第 1 潮 · 守城时长", 10, ThemePalette.INK_SOFT, false)
+	_time_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	time_col.add_child(_time_caption)
 	_time_label = _make_label("00:00", 20, ThemePalette.INK, false, true)
 	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	time_col.add_child(_time_label)
@@ -198,6 +284,67 @@ func _build_top_bar() -> void:
 	var restart_button := _make_button("重开 R")
 	restart_button.pressed.connect(func() -> void: restart_requested.emit())
 	right_row.add_child(restart_button)
+
+
+func _build_status_panel() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _panel_style(ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), ThemePalette.INK, 2, 7, true))
+	panel.custom_minimum_size = Vector2(332.0, 74.0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	panel.add_child(col)
+
+	# 敌军士气
+	var morale_row := HBoxContainer.new()
+	morale_row.add_theme_constant_override("separation", 6)
+	col.add_child(morale_row)
+	var morale_caption := _make_label("敌军士气 · 归零退敌", 9, ThemePalette.CRIMSON_DEEP, false)
+	morale_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	morale_row.add_child(morale_caption)
+	_morale_value = _make_label("100%", 10, ThemePalette.CRIMSON_DEEP, false, true)
+	morale_row.add_child(_morale_value)
+	_morale_bar = _make_status_bar(ThemePalette.CRIMSON)
+	col.add_child(_morale_bar)
+
+	# 城内稻浪
+	var rice_row := HBoxContainer.new()
+	rice_row.add_theme_constant_override("separation", 6)
+	col.add_child(rice_row)
+	var rice_caption := _make_label("城内稻浪熟度", 9, ThemePalette.RIPE.darkened(0.28), false)
+	rice_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rice_row.add_child(rice_caption)
+	_rice_value = _make_label("0%", 10, ThemePalette.RIPE.darkened(0.28), false, true)
+	rice_row.add_child(_rice_value)
+	_rice_bar = _make_status_bar(ThemePalette.RIPE)
+	col.add_child(_rice_bar)
+
+	_tide_label = _make_label("潮信未起 · 暗渠自济", 9, ThemePalette.INK_MIST, false)
+	_tide_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_tide_label)
+	return panel
+
+
+func _make_status_bar(fill_color: Color) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = 0.0
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0.0, 7.0)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var background := StyleBoxFlat.new()
+	background.bg_color = ThemePalette.with_alpha(ThemePalette.INK, 0.82)
+	background.set_corner_radius_all(3)
+	background.content_margin_top = 0.0
+	background.content_margin_bottom = 0.0
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", background)
+	bar.add_theme_stylebox_override("fill", fill)
+	return bar
 
 
 func _build_bottom_bar() -> void:
@@ -242,7 +389,7 @@ func _build_bottom_bar() -> void:
 	_add_separator(row)
 	_add_key_hint(row, "点击", "水门 · 引水闸 · 书院")
 	_add_separator(row)
-	_add_key_hint(row, "F3", "调试")
+	_add_key_hint(row, "F3/F4", "调试/潮汐")
 
 
 func _build_toast() -> void:
@@ -349,6 +496,96 @@ func _build_pause_overlay() -> void:
 	col.add_child(button_center)
 
 
+func _build_end_overlay() -> void:
+	_end_overlay = Control.new()
+	_end_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_end_overlay.visible = false
+	add_child(_end_overlay)
+
+	var veil := ColorRect.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.color = Color(0.06, 0.08, 0.1, 0.7)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_overlay.add_child(veil)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_overlay.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(600.0, 390.0)
+	card.add_theme_stylebox_override("panel", _panel_style(ThemePalette.PAPER_LIGHT, ThemePalette.INK, 3, 9, true))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(card)
+
+	var col := VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 7)
+	card.add_child(col)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 14)
+	header.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_child(header)
+
+	var seal_panel := PanelContainer.new()
+	seal_panel.add_theme_stylebox_override("panel", _panel_style(ThemePalette.CRIMSON, ThemePalette.CRIMSON_DEEP, 2, 4, false))
+	seal_panel.custom_minimum_size = Vector2(54.0, 54.0)
+	header.add_child(seal_panel)
+	_end_seal_label = _make_label("退", 28, ThemePalette.PAPER_LIGHT, true)
+	_end_seal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_seal_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	seal_panel.add_child(_end_seal_label)
+
+	var title_col := VBoxContainer.new()
+	title_col.add_theme_constant_override("separation", 0)
+	header.add_child(title_col)
+	_end_badge_label = _make_label("明嘉靖史载 · 见堡内水田，遂退", 9, ThemePalette.CRIMSON_DEEP, false)
+	title_col.add_child(_end_badge_label)
+	_end_title_label = _make_label("望田退敌", 32, ThemePalette.INK, true)
+	title_col.add_child(_end_title_label)
+
+	_end_desc_label = _make_label("", 11, ThemePalette.INK_SOFT, false)
+	_end_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_end_desc_label.custom_minimum_size = Vector2(520.0, 40.0)
+	_end_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_end_desc_label)
+
+	var stats_row := HBoxContainer.new()
+	stats_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stats_row.add_theme_constant_override("separation", 8)
+	col.add_child(stats_row)
+	var captions := ["稻浪熟度", "慑敌次数", "击沉敌船", "暗渠相济"]
+	for caption in captions:
+		var tile := PanelContainer.new()
+		tile.custom_minimum_size = Vector2(118.0, 58.0)
+		tile.add_theme_stylebox_override("panel", _panel_style(ThemePalette.PAPER_DEEP, ThemePalette.with_alpha(ThemePalette.INK, 0.45), 1, 5, false))
+		stats_row.add_child(tile)
+		var tile_col := VBoxContainer.new()
+		tile_col.alignment = BoxContainer.ALIGNMENT_CENTER
+		tile_col.add_theme_constant_override("separation", 1)
+		tile.add_child(tile_col)
+		var caption_label := _make_label(caption, 9, ThemePalette.INK_SOFT, false)
+		caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tile_col.add_child(caption_label)
+		var value_label := _make_label("0", 17, ThemePalette.INK, false, true)
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tile_col.add_child(value_label)
+		_end_stat_values.append(value_label)
+
+	var restart := _make_button("再守一局")
+	restart.custom_minimum_size = Vector2(170.0, 36.0)
+	restart.pressed.connect(func() -> void: restart_requested.emit())
+	var restart_center := CenterContainer.new()
+	restart_center.add_child(restart)
+	col.add_child(restart_center)
+	var hint := _make_label("按 R 亦可重开", 9, ThemePalette.INK_MIST, false)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(hint)
+
+
 # ---------------------------------------------------------------------------
 # 运行态刷新
 # ---------------------------------------------------------------------------
@@ -412,6 +649,7 @@ func _refresh_debug() -> void:
 		return
 	var lines: Array[String] = []
 	lines.append("F3 · 水网调试")
+	lines.append("士气 %d  稻浪 %d  第 %d 潮" % [_shown_morale, _shown_rice, _shown_wave])
 	lines.append("──────────────")
 	for gate_id in _network.gate_order:
 		var gate := _network.get_gate(gate_id)
@@ -427,7 +665,7 @@ func _refresh_debug() -> void:
 		lines.append("%s 水%3d 熟%3d %s" % [field.display_name, int(round(field.moisture)), int(round(field.maturity)), _state_text(field.state)])
 	lines.append("──────────────")
 	lines.append("均压 %d  均熟 %d" % [int(round(_network.get_average_pressure())), int(round(_network.get_average_maturity()))])
-	lines.append("暗渠 %d 次  引水闸 %d" % [int(_network.stats.get(WaterNetwork.KEY_CULVERT_TRANSFERS, 0)), _network.valves.size()])
+	lines.append("暗渠 %d 次  渠道 %d 条" % [int(_network.stats.get(WaterNetwork.KEY_CULVERT_TRANSFERS, 0)), _network.get_canal_edges().size()])
 	_debug_label.text = "\n".join(lines)
 
 

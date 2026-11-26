@@ -76,6 +76,18 @@ func _draw() -> void:
 			ThemePalette.with_alpha(ThemePalette.WATER_HIGH, gate.culvert_glow * 0.45),
 			4
 		)
+	if gate.durability < 35.0:
+		var danger_pulse: float = 0.35 + 0.25 * sin(_time * 8.0)
+		draw_arc(
+			Vector2.ZERO,
+			50.0 + danger_pulse * 5.0,
+			0.0,
+			TAU,
+			40,
+			ThemePalette.with_alpha(ThemePalette.CRIMSON, danger_pulse),
+			2.2,
+			true
+		)
 
 	var jitter := 0.0
 	if not gate.is_open and gate.pressure >= 75.0:
@@ -240,7 +252,7 @@ func _draw_nameplate() -> void:
 	)
 
 	# 水压条：45% / 75% 两个刻度点，不写百分比
-	var bar := Rect2(cx - 54.0, plate.end.y - 11.0, 108.0, 5.0)
+	var bar := Rect2(cx - 54.0, plate.end.y - 17.0, 108.0, 5.0)
 	draw_rect(bar, ThemePalette.with_alpha(ThemePalette.INK, 0.82))
 	var fill_rect := Rect2(bar.position, Vector2(bar.size.x * clampf(gate.pressure / 100.0, 0.0, 1.0), bar.size.y))
 	draw_rect(fill_rect, ThemePalette.water_color(gate.pressure))
@@ -248,10 +260,17 @@ func _draw_nameplate() -> void:
 	draw_line(Vector2(bar.position.x + bar.size.x * 0.75, bar.position.y), Vector2(bar.position.x + bar.size.x * 0.75, bar.end.y), ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.9), 1.0)
 	draw_rect(bar, ThemePalette.INK, false, 1.0)
 
-	if gate.durability < gate.max_durability - 0.1:
-		var hp_rect := Rect2(cx - 54.0, plate.end.y - 3.5, 108.0, 2.5)
-		draw_rect(hp_rect, ThemePalette.with_alpha(ThemePalette.INK, 0.3))
-		draw_rect(Rect2(hp_rect.position, Vector2(hp_rect.size.x * clampf(gate.durability / gate.max_durability, 0.0, 1.0), hp_rect.size.y)), ThemePalette.CRIMSON)
+	# 耐久条始终可见，让玩家在敌船围攻时能读懂水门还剩多少
+	var hp_rect := Rect2(cx - 54.0, plate.end.y - 8.5, 108.0, 3.5)
+	draw_rect(hp_rect, ThemePalette.with_alpha(ThemePalette.INK, 0.78))
+	var hp_ratio: float = clampf(gate.durability / maxf(0.01, gate.max_durability), 0.0, 1.0)
+	var hp_color := ThemePalette.JADE
+	if hp_ratio <= 0.35:
+		hp_color = ThemePalette.CRIMSON
+	elif hp_ratio <= 0.6:
+		hp_color = ThemePalette.AMBER
+	draw_rect(Rect2(hp_rect.position, Vector2(hp_rect.size.x * hp_ratio, hp_rect.size.y)), hp_color)
+	draw_rect(hp_rect, ThemePalette.with_alpha(ThemePalette.INK, 0.55), false, 1.0)
 
 
 func _status_text() -> String:

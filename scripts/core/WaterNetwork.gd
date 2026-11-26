@@ -13,6 +13,9 @@ signal culvert_arrived(target_id: StringName, amount: float, path: PackedVector2
 signal field_state_changed(field_id: StringName, previous_state: StringName, new_state: StringName)
 signal field_extinguished(field_id: StringName)
 signal rice_milestone(tier: int)
+signal gate_damaged(gate_id: StringName, amount: float, durability: float)
+signal gate_destroyed(gate_id: StringName)
+signal guardian_order_cast
 
 const CULVERT_TRIGGER: float = 72.0
 const CULVERT_CHECK_INTERVAL: float = 1.15
@@ -35,6 +38,7 @@ const FIELD_GROW_RATE: float = 1.55
 const FIELD_FLOOD_DECAY: float = 0.75
 const FIELD_DRY_DECAY: float = 0.85
 const FIELD_FIRE_DECAY: float = 2.6
+const GUARDIAN_SHIELD_DURATION: float = 6.0
 
 const KEY_CULVERT_TRANSFERS := "culvert_transfers"
 const KEY_GATE_TOGGLES := "gate_toggles"
@@ -139,6 +143,7 @@ var academy: Academy = null
 var tide_pressure_mult: float = 1.0
 var tide_pour_mult: float = 1.0
 var tide_evap_mult: float = 1.0
+var rice_shield_timer: float = 0.0
 
 var stats: Dictionary = {
 	KEY_CULVERT_TRANSFERS: 0,
@@ -268,6 +273,7 @@ func reset_state() -> void:
 	tide_pressure_mult = 1.0
 	tide_pour_mult = 1.0
 	tide_evap_mult = 1.0
+	rice_shield_timer = 0.0
 	_time = 0.0
 	_culvert_timer = 0.6
 	_rice_tier = 0
@@ -392,6 +398,8 @@ func step(delta: float) -> void:
 	if delta <= 0.0:
 		return
 	_time += delta
+	if rice_shield_timer > 0.0:
+		rice_shield_timer = maxf(0.0, rice_shield_timer - delta)
 	_step_gates(delta)
 	_step_culvert(delta)
 	_step_transfers(delta)
@@ -494,17 +502,22 @@ func _step_fields(delta: float) -> void:
 		if field.inspect_flash > 0.0:
 			field.inspect_flash = maxf(0.0, field.inspect_flash - delta * 1.4)
 
-		var supply := get_field_supply(field_id)
-		var evaporation: float = FIELD_EVAP_RATE * tide_evap_mult * (1.0 + field.fire / 100.0 * 1.6)
-		var moisture_delta: float = -evaporation
-		if supply > 0.0:
-			moisture_delta += (FIELD_POUR_BASE + supply * FIELD_POUR_PRESSURE) * tide_pour_mult
-		field.moisture = clampf(field.moisture + moisture_delta * delta, 0.0, 100.0)
-
 		var was_burning := field.fire > 0.0
-		if field.fire > 0.0 and supply >= 26.0:
-			field.fire = maxf(0.0, field.fire - (46.0 + supply * 0.48) * delta)
-			field.splash_glow = maxf(field.splash_glow, 0.55)
+		if rice_shield_timer > 0.0:
+			field.fire = 0.0
+			field.moisture = lerpf(field.moisture, 52.0, minf(1.0, delta * 2.5))
+			field.splash_glow = maxf(field.splash_glow, 0.28)
+		else:
+			var supply := get_field_supply(field_id)
+			var evaporation: float = FIELD_EVAP_RATE * tide_evap_mult * (1.0 + field.fire / 100.0 * 1.6)
+			var moisture_delta: float = -evaporation
+			if supply > 0.0:
+				moisture_delta += (FIELD_POUR_BASE + supply * FIELD_POUR_PRESSURE) * tide_pour_mult
+			field.moisture = clampf(field.moisture + moisture_delta * delta, 0.0, 100.0)
+
+			if field.fire > 0.0 and supply >= 26.0:
+				field.fire = maxf(0.0, field.fire - (46.0 + supply * 0.48) * delta)
+				field.splash_glow = maxf(field.splash_glow, 0.55)
 
 		if field.fire > 0.0:
 			field.fire = minf(100.0, field.fire + (7.0 if field.moisture < FIELD_SAFE_MIN else 2.5) * delta)
@@ -543,6 +556,60 @@ func _step_academy(delta: float) -> void:
 	if academy == null or not academy.enabled:
 		return
 	academy.charge = minf(100.0, academy.charge + (3.2 + float(_healthy_count) * 1.35) * delta)
+
+
+func add_academy_charge(amount: float) -> void:
+	if academy == null or not academy.enabled:
+		return
+	academy.charge = clampf(academy.charge + maxf(0.0, amount), 0.0, 100.0)
+
+
+func cast_living_water_order() -> bool:
+	if academy == null or not academy.enabled or academy.charge < 100.0:
+		return false
+	academy.charge = 0.0
+	rice_shield_timer = GUARDIAN_SHIELD_DURATION
+	for gate_id in gate_order:
+		var gate := get_gate(gate_id)
+		if gate == null or not gate.enabled:
+			continue
+		gate.pressure = 100.0
+		gate.durability = minf(gate.max_durability, gate.durability + 26.0)
+		gate.culvert_glow = 1.0
+		gate.hit_flash = 0.0
+	for field_id in field_order:
+		var field := get_field(field_id)
+		if field == null:
+			continue
+		field.fire = 0.0
+		field.moisture = clampf(field.moisture, 36.0, 68.0)
+		field.splash_glow = 1.0
+		field.inspect_flash = 0.0
+	guardian_order_cast.emit()
+	return true
+
+
+func damage_gate(gate_id: StringName, amount: float) -> float:
+	var gate := get_gate(gate_id)
+	if gate == null or not gate.enabled or amount <= 0.0 or gate.durability <= 0.0:
+		return 0.0
+	var previous := gate.durability
+	gate.durability = clampf(previous - amount, 0.0, gate.max_durability)
+	gate.hit_flash = 1.0
+	var dealt := previous - gate.durability
+	if dealt > 0.0:
+		gate_damaged.emit(gate_id, dealt, gate.durability)
+	if gate.durability <= 0.0:
+		gate_destroyed.emit(gate_id)
+	return dealt
+
+
+func register_ship_sunk() -> void:
+	stats["ships_sunk"] = int(stats.get("ships_sunk", 0)) + 1
+
+
+func register_deter() -> void:
+	stats["deter_count"] = int(stats.get("deter_count", 0)) + 1
 
 
 func _decay_glow(delta: float) -> void:

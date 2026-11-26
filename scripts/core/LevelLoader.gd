@@ -12,9 +12,13 @@ var gate_views: Dictionary = {}
 var valve_views: Dictionary = {}
 var field_views: Dictionary = {}
 var academy_view: AcademyWheel = null
+var watchtower_view: WatchtowerScout = null
 
 var _actors: Node2D = null
 var _time: float = 0.0
+var _tide_moat_offset: float = 0.0
+var _tide_phase: StringName = &""
+var _tide_enabled: bool = false
 var _hover_key: String = ""
 var _hovered: Dictionary = {}
 var _fibers: Array[Vector4] = []
@@ -65,6 +69,7 @@ func _clear_actors() -> void:
 	valve_views.clear()
 	field_views.clear()
 	academy_view = null
+	watchtower_view = null
 	if _actors != null and is_instance_valid(_actors):
 		remove_child(_actors)
 		_actors.queue_free()
@@ -108,6 +113,31 @@ func _build_views() -> void:
 		_actors.add_child(view)
 		view.setup(network.academy, network)
 		academy_view = view
+
+	var tower_value: Variant = level_data.get("watchtower", {})
+	if tower_value is Dictionary:
+		var tower_config: Dictionary = tower_value
+		if bool(tower_config.get("enabled", false)):
+			var tower := WatchtowerScout.new()
+			_actors.add_child(tower)
+			tower.setup(network, tower_config)
+			watchtower_view = tower
+
+
+func add_dynamic_actor(node: Node2D) -> void:
+	if node == null:
+		return
+	if _actors != null and is_instance_valid(_actors):
+		_actors.add_child(node)
+	else:
+		add_child(node)
+
+
+func set_tide_visual(moat_offset: float, phase_id: StringName, enabled: bool) -> void:
+	_tide_moat_offset = moat_offset
+	_tide_phase = phase_id
+	_tide_enabled = enabled
+	queue_redraw()
 
 
 # ---------------------------------------------------------------------------
@@ -286,24 +316,38 @@ func _draw_moat_and_waves() -> void:
 	var channel_width := 68.0
 	var h_channel := Rect2(0.0, center.y - channel_width * 0.5, network.world_size.x, channel_width)
 	var v_channel := Rect2(center.x - channel_width * 0.5, 0.0, channel_width, network.world_size.y)
+	var moat_pad: float = 64.0 + _tide_moat_offset
 	var moat := Rect2(
-		fort_rect.position - Vector2(64.0, 64.0),
-		fort_rect.size + Vector2(128.0, 128.0)
+		fort_rect.position - Vector2(moat_pad, moat_pad),
+		fort_rect.size + Vector2(moat_pad * 2.0, moat_pad * 2.0)
 	)
 	var bank := moat.grow(9.0)
 
+	var moat_color := ThemePalette.WATER_DEEP
+	var wave_speed := 18.0
+	var wave_gain := 1.0
+	if _tide_enabled:
+		if _tide_phase == &"high":
+			moat_color = ThemePalette.WATER_DEEP.lerp(ThemePalette.WATER_LOW, 0.6)
+			wave_speed = 32.0
+			wave_gain = 1.45
+		elif _tide_phase == &"low":
+			moat_color = ThemePalette.WATER_DEEP.darkened(0.26)
+			wave_speed = 11.0
+			wave_gain = 0.68
+
 	DrawKit.fill(self, bank, ThemePalette.PAPER_SHADE, 26.0, ThemePalette.ink_alpha(0.22), 1.4)
-	draw_rect(h_channel, ThemePalette.WATER_DEEP)
-	draw_rect(v_channel, ThemePalette.WATER_DEEP)
-	DrawKit.fill(self, moat, ThemePalette.WATER_DEEP, 24.0, ThemePalette.INK, 2.0)
+	draw_rect(h_channel, moat_color)
+	draw_rect(v_channel, moat_color)
+	DrawKit.fill(self, moat, moat_color, 24.0, ThemePalette.INK, 2.0)
 
 	# 护城河内侧石岸
 	DrawKit.fill(self, fort_rect.grow(4.0), Color.TRANSPARENT, 10.0, ThemePalette.with_alpha(ThemePalette.WALL_SIDE, 0.65), 2.0)
 
 	# 水面波光：上下左右四条护城河带
-	var shift: float = fposmod(_time * 18.0, 62.0)
-	var color := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.15)
-	var color_soft := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.07)
+	var shift: float = fposmod(_time * wave_speed, 62.0)
+	var color := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.15 * wave_gain)
+	var color_soft := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.07 * wave_gain)
 	var band_top: float = moat.position.y + 18.0
 	var band_bottom: float = moat.end.y - 18.0
 	var x := moat.position.x + 28.0

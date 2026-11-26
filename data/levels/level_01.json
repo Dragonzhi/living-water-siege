@@ -5,7 +5,7 @@
 	"name": "引水入城",
 	"theme_mode": "day",
 	"night_fog": false,
-	"objective": "闭闸蓄压，开闸泄洪；让两片水田保持润泽，静候后续潮信。",
+	"objective": "闭闸蓄压冲船、引活水润田；敌酋登高窥望时，勿让水田露怯。",
 	"quote": "永昌堡外，东海潮声隐隐；四门之内，百亩稻浪初青。",
 
 	"world": {
@@ -20,12 +20,67 @@
 
 	"tide": {
 		"enabled": false,
-		"phases": []
+		"phases": [
+			{
+				"id": "normal",
+				"name": "平潮",
+				"tag": "水势均衡",
+				"duration": 22,
+				"pressure_mult": 1.0,
+				"pour_mult": 1.0,
+				"evap_mult": 1.0,
+				"moat_offset": 0
+			},
+			{
+				"id": "high",
+				"name": "涨潮",
+				"tag": "蓄压×1.6 · 防涝",
+				"duration": 20,
+				"pressure_mult": 1.6,
+				"pour_mult": 1.55,
+				"evap_mult": 0.72,
+				"moat_offset": 7
+			},
+			{
+				"id": "low",
+				"name": "落潮",
+				"tag": "蓄压慢 · 易干",
+				"duration": 20,
+				"pressure_mult": 0.68,
+				"pour_mult": 0.72,
+				"evap_mult": 1.48,
+				"moat_offset": -6
+			}
+		]
 	},
 	"watchtower": {
-		"enabled": false
+		"enabled": true,
+		"x": 1048,
+		"y": 168,
+		"first_delay": 12.5,
+		"cooldown": 16.0,
+		"warning_duration": 2.5,
+		"sweep_duration": 4.6,
+		"beam_length": 900,
+		"beam_half_angle": 0.15
 	},
-	"waves": [],
+	"waves": {
+		"enabled": true,
+		"opening_delay": 0.9,
+		"opening_gate": "gate_east",
+		"opening_type": "skiff",
+		"base_interval": 3.4,
+		"min_interval": 1.8,
+		"interval_decay": 0.012,
+		"max_ships": 5,
+		"composition": [
+			{
+				"type": "skiff",
+				"weight": 1.0,
+				"unlock_at": 0
+			}
+		]
+	},
 
 	"nodes": [
 		{

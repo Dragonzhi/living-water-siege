@@ -124,6 +124,16 @@ func _draw() -> void:
 			ThemePalette.with_alpha(flash_color, field.inspect_flash * 0.3),
 			4.0
 		)
+	if network != null and network.rice_shield_timer > 0.0:
+		var shield_pulse: float = 0.1 + 0.05 * sin(_time * 7.0)
+		DrawKit.fill(
+			self,
+			inner,
+			ThemePalette.with_alpha(ThemePalette.AMBER, shield_pulse),
+			4.0,
+			ThemePalette.with_alpha(ThemePalette.AMBER_LIGHT, 0.62),
+			1.5
+		)
 
 	# 丰收金边与护田微光
 	if maturity >= 0.8 and not burning:
@@ -262,8 +272,9 @@ func _draw_gold_motes(inner: Rect2, maturity: float) -> void:
 
 
 func _draw_tags(size: Vector2, dry: bool, flooded: bool, burning: bool, maturity: float) -> void:
-	var tag := _tag_text(dry, flooded, burning, maturity)
-	var tag_color := _tag_color(dry, flooded, burning, maturity)
+	var shielded: bool = network != null and network.rice_shield_timer > 0.0
+	var tag := "金盾" if shielded else _tag_text(dry, flooded, burning, maturity)
+	var tag_color := ThemePalette.AMBER.darkened(0.2) if shielded else _tag_color(dry, flooded, burning, maturity)
 	var tag_rect := Rect2(9.0, 9.0, 48.0, 19.0)
 	DrawKit.fill(self, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.with_alpha(ThemePalette.INK, 0.18), 4.0)
 	DrawKit.fill(self, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.94), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
