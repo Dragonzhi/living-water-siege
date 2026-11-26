@@ -310,7 +310,7 @@ func _draw_gold_motes(inner: Rect2, maturity: float) -> void:
 
 func _draw_tags(size: Vector2, dry: bool, flooded: bool, burning: bool, maturity: float) -> void:
 	var shielded: bool = network != null and network.rice_shield_timer > 0.0
-	var tag := "金盾" if shielded else _tag_text(dry, flooded, burning, maturity)
+	var tag := "雨顺" if shielded else _tag_text(dry, flooded, burning, maturity)
 	var tag_color := ThemePalette.AMBER.darkened(0.2) if shielded else _tag_color(dry, flooded, burning, maturity)
 	var tag_rect := Rect2(9.0, 9.0, 48.0, 19.0)
 	DrawKit.fill(self, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.with_alpha(ThemePalette.INK, 0.18), 4.0)

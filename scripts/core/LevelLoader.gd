@@ -9,6 +9,7 @@ const WATER_SHADER := preload("res://shaders/water_flow.gdshader")
 var network: WaterNetwork = null
 var level_data: Dictionary = {}
 var fort_rect: Rect2 = Rect2()
+var playfield_bounds: Rect2 = Rect2()
 
 var gate_views: Dictionary = {}
 var valve_views: Dictionary = {}
@@ -65,6 +66,7 @@ func load_level(path: String) -> bool:
 		return false
 
 	fort_rect = Rect2(network.fort_center - network.fort_half, network.fort_half * 2.0)
+	_rebuild_playfield_bounds()
 	_clear_actors()
 	_hover_key = ""
 	_hovered = {}
@@ -137,6 +139,25 @@ func _build_views() -> void:
 			watchtower_view = tower
 
 
+func get_playfield_bounds() -> Rect2:
+	return playfield_bounds
+
+
+func _rebuild_playfield_bounds() -> void:
+	## 城体、望楼与四向来船河道都要完整入镜；四向至少留 228px 预判空间。
+	var bounds := fort_rect.grow(228.0)
+	var tower_value: Variant = level_data.get("watchtower", {})
+	if tower_value is Dictionary:
+		var tower_config: Dictionary = tower_value
+		if bool(tower_config.get("enabled", false)):
+			var tower_position := Vector2(
+				float(tower_config.get("x", 1048.0)),
+				float(tower_config.get("y", 142.0))
+			)
+			bounds = bounds.merge(Rect2(tower_position - Vector2(76.0, 82.0), Vector2(152.0, 164.0)))
+	playfield_bounds = bounds
+
+
 func get_night_layer() -> LanternNight:
 	return lantern_night
 
@@ -205,6 +226,8 @@ func _build_water_surfaces() -> void:
 	var east := _find_horizontal_gate(1.0)
 	var center := network.fort_center
 	var world := network.world_size
+	var north_edge: float = minf(0.0, playfield_bounds.position.y)
+	var south_edge: float = maxf(world.y, playfield_bounds.end.y)
 	var gap := 64.0
 	var half_wall: float = network.wall_thickness * 0.5
 	var band: float = gap - half_wall
@@ -283,12 +306,12 @@ func _build_water_surfaces() -> void:
 		&"approach"
 	)
 	_add_water_surface(
-		Rect2(center.x - 34.0, 0.0, 68.0, fort_rect.position.y - gap),
+		Rect2(center.x - 34.0, north_edge, 68.0, fort_rect.position.y - gap - north_edge),
 		Vector2.DOWN,
 		&"approach"
 	)
 	_add_water_surface(
-		Rect2(center.x - 34.0, fort_rect.end.y + gap, 68.0, world.y - (fort_rect.end.y + gap)),
+		Rect2(center.x - 34.0, fort_rect.end.y + gap, 68.0, south_edge - (fort_rect.end.y + gap)),
 		Vector2.DOWN,
 		&"approach"
 	)
@@ -296,10 +319,10 @@ func _build_water_surfaces() -> void:
 	_add_water_edge(Vector2(0.0, center.y + 34.0), Vector2(fort_rect.position.x - gap, center.y + 34.0))
 	_add_water_edge(Vector2(fort_rect.end.x + gap, center.y - 34.0), Vector2(world.x, center.y - 34.0))
 	_add_water_edge(Vector2(fort_rect.end.x + gap, center.y + 34.0), Vector2(world.x, center.y + 34.0))
-	_add_water_edge(Vector2(center.x - 34.0, 0.0), Vector2(center.x - 34.0, fort_rect.position.y - gap))
-	_add_water_edge(Vector2(center.x + 34.0, 0.0), Vector2(center.x + 34.0, fort_rect.position.y - gap))
-	_add_water_edge(Vector2(center.x - 34.0, fort_rect.end.y + gap), Vector2(center.x - 34.0, world.y))
-	_add_water_edge(Vector2(center.x + 34.0, fort_rect.end.y + gap), Vector2(center.x + 34.0, world.y))
+	_add_water_edge(Vector2(center.x - 34.0, north_edge), Vector2(center.x - 34.0, fort_rect.position.y - gap))
+	_add_water_edge(Vector2(center.x + 34.0, north_edge), Vector2(center.x + 34.0, fort_rect.position.y - gap))
+	_add_water_edge(Vector2(center.x - 34.0, fort_rect.end.y + gap), Vector2(center.x - 34.0, south_edge))
+	_add_water_edge(Vector2(center.x + 34.0, fort_rect.end.y + gap), Vector2(center.x + 34.0, south_edge))
 
 
 func _add_water_surface(rect: Rect2, flow_dir: Vector2, kind: StringName) -> void:
@@ -586,8 +609,10 @@ func _draw_contours() -> void:
 func _draw_moat_and_waves() -> void:
 	var center := network.fort_center
 	var channel_width := 68.0
+	var north_edge: float = minf(0.0, playfield_bounds.position.y)
+	var south_edge: float = maxf(network.world_size.y, playfield_bounds.end.y)
 	var h_channel := Rect2(0.0, center.y - channel_width * 0.5, network.world_size.x, channel_width)
-	var v_channel := Rect2(center.x - channel_width * 0.5, 0.0, channel_width, network.world_size.y)
+	var v_channel := Rect2(center.x - channel_width * 0.5, north_edge, channel_width, south_edge - north_edge)
 	var moat_pad: float = 64.0 + _tide_moat_offset
 	var moat := Rect2(
 		fort_rect.position - Vector2(moat_pad, moat_pad),
@@ -641,10 +666,10 @@ func _draw_moat_and_waves() -> void:
 	draw_line(Vector2(0.0, h_channel.end.y), Vector2(moat.position.x, h_channel.end.y), edge_color, 1.0, true)
 	draw_line(Vector2(moat.end.x, h_channel.position.y), Vector2(network.world_size.x, h_channel.position.y), edge_color, 1.0, true)
 	draw_line(Vector2(moat.end.x, h_channel.end.y), Vector2(network.world_size.x, h_channel.end.y), edge_color, 1.0, true)
-	draw_line(Vector2(v_channel.position.x, 0.0), Vector2(v_channel.position.x, moat.position.y), edge_color, 1.0, true)
-	draw_line(Vector2(v_channel.end.x, 0.0), Vector2(v_channel.end.x, moat.position.y), edge_color, 1.0, true)
-	draw_line(Vector2(v_channel.position.x, moat.end.y), Vector2(v_channel.position.x, network.world_size.y), edge_color, 1.0, true)
-	draw_line(Vector2(v_channel.end.x, moat.end.y), Vector2(v_channel.end.x, network.world_size.y), edge_color, 1.0, true)
+	draw_line(Vector2(v_channel.position.x, north_edge), Vector2(v_channel.position.x, moat.position.y), edge_color, 1.0, true)
+	draw_line(Vector2(v_channel.end.x, north_edge), Vector2(v_channel.end.x, moat.position.y), edge_color, 1.0, true)
+	draw_line(Vector2(v_channel.position.x, moat.end.y), Vector2(v_channel.position.x, south_edge), edge_color, 1.0, true)
+	draw_line(Vector2(v_channel.end.x, moat.end.y), Vector2(v_channel.end.x, south_edge), edge_color, 1.0, true)
 
 
 func _draw_fort_ground() -> void:

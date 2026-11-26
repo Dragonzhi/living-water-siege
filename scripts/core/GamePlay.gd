@@ -30,6 +30,7 @@ var _boats: Array[EnemyBoat] = []
 var _surges: Array[WaterSurge] = []
 var _arrows: Array[FireArrow] = []
 var _lantern_night: LanternNight = null
+var _boat_warning: BoatWarningOverlay = null
 var _culvert_toast_cooldown: float = 0.0
 var _victory_timer: float = 0.0
 var _tide_moat_offset: float = 0.0
@@ -68,6 +69,12 @@ func _ready() -> void:
 	endless = network.is_endless() or bool(selection.get("endless", false))
 	morale = network.morale_max
 
+	camera.configure_bounds(level_loader.get_playfield_bounds())
+	_boat_warning = BoatWarningOverlay.new()
+	_boat_warning.name = "BoatWarnings"
+	add_child(_boat_warning)
+	_boat_warning.setup(level_loader.get_playfield_bounds(), network.fort_center)
+
 	hud.set_night_mode(network.theme_mode == &"lantern_night")
 	hud.set_level_info(network.chapter, network.level_name, network.objective, endless)
 	hud.set_control_hints(network)
@@ -87,6 +94,7 @@ func _ready() -> void:
 	network.rice_milestone.connect(_on_rice_milestone)
 	network.surge_requested.connect(_on_surge_requested)
 	network.gate_destroyed.connect(_on_gate_destroyed)
+	network.academy_charge_pulse.connect(_on_academy_charge_pulse)
 
 	if watchtower != null:
 		watchtower.warning_started.connect(_on_watch_warning)
@@ -113,7 +121,7 @@ func _ready() -> void:
 		bool(initial_tide.get("enabled", false))
 	)
 
-	hud.show_toast("引", network.level_name, network.objective, false)
+	hud.show_intro_title(network.chapter, network.level_name, endless)
 
 
 func _process(delta: float) -> void:
@@ -127,7 +135,7 @@ func _process(delta: float) -> void:
 			if network.academy.charge >= 100.0 and not _skill_ready_notified:
 				_skill_ready_notified = true
 				AudioManager.play_chime(true)
-				hud.show_toast("令", "活水守望令已就绪", "按 Space 或点击书院：四门满压 · 灭火 · 金盾护稻 6 秒", false)
+				hud.show_toast("令", "活水守望令已就绪", "按 Space 或点击书院：四门 +35% 水压 · 灭火 · 风调雨顺 6 秒", false)
 			elif network.academy.charge < 99.0:
 				_skill_ready_notified = false
 		if watchtower != null:
@@ -139,6 +147,7 @@ func _process(delta: float) -> void:
 		_step_boats(delta)
 		_step_arrows(delta)
 		_cleanup_boats()
+		_step_boat_warnings()
 		wave_controller.set_alive_count(_boats.size())
 		if mode == RunMode.PLAYING:
 			_step_surges(delta)
@@ -147,6 +156,8 @@ func _process(delta: float) -> void:
 	elif mode == RunMode.VICTORY_CINEMATIC:
 		_victory_timer -= delta
 		_step_retreating_boats(delta)
+		if _boat_warning != null:
+			_boat_warning.set_directions([])
 		if _victory_timer <= 0.0:
 			_finish_victory()
 
@@ -293,9 +304,9 @@ func _toggle_gate(gate_id: StringName) -> void:
 		if bool(result.get("surge", false)):
 			var fury := bool(result.get("fury", false))
 			AudioManager.play_surge(fury)
-			camera.shake(15.0 if fury else 9.0, 0.34 if fury else 0.22)
 			if fury:
-				camera.hitstop(0.055)
+				camera.request_shake(&"fury", 0.95, 0.16)
+				camera.hitstop(0.035)
 			hud.show_toast(
 				"澜" if fury else "流",
 				"狂澜泄洪" if fury else "高压激流",
@@ -319,7 +330,6 @@ func _toggle_valve(valve_id: StringName) -> void:
 	AudioManager.play_gate_toggle(action == "open")
 	if action == "open":
 		if int(result.get("extinguished", 0)) > 0:
-			camera.shake(4.0, 0.16)
 			hud.show_toast("灭", "活水灭火", "%s门引水成浪，田火尽熄" % valve_name, false)
 		else:
 			hud.show_toast("引", "引水润田", "%s门开启，活水入渠" % valve_name, false)
@@ -331,16 +341,15 @@ func _cast_academy_order() -> void:
 	if network == null or network.academy == null:
 		return
 	if network.academy.charge < 100.0:
-		hud.show_toast("书", "水车缓转", "稻田润泽可加快守望令蓄能", false)
+		hud.show_toast("书", "水车缓转", "润田与冲沉敌船可为守望令蓄能", false)
 		return
 	if not network.cast_living_water_order():
 		return
 	_skill_ready_notified = false
 	_low_gate_warned.clear()
 	AudioManager.play_skill()
-	camera.shake(8.0, 0.26)
-	camera.hitstop(0.04)
-	hud.show_toast("令", "活水守望令", "四门满压 · 火患尽灭 · 城门修复 · 金盾护稻 6 秒", false)
+	camera.request_shake(&"skill", 0.72, 0.20)
+	hud.show_toast("令", "活水守望令", "四门 +35% 水压 · 火患尽灭 · 风调雨顺 6 秒 · 门体微修", false)
 	var academy_position := network.academy.position
 	level_loader.spawn_pulse_glow(academy_position, Vector2(200.0, 200.0), ThemePalette.AMBER, 1.25, 0.32)
 	fx.spawn_gold_motes(academy_position)
@@ -413,13 +422,79 @@ func _on_fire_arrow_impacted(field_id: StringName, world_position: Vector2) -> v
 		var field := network.get_field(field_id)
 		if field != null:
 			fx.spawn_gold_motes(field.center())
-			fx.spawn_text(field.center() + Vector2(0.0, -18.0), "金盾护稻", ThemePalette.RIPE_LIGHT, 12)
+			fx.spawn_text(field.center() + Vector2(0.0, -18.0), "风调雨顺", ThemePalette.RIPE_LIGHT, 12)
 
 
 func _step_boats(delta: float) -> void:
 	for boat in _boats:
 		if not boat.dead:
 			boat.step(delta)
+
+
+func _step_boat_warnings() -> void:
+	if _boat_warning == null or level_loader == null:
+		return
+	if mode != RunMode.PLAYING or paused:
+		_boat_warning.set_directions([])
+		return
+	var directions: Array[StringName] = []
+	for boat in _boats:
+		if boat.dead or boat.retreating or boat.gate == null:
+			continue
+		var direction := _gate_warning_direction(boat.gate)
+		if direction == &"" or directions.has(direction):
+			continue
+		var edge_distance := _edge_distance_for_gate(boat.gate)
+		var distance_out: float = (boat.position - boat.gate.position).dot(boat.gate.facing)
+		var remain: float = distance_out - edge_distance
+		if remain <= 0.0:
+			continue
+		var speed: float = maxf(4.0, boat.speed * boat.speed_multiplier)
+		if remain <= speed * 1.5:
+			directions.append(direction)
+	_boat_warning.set_directions(directions)
+
+
+func _gate_warning_direction(gate: WaterNetwork.Gate) -> StringName:
+	if absf(gate.facing.x) >= absf(gate.facing.y):
+		return &"east" if gate.facing.x >= 0.0 else &"west"
+	return &"south" if gate.facing.y >= 0.0 else &"north"
+
+
+func _edge_distance_for_gate(gate: WaterNetwork.Gate) -> float:
+	if level_loader == null:
+		return 228.0
+	var bounds := level_loader.get_playfield_bounds()
+	if absf(gate.facing.x) >= absf(gate.facing.y):
+		if gate.facing.x >= 0.0:
+			return maxf(1.0, bounds.end.x - gate.position.x)
+		return maxf(1.0, gate.position.x - bounds.position.x)
+	if gate.facing.y >= 0.0:
+		return maxf(1.0, bounds.end.y - gate.position.y)
+	return maxf(1.0, gate.position.y - bounds.position.y)
+
+
+func _on_academy_charge_pulse(origin: Vector2, _amount: float, kind: StringName) -> void:
+	if network == null or network.academy == null or mode != RunMode.PLAYING:
+		return
+	var academy_position := network.academy.position
+	var points := PackedVector2Array()
+	if kind == &"field":
+		# 沿内渠先汇入城内横渠，再入中央水车。
+		points.append(origin)
+		points.append(Vector2(origin.x, network.fort_center.y))
+		points.append(academy_position)
+	else:
+		points.append(origin)
+		points.append(academy_position)
+	var color := ThemePalette.WATER_HIGH
+	var duration := 0.78
+	var size := 4.6
+	if kind == &"field":
+		color = ThemePalette.JADE_LIGHT.lerp(ThemePalette.AMBER_LIGHT, 0.35)
+		duration = 0.62
+		size = 3.2
+	fx.spawn_charge_orb(points, color, duration, size)
 
 
 func _step_retreating_boats(delta: float) -> void:
@@ -435,8 +510,9 @@ func _cleanup_boats() -> void:
 			boat.queue_free()
 
 
-func _on_boat_gate_attacked(gate_id: StringName, _damage: float, world_position: Vector2) -> void:
-	camera.shake(2.2, 0.1)
+func _on_boat_gate_attacked(gate_id: StringName, damage: float, world_position: Vector2) -> void:
+	if damage >= 16.0:
+		camera.request_shake(&"ram", 0.45, 0.10)
 	AudioManager.play_gate_ram()
 	fx.spawn_wood_chips(world_position)
 	fx.spawn_sparks(world_position, ThemePalette.AMBER)
@@ -449,7 +525,8 @@ func _on_boat_gate_attacked(gate_id: StringName, _damage: float, world_position:
 
 
 func _on_boat_breach(gate_id: StringName, damage: float, world_position: Vector2) -> void:
-	camera.shake(9.0, 0.26)
+	if damage >= 30.0:
+		camera.request_shake(&"ram", 0.55, 0.10)
 	AudioManager.play_gate_ram()
 	AudioManager.play_ship_sink()
 	fx.spawn_wood_chips(world_position)
@@ -489,11 +566,10 @@ func _step_surges(delta: float) -> void:
 			var sunk := boat.apply_surge(surge.damage, surge.knockback)
 			fx.spawn_water_splash(boat.position, surge.is_fury)
 			fx.spawn_wood_chips(boat.position)
-			camera.shake(6.0 if surge.is_fury else 3.0, 0.14)
 			if sunk:
-				network.register_ship_sunk()
+				network.register_surge_sink(surge.gate_id)
 				AudioManager.play_ship_sink()
-				camera.hitstop(0.03)
+				camera.request_shake(&"sink", 0.5, 0.10)
 				fx.spawn_ripple(boat.position, ThemePalette.WATER_HIGH, 58.0, 0.6, 2.4)
 				var sink_text := ("狂澜碎%s" % boat.display_name) if surge.is_fury else ("冲沉%s" % boat.display_name)
 				fx.spawn_text(boat.position + Vector2(0.0, -26.0), sink_text, ThemePalette.WATER_FOAM, 14)
@@ -508,7 +584,6 @@ func _step_surges(delta: float) -> void:
 # 望楼窥望
 # ---------------------------------------------------------------------------
 func _on_watch_warning() -> void:
-	camera.shake(4.0, 0.2)
 	AudioManager.play_horn()
 	hud.show_toast("望", "敌酋登高窥望！", "速稳水田，灭明火、防干防涝，勿使敌酋窥见虚实", true)
 	if watchtower != null:
@@ -540,10 +615,8 @@ func _on_field_inspected(
 	if passed:
 		network.add_academy_charge(6.5)
 		network.register_deter()
-		camera.shake(2.0, 0.1)
 		fx.spawn_emerald_motes(field_center)
 	else:
-		camera.shake(5.0, 0.18)
 		fx.spawn_sparks(field_center, ThemePalette.CRIMSON_LIGHT)
 		hud.show_toast("怯", "%s露怯" % field.display_name, "敌酋窥见%s，敌军士气回升" % reason.replace("·露怯", ""), true)
 		if raid_gate_id != &"":
@@ -560,7 +633,7 @@ func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonu
 		if network != null:
 			network.add_academy_charge(16.0)
 			network.register_deter()
-		camera.shake(9.0, 0.26)
+		camera.request_shake(&"deter", 0.75, 0.20)
 		hud.show_toast(
 			"丰",
 			"满畴皆丰 · 望田心怯",
@@ -610,8 +683,7 @@ func _endless_morale_break() -> void:
 		if field != null:
 			fx.spawn_ripple(field.center(), ThemePalette.AMBER_LIGHT, 80.0, 0.6, 2.2)
 	AudioManager.play_skill()
-	camera.shake(10.0, 0.3)
-	camera.hitstop(0.035)
+	camera.request_shake(&"deter", 0.8, 0.20)
 	if watchtower != null:
 		fx.spawn_ripple(watchtower.position, ThemePalette.AMBER_LIGHT, 150.0, 0.9, 3.2)
 	fx.spawn_gold_motes(network.fort_center)
@@ -634,7 +706,6 @@ func _on_tide_changed(phase: Dictionary) -> void:
 	var name := str(phase.get("name", "潮信"))
 	var tag := str(phase.get("tag", "水势变幻"))
 	hud.show_toast("潮", "东海%s至" % name, tag, false)
-	camera.shake(2.0, 0.12)
 
 
 func _on_wave_changed(wave_number_value: int) -> void:
@@ -657,6 +728,8 @@ func _begin_victory() -> void:
 	mode = RunMode.VICTORY_CINEMATIC
 	_victory_timer = 2.7
 	morale = 0.0
+	if _boat_warning != null:
+		_boat_warning.set_directions([])
 	if watchtower != null:
 		watchtower.stop_scouting()
 	for boat in _boats:
@@ -680,7 +753,7 @@ func _begin_victory() -> void:
 		fx.spawn_ripple(network.fort_center, ThemePalette.AMBER, 380.0, 1.0, 4.0)
 		level_loader.spawn_pulse_glow(network.fort_center, Vector2(420.0, 420.0), ThemePalette.AMBER_LIGHT, 1.6, 0.55)
 	AudioManager.play_victory()
-	camera.shake(12.0, 0.4)
+	camera.request_shake(&"deter", 0.75, 0.20)
 	hud.show_toast("退", "望田退敌", "敌酋登高望田心怯，士气瓦解，全军溃退！", false)
 	if network != null:
 		GameState.mark_level_completed(String(network.level_id), _build_stats())
@@ -695,6 +768,8 @@ func _trigger_defeat(gate_id: StringName) -> void:
 	if mode != RunMode.PLAYING:
 		return
 	mode = RunMode.DEFEAT
+	if _boat_warning != null:
+		_boat_warning.set_directions([])
 	if watchtower != null:
 		watchtower.stop_scouting()
 	for arrow in _arrows:
@@ -709,7 +784,6 @@ func _trigger_defeat(gate_id: StringName) -> void:
 		if gate != null:
 			gate_name = gate.full_name
 	AudioManager.play_chime(false)
-	camera.shake(14.0, 0.4)
 	if network != null:
 		var broken_gate := network.get_gate(gate_id)
 		if broken_gate != null:
@@ -753,6 +827,8 @@ func _toggle_pause() -> void:
 	fx.set_paused(paused)
 	if paused:
 		level_loader.update_hover(Vector2(-10000.0, -10000.0))
+		if _boat_warning != null:
+			_boat_warning.set_directions([])
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
@@ -789,7 +865,7 @@ func _night_mix_for_theme(theme_mode: StringName) -> float:
 
 
 func _on_culvert_started(_donor_id: StringName, _target_id: StringName, _path: PackedVector2Array) -> void:
-	camera.shake(1.6, 0.1)
+	pass
 
 
 func _on_culvert_arrived(target_id: StringName, _amount: float, _path: PackedVector2Array) -> void:
@@ -801,7 +877,6 @@ func _on_culvert_arrived(target_id: StringName, _amount: float, _path: PackedVec
 		var gate := network.get_gate(target_id)
 		if gate != null:
 			target_name = gate.display_name + "门"
-	camera.shake(3.0, 0.14)
 	AudioManager.play_culvert()
 	if network != null:
 		var target_gate := network.get_gate(target_id)
@@ -838,7 +913,6 @@ func _on_field_ignited(field_id: StringName, _amount: float) -> void:
 	var field := network.get_field(field_id)
 	if field == null:
 		return
-	camera.shake(5.0, 0.2)
 	AudioManager.play_fire()
 	fx.spawn_sparks(field.center(), ThemePalette.NIGHT_EMBER)
 	fx.spawn_text(field.center() + Vector2(0.0, -18.0), "火矢引燃", ThemePalette.AMBER_LIGHT, 13)

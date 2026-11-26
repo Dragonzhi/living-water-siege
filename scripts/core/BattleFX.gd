@@ -40,10 +40,19 @@ class Stamp:
 	var duration: float = 1.45
 
 
+class ChargeOrb:
+	var points: PackedVector2Array = PackedVector2Array()
+	var elapsed: float = 0.0
+	var duration: float = 0.62
+	var color: Color = Color.WHITE
+	var size: float = 3.4
+
+
 var _orbs: Array[Orb] = []
 var _ripples: Array[Ripple] = []
 var _texts: Array[FloatingText] = []
 var _stamps: Array[Stamp] = []
+var _charge_orbs: Array[ChargeOrb] = []
 
 var _paused: bool = false
 var _time: float = 0.0
@@ -231,6 +240,22 @@ func spawn_gold_motes(position: Vector2) -> void:
 	)
 
 
+func spawn_charge_orb(
+	points: PackedVector2Array,
+	color: Color,
+	duration: float = 0.62,
+	size: float = 3.4
+) -> void:
+	if points.size() < 2:
+		return
+	var orb := ChargeOrb.new()
+	orb.points = points
+	orb.color = color
+	orb.duration = maxf(0.18, duration)
+	orb.size = size
+	_charge_orbs.append(orb)
+
+
 func _build_particle_texture() -> void:
 	var image := Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	for y in range(8):
@@ -300,6 +325,7 @@ func clear_all() -> void:
 	_ripples.clear()
 	_texts.clear()
 	_stamps.clear()
+	_charge_orbs.clear()
 	queue_redraw()
 
 
@@ -332,6 +358,14 @@ func _update_effects(delta: float) -> void:
 		if stamp.elapsed >= stamp.duration:
 			_stamps.remove_at(i)
 
+	for i in range(_charge_orbs.size() - 1, -1, -1):
+		var charge_orb: ChargeOrb = _charge_orbs[i]
+		charge_orb.elapsed += delta
+		if charge_orb.elapsed >= charge_orb.duration:
+			var end_point: Vector2 = charge_orb.points[charge_orb.points.size() - 1]
+			spawn_ripple(end_point, charge_orb.color, 24.0, 0.34, 1.2)
+			_charge_orbs.remove_at(i)
+
 
 func _draw() -> void:
 	for ripple in _ripples:
@@ -347,8 +381,28 @@ func _draw() -> void:
 	for orb in _orbs:
 		_draw_orb(orb)
 
+	for charge_orb in _charge_orbs:
+		_draw_charge_orb(charge_orb)
+
 	for text in _texts:
 		_draw_text(text)
+
+
+func _draw_charge_orb(orb: ChargeOrb) -> void:
+	var t: float = clampf(orb.elapsed / maxf(0.01, orb.duration), 0.0, 1.0)
+	var pos: Vector2 = DrawKit.sample_polyline(orb.points, t)
+	for i in range(1, 4):
+		var trail_t: float = maxf(0.0, t - float(i) * 0.05)
+		var trail_pos: Vector2 = DrawKit.sample_polyline(orb.points, trail_t)
+		draw_circle(
+			trail_pos,
+			orb.size * (1.0 - float(i) * 0.2),
+			ThemePalette.with_alpha(orb.color, 0.28 - float(i) * 0.07)
+		)
+	DrawKit.glow_circle(self, pos, orb.size * 5.2, ThemePalette.with_alpha(orb.color, 0.3), 4)
+	draw_circle(pos, orb.size * 1.9, ThemePalette.with_alpha(orb.color, 0.5))
+	draw_circle(pos, orb.size, orb.color)
+	draw_circle(pos, maxf(1.0, orb.size * 0.42), ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.9))
 
 
 func _draw_orb(orb: Orb) -> void:

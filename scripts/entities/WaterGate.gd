@@ -12,6 +12,8 @@ var hovered: bool = false
 var _time: float = 0.0
 var _font_sans: Font
 var _font_serif: Font
+var _steam: CPUParticles2D = null
+var _steam_texture: ImageTexture = null
 
 
 func setup(p_gate: WaterNetwork.Gate, p_network: WaterNetwork) -> void:
@@ -22,6 +24,7 @@ func setup(p_gate: WaterNetwork.Gate, p_network: WaterNetwork) -> void:
 	z_index = 20
 	_font_sans = ThemePalette.sans_font()
 	_font_serif = ThemePalette.serif_font()
+	_build_steam()
 	add_to_group("water_gates")
 	queue_redraw()
 
@@ -32,6 +35,9 @@ func _process(delta: float) -> void:
 	_time += delta
 	var target: float = 1.0 if gate.is_open else 0.0
 	gate.open_anim = lerpf(gate.open_anim, target, minf(1.0, delta * 14.0))
+	var wants_steam: bool = gate.enabled and not gate.is_open and gate.pressure >= 75.0
+	if _steam != null and _steam.emitting != wants_steam:
+		_steam.emitting = wants_steam
 	queue_redraw()
 
 
@@ -48,15 +54,15 @@ func get_hit_radius() -> float:
 
 func get_nameplate_rect() -> Rect2:
 	if gate == null or not gate.enabled:
-		return Rect2(-66.0, -68.0, 132.0, 44.0)
+		return Rect2(-54.0, -62.0, 108.0, 44.0)
 	if absf(gate.facing.x) >= absf(gate.facing.y):
 		var side: float = 1.0 if gate.facing.x >= 0.0 else -1.0
-		return Rect2(-66.0 + side * 64.0, 56.0, 132.0, 54.0)
+		return Rect2(-54.0 + side * 58.0, 50.0, 108.0, 44.0)
 	if gate.facing.y < 0.0:
 		# 北门：上方是 HUD 顶栏，名牌改挂门内左侧城墙上。
-		return Rect2(-166.0, -30.0, 132.0, 54.0)
-	# 南门：下方被 HUD 底栏占据，名牌改挂门内左侧，避免遮挡。
-	return Rect2(-166.0, 4.0, 132.0, 54.0)
+		return Rect2(-150.0, -26.0, 108.0, 44.0)
+	# 南门：下方是河道视野，名牌改挂门内左侧。
+	return Rect2(-150.0, 4.0, 108.0, 44.0)
 
 
 func _is_horizontal() -> bool:
@@ -93,7 +99,9 @@ func _draw() -> void:
 
 	var jitter := 0.0
 	if not gate.is_open and gate.pressure >= 75.0:
-		jitter = sin(_time * 41.0) * 0.9 + sin(_time * 67.0) * 0.4
+		# 高压只让门体自身轻微发颤，绝不推动相机。
+		jitter = sin(_time * 41.0) * 1.05 + sin(_time * 67.0) * 0.3
+		jitter = clampf(jitter, -1.4, 1.4)
 	draw_set_transform(Vector2(jitter, 0.0), 0.0, Vector2.ONE)
 	_draw_structure()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -159,13 +167,49 @@ func _draw_structure() -> void:
 	# 两扇闸板：开闸时沿桥轴滑开
 	_draw_gate_doors(horizontal)
 
-	# 狂澜蓄满：门缝喷白雾
-	if not gate.is_open and gate.pressure >= 75.0:
-		var puff: float = 0.22 + 0.12 * sin(_time * 9.0)
-		for i in range(3):
-			var side: float = -1.0 if i % 2 == 0 else 1.0
-			var offset := Vector2(side * (13.0 + float(i) * 5.0), -26.0 - float(i) * 4.0)
-			draw_circle(offset, 7.0 + float(i) * 2.0, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, puff))
+
+func _build_steam() -> void:
+	if _steam != null:
+		return
+	var image := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	for y in range(8):
+		for x in range(8):
+			var distance: float = Vector2(float(x) - 3.5, float(y) - 3.5).length() / 4.0
+			var alpha: float = clampf(1.0 - distance, 0.0, 1.0)
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha * alpha))
+	_steam_texture = ImageTexture.create_from_image(image)
+
+	_steam = CPUParticles2D.new()
+	_steam.name = "PressureSteam"
+	_steam.amount = 14
+	_steam.lifetime = 0.95
+	_steam.one_shot = false
+	_steam.emitting = false
+	_steam.explosiveness = 0.0
+	_steam.randomness = 0.55
+	_steam.local_coords = false
+	_steam.texture = _steam_texture
+	_steam.position = Vector2(0.0, -9.0)
+	_steam.direction = Vector2.UP
+	_steam.spread = 34.0
+	_steam.gravity = Vector2(0.0, -12.0)
+	_steam.initial_velocity_min = 7.0
+	_steam.initial_velocity_max = 18.0
+	_steam.damping_min = 3.0
+	_steam.damping_max = 8.0
+	_steam.scale_amount_min = 1.2
+	_steam.scale_amount_max = 3.0
+	_steam.color = ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.4)
+	_steam.z_index = 2
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.72, 1.0])
+	gradient.colors = PackedColorArray([
+		ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.42),
+		ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.2),
+		ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.0),
+	])
+	_steam.color_ramp = gradient
+	add_child(_steam)
 
 
 func _draw_channel_surface(channel_rect: Rect2, horizontal: bool) -> void:
@@ -221,12 +265,19 @@ func _draw_gate_doors(horizontal: bool) -> void:
 
 func _draw_nameplate() -> void:
 	var plate := get_nameplate_rect()
-	DrawKit.fill(self, Rect2(plate.position + Vector2(4.0, 6.0), plate.size), ThemePalette.SHADOW, 6.0)
-	DrawKit.fill(self, plate, ThemePalette.PAPER_LIGHT, 6.0, ThemePalette.INK, 2.0)
+	DrawKit.fill(self, Rect2(plate.position + Vector2(2.0, 3.0), plate.size), ThemePalette.with_alpha(ThemePalette.INK, 0.12), 5.0)
+	DrawKit.fill(
+		self,
+		plate,
+		ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.86),
+		5.0,
+		ThemePalette.with_alpha(ThemePalette.INK, 0.52),
+		1.0
+	)
 
 	var cx: float = plate.get_center().x
 	var band_color := _status_color()
-	draw_rect(Rect2(plate.position.x + 4.0, plate.position.y + 6.0, 4.0, plate.size.y - 12.0), band_color)
+	draw_rect(Rect2(plate.position.x + 4.0, plate.position.y + 5.0, 3.0, plate.size.y - 10.0), ThemePalette.with_alpha(band_color, 0.86))
 
 	var title := gate.full_name
 	if gate.shortcut != "":
@@ -234,11 +285,11 @@ func _draw_nameplate() -> void:
 	DrawKit.label_center(
 		self,
 		_font_sans,
-		Vector2(cx, plate.position.y + 16.0),
+		Vector2(cx, plate.position.y + 13.0),
 		title,
-		12,
+		10,
 		ThemePalette.INK,
-		124.0
+		100.0
 	)
 
 	var status := _status_text()
@@ -246,25 +297,25 @@ func _draw_nameplate() -> void:
 	DrawKit.label_center(
 		self,
 		_font_serif,
-		Vector2(cx, plate.position.y + 32.0),
+		Vector2(cx, plate.position.y + 26.0),
 		status,
-		11,
-		status_color,
-		120.0
+		9,
+		ThemePalette.with_alpha(status_color, 0.92),
+		98.0
 	)
 
 	# 水压条：45% / 75% 两个刻度点，不写百分比
-	var bar := Rect2(cx - 54.0, plate.end.y - 17.0, 108.0, 5.0)
-	draw_rect(bar, ThemePalette.with_alpha(ThemePalette.INK, 0.82))
+	var bar := Rect2(cx - 43.0, plate.end.y - 13.0, 86.0, 4.0)
+	draw_rect(bar, ThemePalette.with_alpha(ThemePalette.INK, 0.78))
 	var fill_rect := Rect2(bar.position, Vector2(bar.size.x * clampf(gate.pressure / 100.0, 0.0, 1.0), bar.size.y))
 	draw_rect(fill_rect, ThemePalette.water_color(gate.pressure))
 	draw_line(Vector2(bar.position.x + bar.size.x * 0.45, bar.position.y), Vector2(bar.position.x + bar.size.x * 0.45, bar.end.y), ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.7), 1.0)
 	draw_line(Vector2(bar.position.x + bar.size.x * 0.75, bar.position.y), Vector2(bar.position.x + bar.size.x * 0.75, bar.end.y), ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.9), 1.0)
-	draw_rect(bar, ThemePalette.INK, false, 1.0)
+	draw_rect(bar, ThemePalette.with_alpha(ThemePalette.INK, 0.62), false, 1.0)
 
 	# 耐久条始终可见，让玩家在敌船围攻时能读懂水门还剩多少
-	var hp_rect := Rect2(cx - 54.0, plate.end.y - 8.5, 108.0, 3.5)
-	draw_rect(hp_rect, ThemePalette.with_alpha(ThemePalette.INK, 0.78))
+	var hp_rect := Rect2(cx - 43.0, plate.end.y - 6.5, 86.0, 3.0)
+	draw_rect(hp_rect, ThemePalette.with_alpha(ThemePalette.INK, 0.7))
 	var hp_ratio: float = clampf(gate.durability / maxf(0.01, gate.max_durability), 0.0, 1.0)
 	var hp_color := ThemePalette.JADE
 	if hp_ratio <= 0.35:
@@ -272,17 +323,17 @@ func _draw_nameplate() -> void:
 	elif hp_ratio <= 0.6:
 		hp_color = ThemePalette.AMBER
 	draw_rect(Rect2(hp_rect.position, Vector2(hp_rect.size.x * hp_ratio, hp_rect.size.y)), hp_color)
-	draw_rect(hp_rect, ThemePalette.with_alpha(ThemePalette.INK, 0.55), false, 1.0)
+	draw_rect(hp_rect, ThemePalette.with_alpha(ThemePalette.INK, 0.42), false, 1.0)
 
 	# 闭门蓄压修补中：牌角一枚青绿「修」印
 	if gate.repairing:
-		var badge := Vector2(plate.end.x - 13.0, plate.position.y + 12.0)
-		draw_circle(badge, 8.5, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.92))
-		draw_arc(badge, 8.5, 0.0, TAU, 18, ThemePalette.JADE, 1.2, true)
-		draw_line(badge + Vector2(-3.6, 0.0), badge + Vector2(3.6, 0.0), ThemePalette.JADE.darkened(0.22), 1.6, true)
-		draw_line(badge + Vector2(0.0, -3.6), badge + Vector2(0.0, 3.6), ThemePalette.JADE.darkened(0.22), 1.6, true)
+		var badge := Vector2(plate.end.x - 10.0, plate.position.y + 10.0)
+		draw_circle(badge, 7.0, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.92))
+		draw_arc(badge, 7.0, 0.0, TAU, 18, ThemePalette.JADE, 1.1, true)
+		draw_line(badge + Vector2(-3.0, 0.0), badge + Vector2(3.0, 0.0), ThemePalette.JADE.darkened(0.22), 1.4, true)
+		draw_line(badge + Vector2(0.0, -3.0), badge + Vector2(0.0, 3.0), ThemePalette.JADE.darkened(0.22), 1.4, true)
 		var pulse: float = 0.35 + 0.2 * sin(_time * 6.0)
-		draw_circle(badge, 12.0, ThemePalette.with_alpha(ThemePalette.JADE_LIGHT, pulse * 0.22))
+		draw_circle(badge, 10.5, ThemePalette.with_alpha(ThemePalette.JADE_LIGHT, pulse * 0.2))
 
 
 func _status_text() -> String:

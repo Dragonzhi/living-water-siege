@@ -264,12 +264,12 @@ func _build_side_panel() -> Control:
 	row.add_child(_endless_button)
 
 	var hint := _label(
-		"闭闸蓄压，开闸泄洪。\n45% 成激流，75% 掀狂澜；\n暗渠会自动把高压水送往危门。\n隐去数值，留给水色与稻浪去说。",
+		"闭闸蓄压，开闸泄洪。\n45% 成激流，75% 掀狂澜；\n暗渠会自动把高压水送往危门。\n\n水门 W/A/S/D · 引水闸按关卡标注\nSpace 守望令 · P 暂歇 · R 重开",
 		10,
 		ThemePalette.INK_MIST
 	)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(0.0, 70.0)
+	hint.custom_minimum_size = Vector2(0.0, 86.0)
 	side.add_child(hint)
 
 	_status_label = _label("", 10, ThemePalette.CRIMSON_DEEP)

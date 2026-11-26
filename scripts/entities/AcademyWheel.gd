@@ -1,8 +1,7 @@
 class_name AcademyWheel
 extends Node2D
 ## 中央「十三进士书院 · 活水水车」。
-## 阶段 1 只呈现水车随平均水压转动、守望令蓄能环；
-## 点击与 Space 的技能结算在阶段 2 接入。
+## 水车转速由健康水田数量驱动；底座外环以石青→鎏金显示守望令充能。
 
 const HIT_RADIUS := 62.0
 
@@ -12,6 +11,7 @@ var hovered: bool = false
 
 var _time: float = 0.0
 var _wheel_angle: float = 0.0
+var _wheel_speed: float = 0.0
 var _font_sans: Font
 var _font_serif: Font
 
@@ -34,7 +34,11 @@ func _process(delta: float) -> void:
 	var avg_pressure: float = 0.0
 	if network != null:
 		avg_pressure = network.get_average_pressure()
-	_wheel_angle += delta * (0.8 + avg_pressure / 100.0 * 4.2)
+	var healthy: int = network.get_healthy_field_count() if network != null else 0
+	# 健康水田越多，水车转得越快；全田旱涝时明显迟滞。
+	var target_speed: float = 0.28 + float(healthy) * 0.95 + avg_pressure / 100.0 * 0.55
+	_wheel_speed = lerpf(_wheel_speed, target_speed, minf(1.0, delta * 2.2))
+	_wheel_angle += delta * _wheel_speed
 	queue_redraw()
 
 
@@ -104,9 +108,11 @@ func _draw_basin(avg_pressure: float) -> void:
 
 func _draw_charge_ring(ready: bool) -> void:
 	var radius := 59.0
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 56, ThemePalette.with_alpha(ThemePalette.INK, 0.24), 3.2, true)
-	var color := ThemePalette.AMBER if ready else ThemePalette.JADE_LIGHT
+	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 56, ThemePalette.with_alpha(ThemePalette.INK, 0.22), 4.2, true)
 	var ratio: float = clampf(academy.charge / 100.0, 0.0, 1.0)
+	var color := ThemePalette.WATER_LOW.lerp(ThemePalette.AMBER, ratio)
+	if ready:
+		color = ThemePalette.AMBER_LIGHT
 	draw_arc(
 		Vector2.ZERO,
 		radius,
@@ -114,11 +120,20 @@ func _draw_charge_ring(ready: bool) -> void:
 		-PI * 0.5 + TAU * ratio,
 		56,
 		color,
-		3.2,
+		4.2,
 		true
 	)
+	# 四处石青刻度，读环不读数字
+	for i in range(4):
+		var angle: float = -PI * 0.5 + TAU * float(i) / 4.0
+		var inner := Vector2(cos(angle), sin(angle)) * (radius - 3.0)
+		var outer := Vector2(cos(angle), sin(angle)) * (radius + 3.0)
+		draw_line(inner, outer, ThemePalette.with_alpha(ThemePalette.INK, 0.34), 1.0, true)
+	if ratio > 0.01:
+		var head_angle: float = -PI * 0.5 + TAU * ratio
+		draw_circle(Vector2(cos(head_angle), sin(head_angle)) * radius, 2.4, color)
 	if ready:
-		draw_arc(Vector2.ZERO, radius + 3.0, 0.0, TAU, 56, ThemePalette.with_alpha(ThemePalette.AMBER_LIGHT, 0.35), 1.2, true)
+		draw_arc(Vector2.ZERO, radius + 3.0, 0.0, TAU, 56, ThemePalette.with_alpha(ThemePalette.AMBER_LIGHT, 0.4), 1.2, true)
 
 
 func _draw_pavilion() -> void:
@@ -187,24 +202,44 @@ func _draw_wheel() -> void:
 
 
 func _draw_label(ready: bool) -> void:
-	if _central_valve_nearby():
+	var crowded := _central_valve_nearby()
+	if crowded:
 		# 四阀关卡里南北引水闸贴近水车，改用左侧小印，避免与闸门名牌互叠。
 		DrawKit.seal(self, _font_serif, Rect2(-80.0, -68.0, 24.0, 24.0), "书", ThemePalette.CRIMSON, 13)
 		if ready:
 			draw_circle(Vector2(-68.0, -80.0), 2.4, ThemePalette.AMBER_LIGHT)
+	else:
+		var tag_rect := Rect2(-48.0, -76.0, 96.0, 21.0)
+		DrawKit.fill(self, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.SHADOW_SOFT, 4.0)
+		DrawKit.fill(self, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
+		DrawKit.label_center(self, _font_serif, tag_rect.get_center(), "十三进士书院", 10, ThemePalette.INK, 90.0)
+
+	# 未满时只保留环槽；满 100% 才浮现印章式 [Space] 提示。
+	if not ready:
 		return
-
-	var tag_rect := Rect2(-48.0, -76.0, 96.0, 21.0)
-	DrawKit.fill(self, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.SHADOW_SOFT, 4.0)
-	DrawKit.fill(self, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
-	DrawKit.label_center(self, _font_serif, tag_rect.get_center(), "十三进士书院", 10, ThemePalette.INK, 90.0)
-
-	var status := "守望令 · 就绪" if ready else "活水水车"
-	var status_color := ThemePalette.CRIMSON_DEEP if ready else ThemePalette.INK_SOFT
-	var pill := Rect2(-34.0, 60.0, 68.0, 19.0)
-	DrawKit.fill(self, Rect2(pill.position + Vector2(2.0, 3.0), pill.size), ThemePalette.SHADOW_SOFT, 4.0)
-	DrawKit.fill(self, pill, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.92), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.55), 1.0)
-	DrawKit.label_center(self, _font_sans, pill.get_center(), status, 9, status_color, 64.0)
+	var prompt := Rect2(-62.0, 56.0, 124.0, 21.0)
+	if crowded:
+		# 四阀关卡：提示移到水车左下，避开南引水闸。
+		prompt = Rect2(-158.0, 60.0, 124.0, 21.0)
+	DrawKit.fill(self, Rect2(prompt.position + Vector2(2.0, 3.0), prompt.size), ThemePalette.with_alpha(ThemePalette.INK, 0.22), 4.0)
+	DrawKit.fill(
+		self,
+		prompt,
+		ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.94),
+		4.0,
+		ThemePalette.AMBER,
+		1.4
+	)
+	draw_rect(Rect2(prompt.position.x + 4.0, prompt.position.y + 5.0, 3.0, prompt.size.y - 10.0), ThemePalette.CRIMSON)
+	DrawKit.label_center(
+		self,
+		_font_serif,
+		prompt.get_center() + Vector2(2.0, 0.0),
+		"[Space] 守望令",
+		10,
+		ThemePalette.CRIMSON_DEEP,
+		112.0
+	)
 
 
 func _central_valve_nearby() -> bool:

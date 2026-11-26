@@ -17,6 +17,7 @@ signal rice_milestone(tier: int)
 signal gate_damaged(gate_id: StringName, amount: float, durability: float)
 signal gate_destroyed(gate_id: StringName)
 signal guardian_order_cast
+signal academy_charge_pulse(origin: Vector2, amount: float, kind: StringName)
 
 const CULVERT_TRIGGER: float = 72.0
 const CULVERT_CHECK_INTERVAL: float = 1.15
@@ -40,6 +41,13 @@ const FIELD_FLOOD_DECAY: float = 0.75
 const FIELD_DRY_DECAY: float = 0.85
 const FIELD_FIRE_DECAY: float = 2.6
 const GUARDIAN_SHIELD_DURATION: float = 6.0
+const GUARDIAN_PRESSURE_BONUS: float = 35.0
+const GUARDIAN_REPAIR_RATIO: float = 0.12
+const SHIELD_GROWTH_MULT: float = 1.6
+
+const ACADEMY_PULSE_INTERVAL: float = 1.2
+const ACADEMY_PULSE_PER_FIELD: float = 2.0
+const ACADEMY_SINK_CHARGE: float = 7.0
 
 const KEY_CULVERT_TRANSFERS := "culvert_transfers"
 const KEY_GATE_TOGGLES := "gate_toggles"
@@ -168,6 +176,7 @@ var _ring_rect: Rect2 = Rect2()
 var _gate_ring_t: Dictionary = {}
 var _time: float = 0.0
 var _culvert_timer: float = 0.6
+var _academy_pulse_timer: float = 0.6
 var _rice_tier: int = 0
 var _healthy_count: int = 0
 
@@ -295,6 +304,7 @@ func reset_state() -> void:
 	rice_shield_timer = 0.0
 	_time = 0.0
 	_culvert_timer = 0.6
+	_academy_pulse_timer = 0.6
 	_rice_tier = 0
 	_healthy_count = 0
 	last_error = ""
@@ -528,7 +538,12 @@ func _step_fields(delta: float) -> void:
 		var was_burning := field.fire > 0.0
 		if rice_shield_timer > 0.0:
 			field.fire = 0.0
-			field.moisture = lerpf(field.moisture, 52.0, minf(1.0, delta * 2.5))
+			# 风调雨顺：水位锁在安全区间内，免疫干裂与涝淹的继续恶化。
+			field.moisture = clampf(
+				field.moisture,
+				WaterNetwork.FIELD_SAFE_MIN + 2.0,
+				WaterNetwork.FIELD_SAFE_MAX - 2.0
+			)
 			field.splash_glow = maxf(field.splash_glow, 0.28)
 		else:
 			var supply := get_field_supply(field_id)
@@ -546,7 +561,8 @@ func _step_fields(delta: float) -> void:
 			field.fire = minf(100.0, field.fire + (7.0 if field.moisture < FIELD_SAFE_MIN else 2.5) * delta)
 			field.maturity = maxf(0.0, field.maturity - FIELD_FIRE_DECAY * delta)
 		elif field.moisture >= FIELD_SAFE_MIN and field.moisture <= FIELD_SAFE_MAX:
-			field.maturity = minf(100.0, field.maturity + FIELD_GROW_RATE * delta)
+			var growth_mult: float = SHIELD_GROWTH_MULT if rice_shield_timer > 0.0 else 1.0
+			field.maturity = minf(100.0, field.maturity + FIELD_GROW_RATE * growth_mult * delta)
 		elif field.moisture > FIELD_SAFE_MAX:
 			field.maturity = maxf(0.0, field.maturity - FIELD_FLOOD_DECAY * delta)
 		else:
@@ -578,7 +594,19 @@ func _step_fields(delta: float) -> void:
 func _step_academy(delta: float) -> void:
 	if academy == null or not academy.enabled:
 		return
-	academy.charge = minf(100.0, academy.charge + (3.2 + float(_healthy_count) * 1.35) * delta)
+	# 取消纯时间白嫖：每 1.2 秒由每片健康水田沿内渠送来一颗水脉光点。
+	_academy_pulse_timer -= delta
+	if _academy_pulse_timer > 0.0:
+		return
+	_academy_pulse_timer = ACADEMY_PULSE_INTERVAL
+	for field_id in field_order:
+		if academy.charge >= 100.0:
+			break
+		var field := get_field(field_id)
+		if field == null or field.state != &"healthy" or field.fire > 0.0:
+			continue
+		add_academy_charge(ACADEMY_PULSE_PER_FIELD)
+		academy_charge_pulse.emit(field.center(), ACADEMY_PULSE_PER_FIELD, &"field")
 
 
 func add_academy_charge(amount: float) -> void:
@@ -596,8 +624,9 @@ func cast_living_water_order() -> bool:
 		var gate := get_gate(gate_id)
 		if gate == null or not gate.enabled:
 			continue
-		gate.pressure = 100.0
-		gate.durability = minf(gate.max_durability, gate.durability + 26.0)
+		# 不再一键满压/满耐久：补 35% 水压，门体只做 12% 微修。
+		gate.pressure = minf(100.0, gate.pressure + GUARDIAN_PRESSURE_BONUS)
+		gate.durability = minf(gate.max_durability, gate.durability + gate.max_durability * GUARDIAN_REPAIR_RATIO)
 		gate.culvert_glow = 1.0
 		gate.hit_flash = 0.0
 	for field_id in field_order:
@@ -613,7 +642,7 @@ func cast_living_water_order() -> bool:
 
 
 func ignite_field(field_id: StringName, amount: float) -> bool:
-	## 火矢 / 火攻点燃稻田。金盾期间免疫。
+	## 火矢 / 火攻点燃稻田。风调雨顺期间免疫。
 	var field := get_field(field_id)
 	if field == null or amount <= 0.0:
 		return false
@@ -648,6 +677,17 @@ func damage_gate(gate_id: StringName, amount: float) -> float:
 
 func register_ship_sunk() -> void:
 	stats["ships_sunk"] = int(stats.get("ships_sunk", 0)) + 1
+
+
+func register_surge_sink(gate_id: StringName) -> void:
+	## 激流/狂澜冲沉敌船：从该门回送一颗青光珠给书院。
+	register_ship_sunk()
+	if academy == null or not academy.enabled or academy.charge >= 100.0:
+		return
+	add_academy_charge(ACADEMY_SINK_CHARGE)
+	var gate := get_gate(gate_id)
+	var origin: Vector2 = gate.position if gate != null else fort_center
+	academy_charge_pulse.emit(origin, ACADEMY_SINK_CHARGE, &"sink")
 
 
 func register_deter() -> void:
