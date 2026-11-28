@@ -386,7 +386,7 @@ func _inspect_field(field: WaterNetwork.Field) -> void:
 		elif dry:
 			reason = "旱裂·露怯"
 		var raid_gate: StringName = _nearest_gate(field.center())
-		field_inspected.emit(field.id, false, 4.5, reason, raid_gate)
+		field_inspected.emit(field.id, false, 6.5, reason, raid_gate)
 
 
 func _finish_sweep() -> void:

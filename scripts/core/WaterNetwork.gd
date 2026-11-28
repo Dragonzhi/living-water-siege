@@ -25,7 +25,7 @@ const CULVERT_TRANSFER_AMOUNT: float = 14.0
 const CULVERT_TRANSFER_DURATION: float = 0.72
 const CULVERT_MIN_DONOR: float = 58.0
 
-const PRESSURE_FILL_RATE: float = 10.8
+const PRESSURE_FILL_RATE: float = 7.2
 const PRESSURE_DRAIN_BASE: float = 14.5
 const PRESSURE_DRAIN_RATIO: float = 0.14
 const SURGE_READY: float = 30.0
@@ -166,6 +166,9 @@ var academy: Academy = null
 var tide_pressure_mult: float = 1.0
 var tide_pour_mult: float = 1.0
 var tide_evap_mult: float = 1.0
+var sea_fog_active: bool = false
+var sea_fog_evap_mult: float = 0.6
+var sea_fog_fire_decay: float = 45.0
 var rice_shield_timer: float = 0.0
 
 var stats: Dictionary = {
@@ -309,6 +312,9 @@ func reset_state() -> void:
 	tide_pressure_mult = 1.0
 	tide_pour_mult = 1.0
 	tide_evap_mult = 1.0
+	sea_fog_active = false
+	sea_fog_evap_mult = 0.6
+	sea_fog_fire_decay = 45.0
 	rice_shield_timer = 0.0
 	_time = 0.0
 	_culvert_timer = 0.6
@@ -555,7 +561,8 @@ func _step_fields(delta: float) -> void:
 			field.splash_glow = maxf(field.splash_glow, 0.28)
 		else:
 			var supply := get_field_supply(field_id)
-			var evaporation: float = FIELD_EVAP_RATE * tide_evap_mult * (1.0 + field.fire / 100.0 * 1.6)
+			var fog_evap: float = sea_fog_evap_mult if sea_fog_active else 1.0
+			var evaporation: float = FIELD_EVAP_RATE * tide_evap_mult * fog_evap * (1.0 + field.fire / 100.0 * 1.6)
 			var moisture_delta: float = -evaporation
 			if supply > 0.0:
 				moisture_delta += (FIELD_POUR_BASE + supply * FIELD_POUR_PRESSURE) * tide_pour_mult
@@ -566,7 +573,11 @@ func _step_fields(delta: float) -> void:
 				field.splash_glow = maxf(field.splash_glow, 0.55)
 
 		if field.fire > 0.0:
-			field.fire = minf(100.0, field.fire + (7.0 if field.moisture < FIELD_SAFE_MIN else 2.5) * delta)
+			if sea_fog_active:
+				# 湿雾抑火：明火不再蔓延，且在数秒内被水汽压灭。
+				field.fire = maxf(0.0, field.fire - sea_fog_fire_decay * delta)
+			else:
+				field.fire = minf(100.0, field.fire + (7.0 if field.moisture < FIELD_SAFE_MIN else 2.5) * delta)
 			field.maturity = maxf(0.0, field.maturity - FIELD_FIRE_DECAY * delta)
 		elif field.moisture >= FIELD_SAFE_MIN and field.moisture <= FIELD_SAFE_MAX:
 			var growth_mult: float = SHIELD_GROWTH_MULT if rice_shield_timer > 0.0 else 1.0
@@ -651,11 +662,11 @@ func cast_living_water_order() -> bool:
 
 
 func ignite_field(field_id: StringName, amount: float) -> bool:
-	## 火矢 / 火攻点燃稻田。风调雨顺期间免疫。
+	## 火矢 / 火攻点燃稻田。风调雨顺期间免疫；海雾生效时火箭被水汽熄灭。
 	var field := get_field(field_id)
 	if field == null or amount <= 0.0:
 		return false
-	if rice_shield_timer > 0.0:
+	if rice_shield_timer > 0.0 or sea_fog_active:
 		return false
 	var was_burning := field.fire > 0.0
 	field.fire = clampf(maxf(field.fire, 8.0) + amount, 0.0, 100.0)
@@ -918,6 +929,13 @@ func set_tide(pressure_mult: float, pour_mult: float, evap_mult: float) -> void:
 	tide_pressure_mult = maxf(0.0, pressure_mult)
 	tide_pour_mult = maxf(0.0, pour_mult)
 	tide_evap_mult = maxf(0.0, evap_mult)
+
+
+func set_sea_fog(active: bool, evap_mult: float = 0.6) -> void:
+	## 海雾天气：水田自然蒸发降为 0.6x，明火被湿雾迅速压灭。
+	## 潮汐的 evap_mult 仍独立生效，两者相乘形成“雾天涨潮更易涝”的张力。
+	sea_fog_active = active
+	sea_fog_evap_mult = clampf(evap_mult, 0.1, 1.0)
 
 
 func get_canal_edges() -> Array:

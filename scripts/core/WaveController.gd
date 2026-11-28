@@ -47,6 +47,9 @@ var opening_delay: float = 0.9
 var opening_gate: StringName = &""
 var opening_type: StringName = &"skiff"
 var composition: Array = []
+var pincer_chance: float = 0.0
+var pincer_delay: float = 0.85
+var pincer_max_targets: int = 1
 
 var tide_enabled: bool = false
 var tide_debug: bool = false
@@ -58,6 +61,7 @@ var _next_phase: Dictionary = {}
 var _tide_warned: bool = false
 
 var _rng := RandomNumberGenerator.new()
+var _pending_spawns: Array[Dictionary] = []
 
 
 func setup(p_network: WaterNetwork, level_data: Dictionary) -> void:
@@ -81,6 +85,11 @@ func setup(p_network: WaterNetwork, level_data: Dictionary) -> void:
 	opening_pending = waves_enabled
 	spawn_timer = opening_delay
 	composition = _as_array(waves.get("composition", []))
+	var pincer: Dictionary = _as_dict(waves.get("pincer", {}))
+	pincer_chance = clampf(float(pincer.get("chance", 0.0)), 0.0, 0.85)
+	pincer_delay = clampf(float(pincer.get("delay", 0.85)), 0.25, 2.5)
+	pincer_max_targets = clampi(int(pincer.get("extra_targets", 1)), 0, 2)
+	_pending_spawns.clear()
 
 	var tide: Dictionary = _as_dict(level_data.get("tide", {}))
 	tide_enabled = bool(tide.get("enabled", false))
@@ -112,6 +121,7 @@ func step(delta: float) -> void:
 
 	if not waves_enabled:
 		return
+	_step_pending_spawns(delta)
 	if opening_pending:
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
@@ -131,6 +141,7 @@ func step(delta: float) -> void:
 		var gate_id := _random_gate()
 		if gate_id != &"":
 			spawn_requested.emit(_choose_type(), gate_id, false)
+			_maybe_schedule_pincer(gate_id)
 	var interval: float = maxf(min_interval, base_interval - play_time * interval_decay)
 	if endless:
 		interval *= pow(0.92, float(endless_escalation))
@@ -236,6 +247,63 @@ func debug_advance_tide() -> Dictionary:
 	_apply_current_phase()
 	tide_changed.emit(current_phase)
 	return get_tide_snapshot()
+
+
+func _maybe_schedule_pincer(first_gate: StringName) -> void:
+	## 双门/三门错峰夹击：主船出现后 0.6–1.3 秒，从另一门再放一艘；
+	## 三门组合只在 pincer.extra_targets = 2 且骰中 35% 时出现。
+	if pincer_chance <= 0.0 or play_time < 6.0:
+		return
+	if _rng.randf() >= pincer_chance:
+		return
+	if alive_count + _pending_spawns.size() >= effective_max_ships() + 2:
+		return
+	var targets: int = 1
+	if pincer_max_targets >= 2 and _rng.randf() < 0.35:
+		targets = 2
+	var excluded: Array[StringName] = [first_gate]
+	var delay: float = pincer_delay
+	for i in range(targets):
+		var gate_id := _random_gate_excluding(excluded)
+		if gate_id == &"":
+			break
+		excluded.append(gate_id)
+		_pending_spawns.append({
+			"time": delay * (1.0 + float(i) * 0.55),
+			"gate": gate_id,
+			"type": _choose_type(),
+		})
+		delay += pincer_delay * _rng.randf_range(0.85, 1.25)
+
+
+func _step_pending_spawns(delta: float) -> void:
+	for i in range(_pending_spawns.size() - 1, -1, -1):
+		var entry: Dictionary = _pending_spawns[i]
+		entry["time"] = float(entry.get("time", 0.0)) - delta
+		if float(entry["time"]) > 0.0:
+			continue
+		_pending_spawns.remove_at(i)
+		var gate_id: StringName = entry.get("gate", &"")
+		if network != null:
+			var gate := network.get_gate(gate_id)
+			if gate == null or not gate.enabled:
+				continue
+		spawn_requested.emit(StringName(str(entry.get("type", "skiff"))), gate_id, false)
+
+
+func _random_gate_excluding(excluded: Array[StringName]) -> StringName:
+	if network == null:
+		return &""
+	var candidates: Array[StringName] = []
+	for gate_id in network.gate_order:
+		if excluded.has(gate_id):
+			continue
+		var gate := network.get_gate(gate_id)
+		if gate != null and gate.enabled:
+			candidates.append(gate_id)
+	if candidates.is_empty():
+		return &""
+	return candidates[_rng.randi_range(0, candidates.size() - 1)]
 
 
 func _choose_type() -> StringName:

@@ -6,6 +6,8 @@
 	"mode": "endless",
 	"theme_mode": "day",
 	"night_fog": false,
+	"sea_fog": { "enabled": true, "mode": "random", "cycle_sec": 24, "density": 0.8, "evap_mult": 0.6 },
+	"cursor_light": { "enabled": true, "mode": "auto", "radius": 128, "strength": 0.95 },
 	"objective": "敌军无穷无尽。每当敌军士气溃散，下一潮便来得更凶；守住四门，看你能守望多少潮风雨。",
 	"quote": "潮退复来，敌舟不尽；永昌堡的闸门，今夜不落。",
 
@@ -53,10 +55,11 @@
 		"opening_delay": 1.0,
 		"opening_gate": "gate_east",
 		"opening_type": "skiff",
-		"base_interval": 2.8,
-		"min_interval": 1.25,
+		"base_interval": 2.15,
+		"min_interval": 1.0,
 		"interval_decay": 0.020,
-		"max_ships": 6,
+		"max_ships": 7,
+		"pincer": { "chance": 0.38, "delay": 0.75, "extra_targets": 2 },
 		"composition": [
 			{ "type": "skiff", "weight": 1.0, "unlock_at": 0 },
 			{ "type": "ram", "weight": 0.7, "unlock_at": 0 },

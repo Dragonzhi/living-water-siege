@@ -73,10 +73,15 @@
 		"opening_delay": 1.0,
 		"opening_gate": "gate_east",
 		"opening_type": "skiff",
-		"base_interval": 3.0,
-		"min_interval": 1.6,
+		"base_interval": 2.35,
+		"min_interval": 1.25,
 		"interval_decay": 0.014,
 		"max_ships": 6,
+		"pincer": {
+			"chance": 0.24,
+			"delay": 0.85,
+			"extra_targets": 1
+		},
 		"composition": [
 			{
 				"type": "skiff",

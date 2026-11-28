@@ -25,7 +25,6 @@ var _font_serif: Font
 var _time: float = 0.0
 var _gate_hover: Dictionary = {}
 var _valve_hover: Dictionary = {}
-var _academy_hover: float = 0.0
 
 
 class KeycapAtlasArt extends Node2D:
@@ -84,8 +83,6 @@ func _process(delta: float) -> void:
 			continue
 		var current: float = float(_valve_hover.get(valve_id, 0.0))
 		_valve_hover[valve_id] = move_toward(current, 1.0 if valve.hovered else 0.0, delta * 8.5)
-	var academy_target: float = 1.0 if _network.academy != null and _network.academy.hovered else 0.0
-	_academy_hover = move_toward(_academy_hover, academy_target, delta * 8.5)
 	queue_redraw()
 
 
@@ -110,8 +107,6 @@ func _draw() -> void:
 			label_scale,
 			4 + _network.valve_order.find(valve_id)
 		)
-	if _network.academy != null and _network.academy.enabled:
-		_draw_academy_status(canvas_transform, _network.academy, label_scale)
 	if _watchtower != null:
 		_draw_watchtower_label(canvas_transform, _watchtower, label_scale)
 
@@ -213,8 +208,8 @@ func _collect_keycap_entries() -> void:
 			"label": valve.shortcut if valve.shortcut != "" else "阀",
 			"wide": false,
 		})
-	if _network.academy != null and _network.academy.enabled:
-		_keycap_entries.append({"slot": 8, "label": "Space", "wide": true})
+	# 书院的 Space 印由 AcademyWheel 在世界层自绘：平时仅满能浮现，
+	# 悬停时与唯一信息卡同层，避免 HUD 键帽再叠一层。
 
 
 func _start_keycap_atlas_bake() -> void:
@@ -409,34 +404,6 @@ func _valve_field_direction(valve: WaterNetwork.Valve) -> Vector2:
 		if delta.length_squared() > 4.0:
 			return delta.normalized()
 	return Vector2.ZERO
-
-
-func _draw_academy_status(canvas_transform: Transform2D, academy: WaterNetwork.Academy, label_scale: float) -> void:
-	var s := label_scale
-	var ready: bool = academy.charge >= 100.0
-	var flash: float = clampf(academy.shortcut_pulse / KEY_FLASH_TIME, 0.0, 1.0)
-	var key_alpha: float = 1.0 if _always_show_keys() else maxf(_academy_hover, flash)
-	if key_alpha > 0.01:
-		var hub: Vector2 = academy.position + Vector2(13.0, 8.0)
-		_update_keycap(
-			8,
-			canvas_transform * hub,
-			"Space",
-			key_alpha,
-			s,
-			flash,
-			ready,
-			true
-		)
-	if _academy_hover > 0.01:
-		var text := "[Space] 活水守望令" if ready else "[Space] 十三进士书院"
-		_draw_name_pill(
-			canvas_transform * (academy.position + Vector2(0.0, 68.0)),
-			text,
-			_academy_hover,
-			s,
-			ready
-		)
 
 
 func _draw_watchtower_label(canvas_transform: Transform2D, tower: WatchtowerScout, label_scale: float) -> void:

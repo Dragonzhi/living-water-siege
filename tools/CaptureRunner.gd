@@ -94,6 +94,66 @@ func _apply_action() -> void:
 			_game._toggle_debug()
 		"ready":
 			_game.network.academy.charge = 100.0
+		"academy_hover":
+			_game.network.academy.charge = 68.0
+			_game.level_loader.update_hover(_game.network.academy.position)
+			_game.hud._clear_intro()
+		"academy_ready":
+			_game.network.academy.charge = 100.0
+			_game.level_loader.update_hover(_game.network.academy.position)
+			_game.hud._clear_intro()
+		"fog":
+			# 验收用：强制拉满海雾，便于截图检查 Shader 挖洞与敌船显隐。
+			if _game._weather != null:
+				_game._weather._sea_active = true
+				_game._weather._sea_visual = 1.0
+				_game._weather._sea_timer = 22.0
+				_game.network.set_sea_fog(true, 0.6)
+				if _game._weather.sea_fog != null:
+					_game._weather.sea_fog.set_density(_game._weather._sea_density)
+			_game._cursor_touch_mode = true
+			_game._cursor_linger = 99.0
+			_game._cursor_world = Vector2(300.0, 360.0)
+			_game._cursor_target = _game._cursor_world
+			_game._cursor_alpha = 1.0
+			_game._cursor_initialized = true
+			_game.hud._clear_intro()
+		"cursor":
+			# 验收用：把触屏提灯定格在书院西侧河道，检查雾幕挖洞。
+			_game._cursor_touch_mode = true
+			_game._cursor_linger = 99.0
+			_game._cursor_world = Vector2(300.0, 360.0)
+			_game._cursor_target = _game._cursor_world
+			_game._cursor_alpha = 1.0
+			_game._cursor_initialized = true
+			_game.hud._clear_intro()
+		"fog_boat":
+			# 验收用：海雾中放两艘静止敌船，一艘在提灯外、一艘在提灯内。
+			if _game._weather != null:
+				_game._weather._sea_active = true
+				_game._weather._sea_visual = 1.0
+				_game.network.set_sea_fog(true, 0.6)
+				if _game._weather.sea_fog != null:
+					_game._weather.sea_fog.set_density(_game._weather._sea_density)
+			_game._cursor_touch_mode = true
+			_game._cursor_linger = 99.0
+			_game._cursor_world = Vector2(300.0, 340.0)
+			_game._cursor_target = _game._cursor_world
+			_game._cursor_alpha = 1.0
+			_game._cursor_initialized = true
+			_game._on_spawn_requested(&"skiff", &"gate_east", false)
+			var dark_boat: EnemyBoat = _game._boats.back()
+			dark_boat.position = Vector2(1120.0, 350.0)
+			dark_boat.speed = 0.0
+			dark_boat.entry_edge_distance = 0.0
+			dark_boat.entry_alpha = 1.0
+			_game._on_spawn_requested(&"ram", &"gate_west", false)
+			var lit_boat: EnemyBoat = _game._boats.back()
+			lit_boat.position = Vector2(342.0, 340.0)
+			lit_boat.speed = 0.0
+			lit_boat.entry_edge_distance = 0.0
+			lit_boat.entry_alpha = 1.0
+			_game.hud._clear_intro()
 		"help":
 			_game.hud._set_help_visible(true)
 		"gate":
@@ -107,6 +167,9 @@ func _report() -> void:
 		" academy=", _game.level_loader.academy_view._static_texture != null if _game.level_loader.academy_view != null else false,
 		" fields=", _game.level_loader.field_views.size(),
 		" valves=", _game.level_loader.valve_views.size())
+	if _game._weather != null and _game._weather.night != null:
+		for light in _game._weather.night.get_light_sources():
+			print("LIGHT ", light.get("pos"), " r=", light.get("radius"))
 	var labels := _game.get_node_or_null("HUD/Root/NightWorldLabels")
 	var modal := _game.get_node_or_null("Modals")
 	var debug := _game.get_node_or_null("Debug/DebugOverlay")
@@ -116,6 +179,12 @@ func _report() -> void:
 		" modal=", (modal as CanvasLayer).layer if modal is CanvasLayer else -1,
 		" debug=", _game.get_node("Debug").layer)
 	print("NODES labels=", labels != null, " modal_root=", _game.get_node_or_null("Modals/ModalRoot") != null, " debug=", debug != null)
+	if _game.network != null:
+		for gate_id in _game.network.gate_order:
+			var edge_gate = _game.network.get_gate(gate_id)
+			if edge_gate != null and edge_gate.enabled:
+				var edge_px: float = _game._visible_edge_distance_for_gate(edge_gate)
+				print("EDGE ", gate_id, " px=", snappedf(edge_px, 0.1), " skiff_s=", snappedf(maxf(0.0, edge_px - EnemyBoat.ENTRY_REVEAL_INSET) / EnemyBoat.SPECS[&"skiff"]["speed"], 0.01), " zoom=", snappedf(_game.camera.zoom.x, 0.001), " cam=", _game.camera.position, " vp=", _game.get_viewport().get_visible_rect().size, " bounds=", _game.level_loader.get_playfield_bounds())
 	for gate_id in _game.network.gate_order:
 		var gate_view = _game.level_loader.get_gate_view(gate_id)
 		if gate_view != null:

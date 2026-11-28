@@ -397,8 +397,9 @@ func _build_night_ambience() -> void:
 	var night := LanternNight.new()
 	_night_canvas = CanvasLayer.new()
 	_night_canvas.name = "NightFX"
-	# 夜雾/河灯属于世界层：位于宣纸后处理(5)之下、HUD(10)之上不越界。
-	_night_canvas.layer = 4
+	# 河灯/香案本体必须高于 PostFX(5) 上的夜雾压暗层，否则会被雾幕盖成暗灰；
+	# 加色辉光由 WeatherFX 的 LightFX(7) 再叠一层，仍低于 HUD(10)。
+	_night_canvas.layer = 6
 	_night_canvas.follow_viewport_enabled = true
 	add_child(_night_canvas)
 	_night_canvas.add_child(night)

@@ -5,6 +5,12 @@
 	"name": "撞角惊涛",
 	"theme_mode": "day",
 	"night_fog": false,
+	"cursor_light": {
+		"enabled": true,
+		"mode": "subtle",
+		"radius": 112,
+		"strength": 0.12
+	},
 	"objective": "四门皆临敌。撞船会以撞角重创门体，楼船皮厚需狂澜方能冲沉；暗渠沿城墙环环相济。",
 	"quote": "潮头忽起，撞角破浪而来；四门守军皆握闸待令。",
 	"world": {
@@ -73,10 +79,15 @@
 		"opening_delay": 1.2,
 		"opening_gate": "gate_east",
 		"opening_type": "ram",
-		"base_interval": 2.9,
-		"min_interval": 1.55,
+		"base_interval": 2.25,
+		"min_interval": 1.2,
 		"interval_decay": 0.014,
 		"max_ships": 6,
+		"pincer": {
+			"chance": 0.18,
+			"delay": 0.85,
+			"extra_targets": 1
+		},
 		"composition": [
 			{
 				"type": "skiff",

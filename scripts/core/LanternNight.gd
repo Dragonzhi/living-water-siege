@@ -206,6 +206,42 @@ func get_lantern_positions() -> Array[Vector2]:
 	return _lantern_world.duplicate()
 
 
+func get_light_sources() -> Array[Dictionary]:
+	## 供 WeatherFX 统一喂给夜雾 Shader（挖洞）与 LightBloom（加色辉光）。
+	## 河灯按各自半径呼吸；香案是固定暖灯，愿力越满炉口越亮。
+	var sources: Array[Dictionary] = []
+	for i in range(_lantern_world.size()):
+		var point := _lantern_world[i]
+		if point == Vector2.ZERO:
+			continue
+		var lantern: Dictionary = _lanterns[i]
+		var scale_factor: float = float(lantern["radius"])
+		sources.append({
+			"pos": point,
+			"radius": lantern_radius * scale_factor * 1.12,
+			"power": 0.95,
+			"color": ThemePalette.NIGHT_LANTERN,
+			"glow_radius": 96.0 * scale_factor,
+			"glow_alpha": 0.42,
+			"phase": float(lantern["bob"]),
+		})
+	for shrine in _shrines:
+		var pos: Vector2 = shrine["pos"]
+		var timer: float = float(shrine["timer"])
+		var fresh: float = clampf(1.0 - timer / maxf(0.01, incense_interval), 0.0, 1.0)
+		sources.append({
+			"pos": pos + Vector2(0.0, -3.0),
+			"radius": 88.0,
+			"power": 0.82 + fresh * 0.12,
+			"color": Color("#FF8833"),
+			"glow_radius": 68.0 + fresh * 8.0,
+			"glow_alpha": 0.36 + fresh * 0.08,
+			"phase": float(shrine["phase"]),
+		})
+	return sources
+
+
+
 func _nearest_field(point: Vector2, max_distance: float) -> WaterNetwork.Field:
 	if _network == null:
 		return null

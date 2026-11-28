@@ -32,8 +32,15 @@ var _surges: Array[WaterSurge] = []
 var _arrows: Array[FireArrow] = []
 var _lantern_night: LanternNight = null
 var _boat_warning: BoatWarningOverlay = null
-var _night_fog: NightFogOverlay = null
+var _weather: WeatherFX = null
 var _culvert_toast_cooldown: float = 0.0
+var _fog_toast_cooldown: float = 0.0
+var _cursor_world: Vector2 = Vector2.ZERO
+var _cursor_target: Vector2 = Vector2.ZERO
+var _cursor_alpha: float = 0.0
+var _cursor_linger: float = 0.0
+var _cursor_touch_mode: bool = false
+var _cursor_initialized: bool = false
 var _victory_timer: float = 0.0
 var _tide_moat_offset: float = 0.0
 var _first_spawn_seen: bool = false
@@ -114,7 +121,7 @@ func _ready() -> void:
 	if _lantern_night != null:
 		_lantern_night.blessing_triggered.connect(_on_lantern_blessing)
 	paper_post.set_night_mix(_night_mix_for_theme(network.theme_mode))
-	_build_night_fog()
+	_build_weather()
 
 	wave_controller.setup(network, level_loader.level_data)
 	wave_controller.spawn_requested.connect(_on_spawn_requested)
@@ -190,10 +197,24 @@ func _process(delta: float) -> void:
 
 	if _culvert_toast_cooldown > 0.0:
 		_culvert_toast_cooldown = maxf(0.0, _culvert_toast_cooldown - delta)
+	if _fog_toast_cooldown > 0.0:
+		_fog_toast_cooldown = maxf(0.0, _fog_toast_cooldown - delta)
 	if _blessing_toast_cooldown > 0.0:
 		_blessing_toast_cooldown = maxf(0.0, _blessing_toast_cooldown - delta)
 	if _morale_break_cooldown > 0.0:
 		_morale_break_cooldown = maxf(0.0, _morale_break_cooldown - delta)
+
+	_update_cursor_state(delta)
+	if _weather != null:
+		var sim_delta: float = delta if (mode == RunMode.PLAYING and not paused) else 0.0
+		_weather.step(
+			sim_delta,
+			_boats,
+			_surges,
+			_cursor_world,
+			_cursor_alpha,
+			_cursor_alpha > 0.01
+		)
 
 	var wave_num: int = wave_controller.get_wave_number()
 	if wave_num != wave_number:
@@ -215,10 +236,18 @@ func _process(delta: float) -> void:
 # 输入
 # ---------------------------------------------------------------------------
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
-		# 任意首次触摸都立即解锁 Web Audio。
-		_audio_unlocked = true
-		AudioManager.unlock()
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if not touch.pressed:
+			return
+		# 首次触摸可能在音频解锁分支直接返回，因此提灯位置要在这里先记录。
+		_set_touch_cursor(touch.position)
+		if not _audio_unlocked:
+			_audio_unlocked = true
+			AudioManager.unlock()
+			return
+	elif event is InputEventScreenDrag:
+		_set_touch_cursor((event as InputEventScreenDrag).position)
 		return
 	if _audio_unlocked:
 		return
@@ -235,6 +264,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
+		_set_touch_cursor(touch.position)
 		if not touch.pressed:
 			return
 		if paused or network == null or mode != RunMode.PLAYING:
@@ -244,7 +274,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	if event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		_set_touch_cursor(drag.position)
+		return
+
 	if event is InputEventMouseMotion:
+		# 触屏会额外模拟鼠标事件；不要让它把触屏提灯的 2.5 秒停留逻辑关掉。
+		var motion := event as InputEventMouseMotion
+		if motion.device != -1 or not _cursor_touch_mode:
+			_cursor_touch_mode = false
+			_cursor_target = get_global_mouse_position()
+			_cursor_initialized = true
 		if paused or network == null or mode != RunMode.PLAYING:
 			Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 			return
@@ -255,6 +296,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if mouse.button_index == MOUSE_BUTTON_LEFT and mouse.pressed:
+			if mouse.device != -1 or not _cursor_touch_mode:
+				_cursor_touch_mode = false
+				_cursor_target = get_global_mouse_position()
+				_cursor_initialized = true
 			if paused or network == null or mode != RunMode.PLAYING:
 				return
 			_activate_at(get_global_mouse_position())
@@ -495,6 +540,21 @@ func _on_fire_arrow_impacted(field_id: StringName, world_position: Vector2) -> v
 	if network == null or mode != RunMode.PLAYING:
 		return
 	fx.spawn_sparks(world_position, ThemePalette.NIGHT_EMBER)
+	# 海雾生效：火箭入田即被湿雾熄灭，只冒一团白色水汽。
+	if _weather != null and _weather.is_sea_fog_active():
+		fx.spawn_steam(world_position)
+		fx.spawn_ripple(
+			world_position,
+			ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.34),
+			26.0,
+			0.72,
+			1.4
+		)
+		fx.spawn_text(world_position + Vector2(0.0, -18.0), "海雾润田", ThemePalette.WATER_FOAM, 12)
+		if _fog_toast_cooldown <= 0.0:
+			_fog_toast_cooldown = 5.5
+			hud.show_toast("雾", "海雾润田，火箭难燃", "湿雾锁江，火矢入田即熄", false)
+		return
 	var ignited := network.ignite_field(field_id, 18.0)
 	if not ignited:
 		var field := network.get_field(field_id)
@@ -721,6 +781,8 @@ func _on_field_inspected(
 		hud.show_toast("怯", "%s露怯" % field.display_name, "敌酋窥见%s，敌军士气回升" % reason.replace("·露怯", ""), true)
 		if raid_gate_id != &"":
 			wave_controller.request_raid(raid_gate_id)
+			# 露怯后敌军气焰复振：下一艘常备敌船也提前出港。
+			wave_controller.spawn_timer = minf(wave_controller.spawn_timer, 0.9)
 	_check_victory()
 
 
@@ -1025,16 +1087,68 @@ func _night_mix_for_theme(theme_mode: StringName) -> float:
 	return 0.0
 
 
-func _build_night_fog() -> void:
-	_night_fog = NightFogOverlay.new()
-	_night_fog.name = "NightFog"
-	paper_post.get_parent().add_child(_night_fog)
-	var density := 0.0
-	if network != null and network.theme_mode == &"lantern_night":
-		var night_value: Variant = level_loader.level_data.get("night", {})
-		var night_config: Dictionary = night_value if night_value is Dictionary else {}
-		density = clampf(float(night_config.get("fog_density", 0.66)) * 1.25, 0.0, 1.2)
-	_night_fog.set_strength(density)
+func _build_weather() -> void:
+	_weather = WeatherFX.new()
+	_weather.name = "WeatherFX"
+	add_child(_weather)
+	_weather.fog_changed.connect(_on_sea_fog_changed)
+	_weather.setup(
+		network,
+		level_loader.level_data,
+		paper_post.get_parent(),
+		_lantern_night,
+		level_loader.fort_rect
+	)
+	if _weather.is_sea_fog_active():
+		hud.show_toast("雾", "海雾弥江", "火箭难燃，敌船隐于雾中；移动鼠标提灯照敌", true)
+
+
+func _set_touch_cursor(screen_position: Vector2) -> void:
+	_cursor_touch_mode = true
+	_cursor_linger = 2.5
+	var world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_position
+	_cursor_target = world
+	if not _cursor_initialized:
+		_cursor_world = world
+		_cursor_initialized = true
+
+
+func _update_cursor_state(delta: float) -> void:
+	var allowed: bool = (
+		_weather != null
+		and _weather.is_cursor_enabled()
+		and network != null
+		and mode == RunMode.PLAYING
+		and not paused
+		and not _scene_change_pending
+	)
+	if not allowed:
+		_cursor_alpha = move_toward(_cursor_alpha, 0.0, delta * 2.4)
+		return
+	if _cursor_touch_mode:
+		# 触屏：最后一次触碰位置停留 2.5 秒，随后约 1.2 秒缓缓淡出。
+		_cursor_linger = maxf(0.0, _cursor_linger - delta)
+		var target: float = 1.0 if _cursor_linger > 0.0 else 0.0
+		_cursor_alpha = move_toward(_cursor_alpha, target, delta * (7.0 if target > 0.0 else 0.85))
+	else:
+		_cursor_target = get_global_mouse_position()
+		_cursor_initialized = true
+		_cursor_alpha = move_toward(_cursor_alpha, 1.0, delta * 10.0)
+	if _cursor_alpha <= 0.001:
+		return
+	if not _cursor_initialized:
+		_cursor_world = _cursor_target
+	else:
+		_cursor_world = _cursor_world.lerp(_cursor_target, minf(1.0, delta * 16.0))
+
+
+func _on_sea_fog_changed(active: bool) -> void:
+	if network == null or mode != RunMode.PLAYING:
+		return
+	if active:
+		hud.show_toast("雾", "海雾弥江", "火箭难燃，水田蒸发减缓；提灯照出雾中敌船", true)
+	else:
+		hud.show_toast("晴", "海雾渐散", "火矢复燃，水田蒸发加快，谨防焚田", false)
 
 
 func _on_culvert_started(_donor_id: StringName, _target_id: StringName, _path: PackedVector2Array) -> void:

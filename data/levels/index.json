@@ -52,7 +52,7 @@
 			"name": "四门终局",
 			"path": "res://data/levels/level_06.json",
 			"theme": "day",
-			"blurb": "潮、火、撞角齐至；闭门蓄压方能修补门体。",
+			"blurb": "潮、火、撞角齐至；海雾与晴空轮转，提灯照敌、闭门修堤。",
 			"endless": false
 		},
 		{
@@ -61,7 +61,7 @@
 			"name": "潮涌东海",
 			"path": "res://data/levels/endless.json",
 			"theme": "day",
-			"blurb": "敌军无穷无尽，看你能守住几潮风雨。",
+			"blurb": "敌军无穷无尽，海雾随机压境；看你能守住几潮风雨。",
 			"endless": true
 		}
 	]

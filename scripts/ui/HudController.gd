@@ -1138,8 +1138,8 @@ func _build_help_panel() -> void:
 	_help_body.custom_minimum_size = Vector2(292.0, 188.0)
 	_help_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	col.add_child(_help_body)
-	var key_hint_button := _make_button("键位：随关")
-	key_hint_button.custom_minimum_size = Vector2(196.0, 26.0)
+	var key_hint_button := _make_button("键位提示：跟随关卡")
+	key_hint_button.custom_minimum_size = Vector2(232.0, 26.0)
 	key_hint_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	key_hint_button.pressed.connect(_cycle_key_hint_mode)
 	col.add_child(key_hint_button)
@@ -1203,14 +1203,14 @@ func _build_pause_overlay() -> void:
 	menu.pressed.connect(func() -> void: menu_requested.emit())
 	buttons.add_child(menu)
 
-	var key_hint_button := _make_button("键位：随关")
-	key_hint_button.custom_minimum_size = Vector2(196.0, 28.0)
+	var key_hint_button := _make_button("键位提示：跟随关卡")
+	key_hint_button.custom_minimum_size = Vector2(232.0, 28.0)
 	key_hint_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	key_hint_button.pressed.connect(_cycle_key_hint_mode)
 	col.add_child(key_hint_button)
 	_key_hint_buttons.append(key_hint_button)
 
-	var hint := _make_label("P / Esc 继续 · F3 性能浮层 · F4 潮汐", 9, _c_text_mist, false)
+	var hint := _make_label("P / Esc 继续", 9, _c_text_mist, false)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(hint)
 
@@ -1363,8 +1363,6 @@ func _help_body_text() -> String:
 	lines.append("闭闸蓄压；30% 涌流、55% 急流、80% 狂澜。")
 	lines.append("稻田绿区 25%–78%，底部金槽示成熟。")
 	lines.append(_key_hint_mode_description())
-	lines.append("")
-	lines.append("调试：F3 性能浮层 · F4 潮汐")
 	return "\n".join(lines)
 
 
@@ -1414,21 +1412,21 @@ func _key_hint_mode() -> String:
 func _key_hint_mode_text() -> String:
 	match _key_hint_mode():
 		"always":
-			return "键位：常显"
+			return "键位提示：始终显示"
 		"hover":
-			return "键位：悬停"
+			return "键位提示：悬停显示"
 		_:
-			return "键位：随关"
+			return "键位提示：跟随关卡"
 
 
 func _key_hint_mode_description() -> String:
 	match _key_hint_mode():
 		"always":
-			return "键位印章：常显。"
+			return "键位提示：始终显示。"
 		"hover":
-			return "键位印章：悬停显现（首关亦同）。"
+			return "键位提示：悬停显示（首关亦同）。"
 		_:
-			return "键位印章：第 1 关常显，其后悬停显现。"
+			return "键位提示：跟随关卡（首关始终显示，其后悬停显示）。"
 
 
 func _refresh_key_hint_buttons() -> void:

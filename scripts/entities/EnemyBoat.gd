@@ -8,27 +8,27 @@ signal breach_occurred(gate_id: StringName, damage: float, world_position: Vecto
 signal fire_arrow_requested(from: Vector2, target: Vector2, field_id: StringName)
 signal entry_warning(gate_id: StringName, world_position: Vector2)
 
-const SPAWN_DISTANCE: float = 490.0
-const ENTRY_SPAWN_MARGIN: float = 120.0
-const ENTRY_REVEAL_INSET: float = 80.0
+const SPAWN_DISTANCE: float = 260.0
+const ENTRY_SPAWN_MARGIN: float = 48.0
+const ENTRY_REVEAL_INSET: float = 42.0
 const ENTRY_WARNING_TIME: float = 1.2
-const ENTRY_FADE_DURATION: float = 1.25
+const ENTRY_FADE_DURATION: float = 1.0
 
 const SPECS := {
 	&"skiff": {
-		"name": "快艇", "hp": 52.0, "speed": 62.0, "dps": 6.0,
+		"name": "快艇", "hp": 52.0, "speed": 86.0, "dps": 6.0,
 		"length": 30.0, "width": 13.0, "stop": 28.0, "armor": 0,
 	},
 	&"ram": {
-		"name": "撞船", "hp": 145.0, "speed": 36.0, "dps": 13.0,
+		"name": "撞船", "hp": 145.0, "speed": 50.0, "dps": 13.0,
 		"length": 43.0, "width": 19.0, "stop": 32.0, "armor": 1,
 	},
 	&"heavy": {
-		"name": "楼船", "hp": 240.0, "speed": 27.0, "dps": 18.0,
+		"name": "楼船", "hp": 240.0, "speed": 37.0, "dps": 18.0,
 		"length": 56.0, "width": 24.0, "stop": 40.0, "armor": 2,
 	},
 	&"fire": {
-		"name": "火攻船", "hp": 68.0, "speed": 46.0, "dps": 4.0,
+		"name": "火攻船", "hp": 68.0, "speed": 63.0, "dps": 4.0,
 		"length": 35.0, "width": 15.0, "stop": 146.0, "armor": 0,
 	},
 }
@@ -61,6 +61,7 @@ var entry_warning_distance: float = 0.0
 var entry_fade_duration: float = ENTRY_FADE_DURATION
 var entry_alpha: float = 1.0
 var entry_warning_sent: bool = false
+var fog_visibility: float = 1.0
 var armor_layers: int = 0
 var surge_slow_timer: float = 0.0
 var surge_slow_factor: float = 1.0
@@ -97,7 +98,7 @@ func setup(
 	if is_raid:
 		armor_layers = 0
 		display_name = "突袭艇"
-		speed = 84.0
+		speed = 116.0
 		max_hp *= 0.86
 	hp = max_hp
 	fire_timer = randf_range(2.4, 4.2) if type == &"fire" else 0.0
@@ -109,7 +110,6 @@ func setup(
 	entry_edge_distance = 0.0
 	entry_warning_distance = 0.0
 	entry_alpha = 1.0
-	modulate.a = 1.0
 	surge_slow_timer = 0.0
 	surge_slow_factor = 1.0
 	_ram_timer = 0.45
@@ -126,7 +126,7 @@ func configure_entry(
 	entry_fade_duration = maxf(0.4, fade_duration)
 	entry_warning_sent = false
 	entry_alpha = 0.0 if entry_edge_distance > 0.0 else 1.0
-	modulate.a = entry_alpha
+	_refresh_visibility()
 
 
 func get_time_to_visible_edge() -> float:
@@ -147,14 +147,14 @@ func step(delta: float) -> void:
 	surge_slow_timer = maxf(0.0, surge_slow_timer - delta)
 
 	if retreating:
-		modulate.a = 1.0
 		entry_alpha = 1.0
+		_refresh_visibility()
 		position += gate.facing * 195.0 * delta
 		return
 
 	if knockback > 5.0:
-		modulate.a = 1.0
 		entry_alpha = 1.0
+		_refresh_visibility()
 		position += gate.facing * knockback * delta
 		knockback *= pow(0.02, delta)
 		return
@@ -165,6 +165,7 @@ func step(delta: float) -> void:
 		var slowdown: float = 0.35 if type == &"ram" else 0.6
 		current_speed *= maxf(0.28, 1.0 - (gate.pressure / 100.0) * slowdown)
 	_update_entry_visual(distance_out, current_speed)
+	_refresh_visibility()
 
 	if type == &"fire" and distance_out <= stop_distance:
 		# 火攻船在射程外停船抛射火矢
@@ -200,18 +201,15 @@ func step(delta: float) -> void:
 func _update_entry_visual(distance_out: float, current_speed: float) -> void:
 	if entry_edge_distance <= 0.0:
 		entry_alpha = 1.0
-		modulate.a = 1.0
 		return
 	var remain: float = distance_out - entry_edge_distance
 	if remain <= 0.0:
 		entry_alpha = 1.0
-		modulate.a = 1.0
 		return
 	var speed_now: float = maxf(4.0, current_speed)
 	var time_to_edge: float = remain / speed_now
 	var raw: float = clampf(1.0 - time_to_edge / entry_fade_duration, 0.0, 1.0)
 	entry_alpha = raw * raw * (3.0 - 2.0 * raw)
-	modulate.a = entry_alpha
 	if not entry_warning_sent and time_to_edge <= ENTRY_WARNING_TIME:
 		entry_warning_sent = true
 		var perpendicular := Vector2(-gate.facing.y, gate.facing.x)
@@ -235,6 +233,15 @@ func _pick_fire_target() -> WaterNetwork.Field:
 			best_score = score
 			best = field
 	return best
+
+
+func set_fog_visibility(value: float) -> void:
+	fog_visibility = clampf(value, 0.0, 1.0)
+	_refresh_visibility()
+
+
+func _refresh_visibility() -> void:
+	modulate.a = clampf(entry_alpha * fog_visibility, 0.0, 1.0)
 
 
 func _slow_multiplier() -> float:
@@ -343,18 +350,15 @@ func _draw_hull() -> void:
 		Vector2(half_len * 0.28, half_w),
 	])
 
-	# 尾迹
+	# 尾迹：两条同色水线合并为一次 draw_multiline。
 	var wake_alpha: float = (0.3 if not retreating else 0.45) * (0.3 + entry_alpha * 0.7)
+	var wake_lines := PackedVector2Array()
 	for i in range(2):
 		var y: float = -half_w * 0.42 + float(i) * half_w * 0.84
 		var stretch: float = 7.0 + sin(wake_phase + float(i) * 1.7) * 3.0
-		draw_line(
-			Vector2(-half_len - 2.0, y),
-			Vector2(-half_len - stretch, y + sin(wake_phase * 1.3 + float(i)) * 1.5),
-			ThemePalette.with_alpha(ThemePalette.WATER_FOAM, wake_alpha),
-			1.2,
-			true
-		)
+		wake_lines.append(Vector2(-half_len - 2.0, y))
+		wake_lines.append(Vector2(-half_len - stretch, y + sin(wake_phase * 1.3 + float(i)) * 1.5))
+	draw_multiline(wake_lines, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, wake_alpha), 1.2, true)
 
 	# 破雾入场：船头分水纹随可见度渐强
 	var bow_alpha: float = 0.08 + entry_alpha * 0.34
@@ -395,16 +399,13 @@ func _draw_hull() -> void:
 	hull.append(hull[0])
 	draw_polyline(hull, ThemePalette.INK, 1.8, true)
 
-	# 甲板木纹
+	# 甲板木纹：三道同色板缝合并为一次 draw_multiline。
+	var plank_lines := PackedVector2Array()
 	for i in range(3):
 		var x: float = -half_len * 0.5 + float(i) * half_len * 0.45
-		draw_line(
-			Vector2(x, -half_w * 0.58),
-			Vector2(x, half_w * 0.58),
-			ThemePalette.with_alpha(ThemePalette.WOOD_DARK, 0.38),
-			1.0,
-			true
-		)
+		plank_lines.append(Vector2(x, -half_w * 0.58))
+		plank_lines.append(Vector2(x, half_w * 0.58))
+	draw_multiline(plank_lines, ThemePalette.with_alpha(ThemePalette.WOOD_DARK, 0.38), 1.0, true)
 
 	# 重甲船的暗铁护甲片：层数正是 2 级急流可击碎的对象。
 	for i in range(armor_layers):

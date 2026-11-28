@@ -12,7 +12,6 @@ var hovered: bool = false
 var _time: float = 0.0
 var _wheel_angle: float = 0.0
 var _wheel_speed: float = 0.0
-var _font_sans: Font
 var _font_serif: Font
 var _static_texture: ImageTexture = null
 var _static_baking: bool = false
@@ -22,7 +21,9 @@ var _wheel_baking: bool = false
 var _wheel_attempted: bool = false
 var _wheel_sprite: Sprite2D = null
 var _ready_glow: Sprite2D = null
+var _seal_art: Node2D = null
 var _last_charge_key: int = -99999
+var _hover_alpha: float = 0.0
 
 
 class WheelArt extends Node2D:
@@ -44,9 +45,17 @@ class StaticArt extends Node2D:
 		if academy_view != null:
 			academy_view._draw_basin(self, 50.0)
 			academy_view._draw_pavilion(self)
-			academy_view._draw_static_label(self)
 			academy_view._draw_basin_shadow(self)
 			academy_view._draw_charge_ring_static(self)
+
+
+class SealArt extends Node2D:
+	## 满能 Space 印必须高于旋转水轮（Sprite z=1），否则会被轮辐切成两半。
+	var academy_view: AcademyWheel = null
+
+	func _draw() -> void:
+		if academy_view != null:
+			academy_view._draw_space_seal_overlay(self)
 
 
 func setup(p_academy: WaterNetwork.Academy, p_network: WaterNetwork) -> void:
@@ -55,7 +64,6 @@ func setup(p_academy: WaterNetwork.Academy, p_network: WaterNetwork) -> void:
 	position = academy.position
 	name = "AcademyWheel"
 	z_index = 18
-	_font_sans = ThemePalette.sans_font()
 	_font_serif = ThemePalette.serif_font()
 	_build_glow_texture()
 	_ready_glow = Sprite2D.new()
@@ -73,6 +81,11 @@ func setup(p_academy: WaterNetwork.Academy, p_network: WaterNetwork) -> void:
 	_wheel_sprite.z_index = 1
 	_wheel_sprite.visible = false
 	add_child(_wheel_sprite)
+	_seal_art = SealArt.new()
+	_seal_art.name = "SealArt"
+	_seal_art.z_index = 2
+	(_seal_art as SealArt).academy_view = self
+	add_child(_seal_art)
 	call_deferred("_start_static_bake")
 	call_deferred("_start_wheel_bake")
 	queue_redraw()
@@ -150,9 +163,20 @@ func _process(delta: float) -> void:
 		_ready_glow.modulate = Color(1.0, 1.0, 1.0, glow_alpha)
 		_ready_glow.visible = glow_alpha > 0.005
 	var charge_key: int = int(academy.charge * 2.0) * 2 + (1 if ready else 0)
+	var needs_redraw := charge_key != _last_charge_key
 	if charge_key != _last_charge_key:
 		_last_charge_key = charge_key
+	var hover_target := 1.0 if hovered else 0.0
+	if absf(_hover_alpha - hover_target) > 0.001:
+		_hover_alpha = move_toward(_hover_alpha, hover_target, delta * 7.0)
+		needs_redraw = true
+	# 满能 Space 印与悬停卡都带呼吸/淡入动画，只有此时才逐帧重绘。
+	if ready or _hover_alpha > 0.001 or _show_space_watermark():
+		needs_redraw = true
+	if needs_redraw:
 		queue_redraw()
+		if _seal_art != null:
+			_seal_art.queue_redraw()
 
 
 func set_hovered(value: bool) -> void:
@@ -176,7 +200,7 @@ func _start_static_bake() -> void:
 	_static_baking = true
 	var viewport := SubViewport.new()
 	viewport.name = "AcademyBakeViewport"
-	# 2× 烘焙：书院名牌与「书」印在世界空间随镜头缩放时仍保持笔画锐度。
+	# 2× 烘焙：水枢石沿、桥亭与蓄能环底槽在世界空间随镜头缩放时保持笔画锐度。
 	viewport.size = Vector2i(320, 320)
 	viewport.transparent_bg = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -215,21 +239,75 @@ func _draw() -> void:
 	else:
 		_draw_basin(self, avg_pressure)
 		_draw_pavilion(self)
-		_draw_static_label(self)
 	# 水轮投影与蓄能环底槽已烘进静态贴图。
 	_draw_charge_ring(ready)
 	if _wheel_sprite == null or not _wheel_sprite.visible:
 		_draw_wheel()
-	# 「书」印只在悬停或满能时落在右下角，平时保持中轴干净对称。
-	if hovered or ready:
-		_draw_corner_seal()
 
-	if hovered:
-		draw_arc(Vector2.ZERO, HIT_RADIUS - 4.0, 0.0, TAU, 48, ThemePalette.AMBER, 2.2, true)
-		var hint := "点击 · 活水守望令" if ready else "书院 · 守望令蓄能"
-		var box := Rect2(-62.0, 76.0, 124.0, 22.0)
-		DrawKit.fill(self, box, ThemePalette.with_alpha(ThemePalette.INK, 0.92), 5.0, ThemePalette.AMBER, 1.2)
-		DrawKit.label_center(self, _font_sans, box.get_center(), hint, 10, ThemePalette.PAPER_LIGHT, 116.0)
+	# 平时不挂任何常驻文字/书印；悬停时只保留唯一一张信息卡。
+	# 满能 Space 印由 z=2 的 SealArt 子节点绘制，确保盖在旋转水轮之上。
+	if _hover_alpha > 0.01:
+		_draw_hover_card(_hover_alpha, ready)
+
+
+func _show_space_watermark() -> bool:
+	## 与 NightWorldLabels 的键位提示三态保持一致：第 1 关常显，2 关起悬停。
+	var mode := str(GameState.settings.get("key_hint_mode", "auto"))
+	if mode == "always":
+		return true
+	if mode == "hover":
+		return false
+	return network != null and String(network.level_id) == "level_01"
+
+
+func _draw_space_seal_overlay(canvas: CanvasItem) -> void:
+	if academy == null or _hover_alpha > 0.02:
+		return
+	if academy.charge >= 100.0:
+		_draw_space_seal(canvas, 1.0, true)
+	elif _show_space_watermark():
+		_draw_space_seal(canvas, 0.14, false)
+
+
+func _draw_space_seal(canvas: CanvasItem, alpha: float, ready: bool) -> void:
+	var pulse: float = 0.92 + 0.08 * sin(_time * 3.4) if ready else 1.0
+	var size := Vector2(40.0, 15.0) * pulse
+	var center := Vector2(13.0, 8.0)
+	var rect := Rect2(center - size * 0.5, size)
+	var final_alpha: float = alpha * (0.78 + 0.18 * (0.5 + 0.5 * sin(_time * 3.4))) if ready else alpha
+	var fill := ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.88 * final_alpha)
+	var border := ThemePalette.with_alpha(ThemePalette.AMBER, final_alpha)
+	var text_color := ThemePalette.with_alpha(ThemePalette.INK, final_alpha)
+	if ready:
+		# 满能时给印面一层很轻的金色暖场，不额外弹出节点。
+		canvas.draw_circle(center, 24.0, ThemePalette.with_alpha(ThemePalette.AMBER_LIGHT, 0.10 * final_alpha))
+	DrawKit.fill(canvas, rect, fill, 3.0, border, 1.0)
+	DrawKit.label_center(canvas, ThemePalette.mono_font(), rect.get_center(), "Space", 8, text_color, rect.size.x - 4.0)
+
+
+func _draw_hover_card(alpha: float, ready: bool) -> void:
+	var ratio: int = 100 if ready else int(clampf(academy.charge, 0.0, 99.0))
+	var text := "[Space] 十三进士书院 · 守望令就绪" if ready else "[Space] 十三进士书院 · 守望令 %d%%" % ratio
+	var font := _font_serif
+	var font_size := 11
+	var padding := Vector2(14.0, 7.0)
+	var text_size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
+	var size := Vector2(text_size.x + padding.x * 2.0, 26.0)
+	# 唯一卡片固定悬在书院下方；不与键帽、名牌、蓄能条叠成多层。
+	var rect := Rect2(Vector2(13.0, 78.0) - Vector2(size.x * 0.5, 0.0), size)
+	var night: bool = network != null and network.theme_mode == &"lantern_night"
+	var fill := ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.96 * alpha)
+	var border := ThemePalette.with_alpha(ThemePalette.INK, 0.62 * alpha)
+	var text_color := ThemePalette.with_alpha(ThemePalette.INK, alpha)
+	if night:
+		fill = ThemePalette.with_alpha(Color("#0A1420"), 0.94 * alpha)
+		border = ThemePalette.with_alpha(ThemePalette.AMBER_LIGHT, 0.66 * alpha)
+		text_color = ThemePalette.with_alpha(Color("#F2EAD8"), alpha)
+	if ready:
+		border = ThemePalette.with_alpha(ThemePalette.AMBER, alpha)
+	DrawKit.fill(self, Rect2(rect.position + Vector2(2.0, 3.0), rect.size), ThemePalette.with_alpha(ThemePalette.SHADOW_SOFT, 0.7 * alpha), 5.0)
+	DrawKit.fill(self, rect, fill, 5.0, border, 1.2)
+	DrawKit.label_center(self, font, rect.get_center(), text, font_size, text_color, rect.size.x - 12.0)
 
 
 func _build_glow_texture() -> void:
@@ -375,31 +453,3 @@ func _draw_wheel_static(canvas: CanvasItem, center: Vector2) -> void:
 	canvas.draw_circle(center, 5.0, ThemePalette.WOOD_LIGHT)
 	canvas.draw_arc(center, 5.0, 0.0, TAU, 18, ThemePalette.INK, 1.4, true)
 	canvas.draw_circle(center, 1.8, ThemePalette.INK)
-
-
-func _draw_static_label(canvas: CanvasItem) -> void:
-	## 阀门靠近中轴时不放任何悬空标识；「书」印改为动态右下角印。
-	if _central_valve_nearby():
-		return
-	var tag_rect := Rect2(-48.0, -76.0, 96.0, 21.0)
-	DrawKit.fill(canvas, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.SHADOW_SOFT, 4.0)
-	DrawKit.fill(canvas, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
-	DrawKit.label_center(canvas, _font_serif, tag_rect.get_center(), "十三进士书院", 10, ThemePalette.INK, 90.0)
-
-
-func _draw_corner_seal() -> void:
-	## 右下角小印咬住水枢石沿，不做左侧悬空偏移。
-	DrawKit.seal(self, _font_serif, Rect2(35.0, 39.0, 20.0, 20.0), "书", ThemePalette.CRIMSON, 12)
-
-
-func _central_valve_nearby() -> bool:
-	if network == null or academy == null:
-		return false
-	for valve_id in network.valve_order:
-		var valve := network.get_valve(valve_id)
-		if valve == null:
-			continue
-		# 与 LevelLoader 的 100.4px 安全间距一致，避免名牌压住近处阀门。
-		if absf(valve.position.x - academy.position.x) < 70.0 and absf(valve.position.y - academy.position.y) < 120.0:
-			return true
-	return false

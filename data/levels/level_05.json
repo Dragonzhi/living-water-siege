@@ -5,7 +5,13 @@
 	"name": "中元夜守",
 	"theme_mode": "lantern_night",
 	"night_fog": true,
-	"objective": "夜雾锁城。河灯会照亮雾中的水道并迟滞敌船，田头香火则随稻禾康健为水车积攒愿力。守到四更，望田退敌。",
+	"cursor_light": {
+		"enabled": true,
+		"mode": "lantern",
+		"radius": 132,
+		"strength": 0.95
+	},
+	"objective": "夜雾锁城。移动鼠标提灯可照出雾中敌船；河灯照亮水道并迟滞敌船，田头香火随稻禾康健为水车积攒愿力。守到四更，望田退敌。",
 	"quote": "中元夜，河灯顺水，香火绕田；雾里桨声忽远忽近。",
 	"world": {
 		"width": 1280,
@@ -73,10 +79,15 @@
 		"opening_delay": 1.6,
 		"opening_gate": "gate_east",
 		"opening_type": "skiff",
-		"base_interval": 3.1,
-		"min_interval": 1.5,
+		"base_interval": 2.4,
+		"min_interval": 1.18,
 		"interval_decay": 0.015,
 		"max_ships": 6,
+		"pincer": {
+			"chance": 0.28,
+			"delay": 0.8,
+			"extra_targets": 1
+		},
 		"composition": [
 			{
 				"type": "skiff",
