@@ -112,6 +112,11 @@ var _canal_last_west: float = -999.0
 var _canal_last_east: float = -999.0
 var _touch_hit_scale: float = 1.0
 
+# 书院鎏金蓄能环外缘约 61px，阀门菱形外缘 23.4px；再加 16px 留白。
+const ACADEMY_RING_RADIUS := 61.0
+const VALVE_DIAMOND_RADIUS := 23.4
+const ACADEMY_VALVE_MIN_GAP := 16.0
+
 
 func _ready() -> void:
 	_font_sans = ThemePalette.sans_font()
@@ -204,6 +209,7 @@ func load_level(path: String) -> bool:
 	_hover_key = ""
 	_hovered = {}
 	_build_views()
+	_validate_layout_clearances()
 	_build_water_surfaces()
 	_build_night_ambience()
 	_static_world_texture = null
@@ -211,6 +217,25 @@ func load_level(path: String) -> bool:
 	_ensure_art_layers()
 	_refresh_all_layers()
 	return true
+
+
+func _validate_layout_clearances() -> void:
+	## 启动期轻量校验：防止自制 JSON 把关阀摆到书院蓄能环上。
+	## 阈值 = 环外缘 61 + 阀菱形 23.4 + 留白 16 = 100.4px。
+	if network == null or network.academy == null:
+		return
+	var academy_center: Vector2 = network.academy.position
+	var min_distance: float = ACADEMY_RING_RADIUS + VALVE_DIAMOND_RADIUS + ACADEMY_VALVE_MIN_GAP
+	for valve_id in network.valve_order:
+		var valve := network.get_valve(valve_id)
+		if valve == null:
+			continue
+		var distance: float = academy_center.distance_to(valve.position)
+		if distance < min_distance:
+			push_warning(
+				"[LevelLoader] 关卡 %s：阀门 %s 距书院中心 %.1fpx，小于安全间距 %.1fpx，可能压住金色蓄能环。"
+				% [String(network.level_id), String(valve.id), distance, min_distance]
+			)
 
 
 func _refresh_all_layers() -> void:
@@ -372,7 +397,8 @@ func _build_night_ambience() -> void:
 	var night := LanternNight.new()
 	_night_canvas = CanvasLayer.new()
 	_night_canvas.name = "NightFX"
-	_night_canvas.layer = 19
+	# 夜雾/河灯属于世界层：位于宣纸后处理(5)之下、HUD(10)之上不越界。
+	_night_canvas.layer = 4
 	_night_canvas.follow_viewport_enabled = true
 	add_child(_night_canvas)
 	_night_canvas.add_child(night)

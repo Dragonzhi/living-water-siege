@@ -176,7 +176,8 @@ func _start_static_bake() -> void:
 	_static_baking = true
 	var viewport := SubViewport.new()
 	viewport.name = "AcademyBakeViewport"
-	viewport.size = Vector2i(160, 160)
+	# 2× 烘焙：书院名牌与「书」印在世界空间随镜头缩放时仍保持笔画锐度。
+	viewport.size = Vector2i(320, 320)
 	viewport.transparent_bg = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	viewport.disable_3d = true
@@ -184,7 +185,8 @@ func _start_static_bake() -> void:
 	var art := StaticArt.new()
 	art.name = "StaticArt"
 	art.academy_view = self
-	art.position = Vector2(80.0, 80.0)
+	art.position = Vector2(160.0, 160.0)
+	art.scale = Vector2(2.0, 2.0)
 	viewport.add_child(art)
 	RenderingServer.frame_post_draw.connect(_on_static_bake_done.bind(viewport), CONNECT_ONE_SHOT)
 
@@ -218,8 +220,9 @@ func _draw() -> void:
 	_draw_charge_ring(ready)
 	if _wheel_sprite == null or not _wheel_sprite.visible:
 		_draw_wheel()
-	if ready:
-		_draw_ready_dot()
+	# 「书」印只在悬停或满能时落在右下角，平时保持中轴干净对称。
+	if hovered or ready:
+		_draw_corner_seal()
 
 	if hovered:
 		draw_arc(Vector2.ZERO, HIT_RADIUS - 4.0, 0.0, TAU, 48, ThemePalette.AMBER, 2.2, true)
@@ -375,21 +378,18 @@ func _draw_wheel_static(canvas: CanvasItem, center: Vector2) -> void:
 
 
 func _draw_static_label(canvas: CanvasItem) -> void:
-	var crowded := _central_valve_nearby()
-	if crowded:
-		# 四阀关卡里南北引水闸贴近水车，改用左侧小印，避免与闸门名牌互叠。
-		DrawKit.seal(canvas, _font_serif, Rect2(-80.0, -68.0, 24.0, 24.0), "书", ThemePalette.CRIMSON, 13)
-	else:
-		var tag_rect := Rect2(-48.0, -76.0, 96.0, 21.0)
-		DrawKit.fill(canvas, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.SHADOW_SOFT, 4.0)
-		DrawKit.fill(canvas, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
-		DrawKit.label_center(canvas, _font_serif, tag_rect.get_center(), "十三进士书院", 10, ThemePalette.INK, 90.0)
-
-
-func _draw_ready_dot() -> void:
-	if not _central_valve_nearby():
+	## 阀门靠近中轴时不放任何悬空标识；「书」印改为动态右下角印。
+	if _central_valve_nearby():
 		return
-	draw_circle(Vector2(-68.0, -80.0), 2.4, ThemePalette.AMBER_LIGHT)
+	var tag_rect := Rect2(-48.0, -76.0, 96.0, 21.0)
+	DrawKit.fill(canvas, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.SHADOW_SOFT, 4.0)
+	DrawKit.fill(canvas, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
+	DrawKit.label_center(canvas, _font_serif, tag_rect.get_center(), "十三进士书院", 10, ThemePalette.INK, 90.0)
+
+
+func _draw_corner_seal() -> void:
+	## 右下角小印咬住水枢石沿，不做左侧悬空偏移。
+	DrawKit.seal(self, _font_serif, Rect2(35.0, 39.0, 20.0, 20.0), "书", ThemePalette.CRIMSON, 12)
 
 
 func _central_valve_nearby() -> bool:
@@ -399,6 +399,7 @@ func _central_valve_nearby() -> bool:
 		var valve := network.get_valve(valve_id)
 		if valve == null:
 			continue
-		if absf(valve.position.x - academy.position.x) < 70.0 and absf(valve.position.y - academy.position.y) < 100.0:
+		# 与 LevelLoader 的 100.4px 安全间距一致，避免名牌压住近处阀门。
+		if absf(valve.position.x - academy.position.x) < 70.0 and absf(valve.position.y - academy.position.y) < 120.0:
 			return true
 	return false

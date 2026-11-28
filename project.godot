@@ -29,11 +29,13 @@ window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/dpi/allow_hidpi=false
+window/stretch/scale_mode="fractional"
+window/dpi/allow_hidpi=true
 
 [gui]
 
 theme/custom="res://assets/main_theme.tres"
+fonts/dynamic_fonts/use_oversampling=true
 
 [physics]
 
@@ -43,4 +45,5 @@ common/physics_interpolation=true
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_2d=0
 environment/defaults/default_clear_color=Color(0.929412, 0.901961, 0.839216, 1)

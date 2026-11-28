@@ -104,11 +104,11 @@
 		},
 		{
 			"id": "valve_north", "type": "valve", "name": "北引水闸", "shortcut": "T",
-			"x": 640, "y": 300, "open": true
+			"x": 640, "y": 268, "open": true
 		},
 		{
 			"id": "valve_south", "type": "valve", "name": "南引水闸", "shortcut": "F",
-			"x": 640, "y": 444, "open": true
+			"x": 640, "y": 476, "open": true
 		},
 
 		{

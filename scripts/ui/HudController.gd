@@ -72,6 +72,7 @@ var _next_label: String = ""
 var _status_panel: PanelContainer
 var _control_panel: PanelContainer
 var _night_labels: NightWorldLabels
+var _modal_root: Control
 var _time_label: Label
 var _wave_label: Label
 var _morale_bar: ProgressBar
@@ -170,6 +171,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_apply_palette()
+	_bind_modal_layer()
 	_rebuild_ui()
 	_built = true
 	resized.connect(_apply_responsive_layout)
@@ -610,6 +612,7 @@ func _rebuild_ui() -> void:
 	_tide_banner_tween = null
 	_tide_warning = false
 	_tide_pulse = 0.0
+	_clear_modal_root()
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -649,6 +652,26 @@ func _rebuild_ui() -> void:
 # ---------------------------------------------------------------------------
 # 构建 UI
 # ---------------------------------------------------------------------------
+func _bind_modal_layer() -> void:
+	## 全屏弹窗由 GamePlay 场景的独立 CanvasLayer 50 承载，
+	## 与 HUD 的 z_index 完全解耦：世界水尺无论 z 多高都排在弹窗之下。
+	var host: Node = get_parent()
+	if host != null:
+		host = host.get_parent()
+	if host != null:
+		_modal_root = host.get_node_or_null("Modals/ModalRoot") as Control
+	if _modal_root == null:
+		push_error("HudController: 未找到 Modals/ModalRoot，全屏弹窗将不可用")
+
+
+func _clear_modal_root() -> void:
+	if _modal_root == null:
+		return
+	for child in _modal_root.get_children():
+		_modal_root.remove_child(child)
+		child.queue_free()
+
+
 func _build_night_labels() -> void:
 	# 世界状态层昼夜共用：极简水门组件必须盖在后处理之上，避免白框与压暗。
 	_night_labels = NightWorldLabels.new()
@@ -1099,7 +1122,7 @@ func _build_help_panel() -> void:
 		_panel_style(_panel_color(0.94), _c_border, 1, 6, true, 12, 8)
 	)
 	_help_panel.visible = false
-	add_child(_help_panel)
+	_modal_root.add_child(_help_panel)
 
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 5)
@@ -1128,7 +1151,7 @@ func _build_pause_overlay() -> void:
 	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_pause_overlay.visible = false
-	add_child(_pause_overlay)
+	_modal_root.add_child(_pause_overlay)
 
 	var veil := ColorRect.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1197,7 +1220,7 @@ func _build_end_overlay() -> void:
 	_end_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_end_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_end_overlay.visible = false
-	add_child(_end_overlay)
+	_modal_root.add_child(_end_overlay)
 
 	var veil := ColorRect.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)

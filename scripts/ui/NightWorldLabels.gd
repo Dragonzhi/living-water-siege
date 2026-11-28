@@ -1,28 +1,16 @@
 class_name NightWorldLabels
 extends Control
-## 世界状态层：绘制在 HUD CanvasLayer 内、后处理与夜雾之上。
-## 水门使用「嵌墙三节石刻水尺」；阀门与书院键位印嵌在实体中心。
+## 世界状态 HUD 标签层（layer 10）：键位印、悬停名牌与水门耐久细线。
+## 三节石刻水尺已下放到世界层的 WaterGate 子节点（z=26），
+## 因而不可能被层序误排到结算卡之上；本层只保留屏幕空间小标签。
 ## 第 1 关常显键位，第 2 关起悬停显现；按快捷键时印章柔和亮闪 0.6 秒。
 
-const GAUGE_SHADER := preload("res://shaders/gate_gauge.gdshader")
 const GAUGE_LENGTH: float = 58.0
 const GAUGE_THICK: float = 10.5
-const GAUGE_SEGMENT_1 := Color("#2D8A99")
-const GAUGE_SEGMENT_2 := Color("#3EB5C4")
-const GAUGE_SEGMENT_3 := Color("#F3F8F6")
-const GAUGE_TIER3 := Color("#6FE3EE")
-const GAUGE_DARK_CYAN := Color("#1E6B78")
-const GAUGE_BORDER_DAY := Color("#1A2026")
-const GAUGE_BORDER_NIGHT := Color("#101720")
 const KEY_FLASH_TIME: float = 0.6
 const KEYCAP_ATLAS_SIZE := Vector2i(1024, 256)
 const KEYCAP_CELL := Vector2i(160, 80)
 
-var _gauge_rects: Array[ColorRect] = []
-var _gauge_materials: Array[ShaderMaterial] = []
-var _keycaps: Array[Button] = []
-var _keycap_styles: Array[StyleBoxFlat] = []
-var _keycap_keys: Array[String] = []
 var _keycap_atlas: ImageTexture = null
 var _keycap_regions: Dictionary = {}
 var _keycap_entries: Array[Dictionary] = []
@@ -53,20 +41,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font_sans = ThemePalette.sans_font()
 	_font_serif = ThemePalette.serif_font()
-	# 四座水门各一枚单 draw call 的 Shader 水尺；材质常驻、只改 uniform。
-	for i in range(4):
-		var gauge := ColorRect.new()
-		gauge.name = "GateGauge%d" % i
-		gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		gauge.color = Color.WHITE
-		gauge.visible = false
-		gauge.z_index = 3
-		var material := ShaderMaterial.new()
-		material.shader = GAUGE_SHADER
-		gauge.material = material
-		add_child(gauge)
-		_gauge_rects.append(gauge)
-		_gauge_materials.append(material)
 	# 键位印一次性烘成 6×3 图集，运行时每个键位只发 1 次带纹理的矩形绘制。
 	_keycap_entries.clear()
 	_keycap_regions.clear()
@@ -85,11 +59,6 @@ func set_context(network: WaterNetwork, watchtower: WatchtowerScout) -> void:
 func set_active(value: bool) -> void:
 	_active = value
 	visible = value
-	if not value:
-		for gauge in _gauge_rects:
-			gauge.visible = false
-		for keycap in _keycaps:
-			keycap.visible = false
 	queue_redraw()
 
 
@@ -126,10 +95,6 @@ func _draw() -> void:
 	var canvas_transform := get_viewport().get_canvas_transform()
 	var zoom: float = canvas_transform.get_scale().x
 	var label_scale: float = clampf(zoom * 1.12, 0.92, 1.24)
-	for gauge in _gauge_rects:
-		gauge.visible = false
-	for keycap in _keycaps:
-		keycap.visible = false
 	for gate_id in _network.gate_order:
 		var gate := _network.get_gate(gate_id)
 		if gate == null or not gate.enabled:
@@ -174,7 +139,7 @@ func _draw_gate_status(
 	# 南北门桥体横置，水尺水平；东西门桥体竖置，水尺竖直。
 	var horizontal: bool = absf(gate.facing.y) > 0.5
 
-	_update_gate_gauge(canvas_transform, gate, gauge_world, horizontal, s, gauge_index)
+	# 三节水尺由 WaterGate 在世界层绘制；此处只留受损耐久细线。
 	_draw_gate_hp_line(canvas_transform, gate, gauge_world, horizontal, s)
 
 	# 键位小方印嵌在桥心，常显或悬停时淡入。
@@ -197,43 +162,6 @@ func _draw_gate_status(
 		if gate.shortcut != "":
 			text = "[%s] %s" % [gate.shortcut, gate.full_name]
 		_draw_name_pill(name_center, text, hover_alpha, s, gate.is_open)
-
-
-func _update_gate_gauge(
-	canvas_transform: Transform2D,
-	gate: WaterNetwork.Gate,
-	gauge_world: Vector2,
-	horizontal: bool,
-	scale: float,
-	gauge_index: int
-) -> void:
-	if gauge_index < 0 or gauge_index >= _gauge_rects.size():
-		return
-	var gauge := _gauge_rects[gauge_index]
-	var material := _gauge_materials[gauge_index]
-	var size := Vector2(72.0, 22.0) * scale if horizontal else Vector2(22.0, 72.0) * scale
-	var center := canvas_transform * gauge_world
-	gauge.position = center - size * 0.5
-	gauge.size = size
-	gauge.visible = true
-	var pressure := gate.pressure
-	var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
-	material.set_shader_parameter("rect_px", size)
-	material.set_shader_parameter("gauge_scale", scale)
-	material.set_shader_parameter("vertical", 0.0 if horizontal else 1.0)
-	material.set_shader_parameter("fill_ratio", _gauge_fill_ratio(pressure))
-	material.set_shader_parameter("tier_color", _gauge_fill_color(pressure))
-	material.set_shader_parameter(
-		"border_color",
-		GAUGE_BORDER_NIGHT if _night_mode else GAUGE_BORDER_DAY
-	)
-	material.set_shader_parameter(
-		"inset_color",
-		Color("#0E1620") if _night_mode else Color("#252E35")
-	)
-	material.set_shader_parameter("night", 1.0 if _night_mode else 0.0)
-	material.set_shader_parameter("glow", (0.55 + 0.45 * pulse) if pressure >= 80.0 else 0.0)
-	material.set_shader_parameter("time_s", _time)
 
 
 func _draw_gate_hp_line(
@@ -261,26 +189,6 @@ func _draw_gate_hp_line(
 		)
 	draw_line(start, end, ThemePalette.with_alpha(hp_color, 0.16), 3.0 * scale, true)
 	draw_line(start, start.lerp(end, hp_ratio), hp_color, 3.0 * scale, true)
-
-
-func _gauge_fill_ratio(pressure: float) -> float:
-	## 三段门槛线性映射到视觉三等分：30/55/80 → 1/3、2/3、1.0。
-	if pressure <= 30.0:
-		return clampf(pressure / 30.0, 0.0, 1.0) / 3.0
-	if pressure <= 55.0:
-		return (1.0 + (pressure - 30.0) / 25.0) / 3.0
-	if pressure <= 80.0:
-		return (2.0 + (pressure - 55.0) / 25.0) / 3.0
-	return 1.0
-
-
-func _gauge_fill_color(pressure: float) -> Color:
-	## 填充色在档位门槛前后 3% 内平滑过渡，避免整条水柱突然跳色。
-	var color := GAUGE_DARK_CYAN
-	color = color.lerp(GAUGE_SEGMENT_1, smoothstep(27.0, 30.0, pressure))
-	color = color.lerp(GAUGE_SEGMENT_2, smoothstep(52.0, 55.0, pressure))
-	color = color.lerp(GAUGE_TIER3, smoothstep(77.0, 80.0, pressure))
-	return color
 
 
 func _collect_keycap_entries() -> void:

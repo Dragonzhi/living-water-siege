@@ -201,7 +201,8 @@ func _build_gauge() -> void:
 	_gauge_rect.size = Vector2(bar_w + 4.0, bar_h + 4.0)
 	_gauge_rect.color = Color.WHITE
 	_gauge_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_gauge_rect.z_index = 2
+	# 田块本体 z=10，水位尺有效 z=30：仍在世界层内部，且高于田埂/阀门底座。
+	_gauge_rect.z_index = 20
 	_gauge_material = ShaderMaterial.new()
 	_gauge_material.shader = FIELD_GAUGE_SHADER
 	_gauge_rect.material = _gauge_material

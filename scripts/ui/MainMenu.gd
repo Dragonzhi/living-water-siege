@@ -29,6 +29,9 @@ var _menu_body: HBoxContainer
 var _menu_side: VBoxContainer
 var _menu_grid: GridContainer
 var _menu_portrait: bool = false
+var _ui_layer: CanvasLayer
+var _ui_root: Control
+var _forge_layer: CanvasLayer
 
 
 func _ready() -> void:
@@ -36,6 +39,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	GameState.ensure_unlocks()
 	_entries = LevelCatalog.story_levels()
+	_build_ui_layer()
 	_build_paper()
 	_build_ui()
 	var default_id := GameState.current_level_id
@@ -129,6 +133,26 @@ func _draw_scene_stamp() -> void:
 # ---------------------------------------------------------------------------
 # UI
 # ---------------------------------------------------------------------------
+func _build_ui_layer() -> void:
+	## 背景 _draw 留在默认世界画布(0)，宣纸后处理在 5，全部菜单 UI 在 10。
+	## 这样纸纹只作用于背景，不再把标题/按钮文字一起洗糊。
+	_ui_layer = CanvasLayer.new()
+	_ui_layer.name = "MenuUI"
+	_ui_layer.layer = 10
+	add_child(_ui_layer)
+	_ui_root = Control.new()
+	_ui_root.name = "MenuUIRoot"
+	_ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_root.theme = theme
+	_ui_layer.add_child(_ui_root)
+	# 关卡工坊与 JSON 弹窗属全屏弹窗层。
+	_forge_layer = CanvasLayer.new()
+	_forge_layer.name = "ForgeLayer"
+	_forge_layer.layer = 50
+	add_child(_forge_layer)
+
+
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -138,7 +162,7 @@ func _build_ui() -> void:
 	margin.offset_bottom = -18.0
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_menu_margin = margin
-	add_child(margin)
+	_ui_root.add_child(margin)
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 12)
@@ -168,7 +192,7 @@ func _build_ui() -> void:
 	_forge.visible = false
 	_forge.play_requested.connect(_on_forge_play)
 	_forge.saved.connect(_on_forge_saved)
-	add_child(_forge)
+	_forge_layer.add_child(_forge)
 	resized.connect(_apply_menu_layout)
 	call_deferred("_apply_menu_layout")
 

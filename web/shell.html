@@ -147,8 +147,27 @@
 			#status-track { width: min(72vw, 360px); }
 			#status-foot { bottom: max(22px, env(safe-area-inset-bottom)); }
 		}
-	</style>
-	$GODOT_HEAD_INCLUDE
+		</style>
+		<script>
+			/* 高 DPR 屏先钳到 1.5×，既保留文字锐度又不让 WebGL 填充率翻倍。
+			   必须赶在 Godot Engine 初始化之前改写；桌面 1.25/1.5 缩放不受影响。 */
+			(function () {
+				var MAX_DPR = 1.5;
+				try {
+					var proto = Object.getOwnPropertyDescriptor(Window.prototype, 'devicePixelRatio');
+					var raw = proto && proto.get ? proto.get.call(window) : (window.devicePixelRatio || 1);
+					if (raw > MAX_DPR) {
+						Object.defineProperty(window, 'devicePixelRatio', {
+							configurable: true,
+							get: function () { return MAX_DPR; }
+						});
+					}
+				} catch (err) {
+					console.warn('DPR clamp unavailable', err);
+				}
+			}());
+		</script>
+		$GODOT_HEAD_INCLUDE
 	<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png">
 	<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
 </head>

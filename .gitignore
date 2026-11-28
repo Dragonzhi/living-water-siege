@@ -4,3 +4,6 @@
 
 # Export outputs
 build/
+
+# Full-weight OFL font sources (subset output is committed)
+tools/font_sources/*.otf

@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dbgfiaty6po5r"
-path="res://.godot/imported/NotoSerifSC-subset.ttf-98104660f08000868e344f32b1e96496.fontdata"
+uid="uid://btgs2yan4vag1"
+path="res://.godot/imported/LivingWaterSerif-subset.otf-a787a1253026829ec210acc729b07b77.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/NotoSerifSC-subset.ttf"
-dest_files=["res://.godot/imported/NotoSerifSC-subset.ttf-98104660f08000868e344f32b1e96496.fontdata"]
+source_file="res://assets/fonts/LivingWaterSerif-subset.otf"
+dest_files=["res://.godot/imported/LivingWaterSerif-subset.otf-a787a1253026829ec210acc729b07b77.fontdata"]
 
 [params]
 
@@ -22,8 +22,8 @@ msdf_size=48
 allow_system_fallback=true
 force_autohinter=false
 modulate_color_glyphs=false
-hinting=3
-subpixel_positioning=4
+hinting=2
+subpixel_positioning=1
 keep_rounding_remainders=true
 oversampling=0.0
 Fallbacks=null

@@ -69,11 +69,14 @@ const TIDE_HIGH_NIGHT := Color("#8FE7EA")
 const TIDE_LOW_NIGHT := Color("#C9A06B")
 
 # ---------------------------------------------------------------------------
-# 字体：随包分发的 Noto CJK 子集，保证 Web 端不依赖浏览器中文字体。
+# 字体：随包分发的 OFL 中文字体子集，保证 Web 端不依赖浏览器中文字体。
+# 正文 Sans 为 Noto Sans SC 子集；标题/印章 Serif 为思源宋体 SemiBold 子集，
+# 已重命名为 "Living Water Serif" 以遵守 OFL 保留字体名。
+# 一键替换：改下面两条 preload 路径，再跑 tools/subset_fonts.py 重新裁字。
 # 等宽字体优先系统等宽，缺字时回退到随包 Sans 子集。
 # ---------------------------------------------------------------------------
 const SANS_FONT := preload("res://assets/fonts/NotoSansSC-subset.ttf")
-const SERIF_FONT := preload("res://assets/fonts/NotoSerifSC-subset.ttf")
+const SERIF_FONT := preload("res://assets/fonts/LivingWaterSerif-subset.otf")
 
 static var _mono_cache: SystemFont = null
 

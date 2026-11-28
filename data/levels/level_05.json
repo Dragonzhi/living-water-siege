@@ -223,8 +223,8 @@
 			"type": "valve",
 			"name": "北引水闸",
 			"shortcut": "T",
-			"x": 640,
-			"y": 316,
+			"x": 526,
+			"y": 286,
 			"open": false
 		},
 		{

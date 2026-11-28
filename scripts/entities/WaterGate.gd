@@ -4,6 +4,14 @@ extends Node2D
 ## 数值在 WaterNetwork.Gate，本脚本只负责 2.5D 沙盘绘制与悬停反馈。
 
 const HIT_RADIUS := 64.0
+const GAUGE_SHADER := preload("res://shaders/gate_gauge.gdshader")
+const GAUGE_SIZE := Vector2(72.0, 22.0)
+const GAUGE_SEGMENT_1 := Color("#2D8A99")
+const GAUGE_SEGMENT_2 := Color("#3EB5C4")
+const GAUGE_TIER3 := Color("#6FE3EE")
+const GAUGE_DARK_CYAN := Color("#1E6B78")
+const GAUGE_BORDER_DAY := Color("#1A2026")
+const GAUGE_BORDER_NIGHT := Color("#101720")
 const GATE_WOOD := Color("#5A3D27")
 const GATE_WOOD_LIGHT := Color("#7A5435")
 const GATE_WOOD_DARK := Color("#3B281A")
@@ -35,6 +43,9 @@ var _jitter_amp: float = 0.0
 var _flow_art: FlowArt = null
 var _hover_art: HoverArt = null
 var _body_key: String = ""
+var _gauge: ColorRect = null
+var _gauge_material: ShaderMaterial = null
+var _gauge_horizontal: bool = true
 
 
 class StaticArt extends Node2D:
@@ -107,6 +118,7 @@ func setup(p_gate: WaterNetwork.Gate, p_network: WaterNetwork) -> void:
 	_hover_art.gate_view = self
 	_hover_art.z_index = 3
 	add_child(_hover_art)
+	_build_gate_gauge()
 	add_to_group("water_gates")
 	call_deferred("_start_static_bake")
 	call_deferred("_start_state_bake")
@@ -137,6 +149,7 @@ func _process(delta: float) -> void:
 	_jitter_amp = lerpf(_jitter_amp, target_amp, minf(1.0, delta * 9.0))
 	_jitter = Vector2(sin(_time * 48.0), cos(_time * 61.0)) * _jitter_amp
 	position = gate.position + _jitter
+	_update_gate_gauge()
 
 	if _flow_art != null:
 		_flow_art.queue_redraw()
@@ -172,6 +185,72 @@ static func status_center_for(p_gate: WaterNetwork.Gate) -> Vector2:
 	if p_gate == null:
 		return Vector2.ZERO
 	return p_gate.position - p_gate.facing.normalized() * 28.5
+
+
+func _build_gate_gauge() -> void:
+	## 三节水尺作为 WaterGate 的世界层子节点：有效 z = 20 + 6 = 26。
+	## 只有 shader 水尺留在世界层，结算弹窗在 CanvasLayer 50，绝无穿透可能。
+	_gauge_horizontal = absf(gate.facing.y) > 0.5
+	var gauge_size := GAUGE_SIZE if _gauge_horizontal else Vector2(GAUGE_SIZE.y, GAUGE_SIZE.x)
+	_gauge = ColorRect.new()
+	_gauge.name = "GateGauge"
+	_gauge.color = Color.WHITE
+	_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gauge.z_index = 6
+	_gauge.size = gauge_size
+	_gauge.pivot_offset = gauge_size * 0.5
+	var local_center: Vector2 = status_center_for(gate) - gate.position
+	_gauge.position = local_center - gauge_size * 0.5
+	_gauge_material = ShaderMaterial.new()
+	_gauge_material.shader = GAUGE_SHADER
+	_gauge_material.set_shader_parameter("rect_px", gauge_size)
+	_gauge_material.set_shader_parameter("gauge_scale", 1.0)
+	_gauge_material.set_shader_parameter("vertical", 0.0 if _gauge_horizontal else 1.0)
+	_gauge.material = _gauge_material
+	add_child(_gauge)
+	_update_gate_gauge()
+
+
+func _update_gate_gauge() -> void:
+	if _gauge == null or _gauge_material == null or gate == null:
+		return
+	_gauge.visible = gate.enabled
+	if not gate.enabled:
+		return
+	# 反向抵消相机缩放，水尺在屏幕上始终约 72×22px，不随镜头忽大忽小。
+	var canvas_scale: float = get_viewport().get_canvas_transform().get_scale().x
+	var counter: float = 1.0 / maxf(0.2, canvas_scale)
+	_gauge.scale = Vector2(counter, counter)
+	var pressure := gate.pressure
+	var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+	var night: bool = network != null and network.theme_mode == &"lantern_night"
+	_gauge_material.set_shader_parameter("fill_ratio", _gauge_fill_ratio(pressure))
+	_gauge_material.set_shader_parameter("tier_color", _gauge_fill_color(pressure))
+	_gauge_material.set_shader_parameter("border_color", GAUGE_BORDER_NIGHT if night else GAUGE_BORDER_DAY)
+	_gauge_material.set_shader_parameter("inset_color", Color("#0E1620") if night else Color("#252E35"))
+	_gauge_material.set_shader_parameter("night", 1.0 if night else 0.0)
+	_gauge_material.set_shader_parameter("glow", (0.55 + 0.45 * pulse) if pressure >= 80.0 else 0.0)
+	_gauge_material.set_shader_parameter("time_s", _time)
+
+
+func _gauge_fill_ratio(pressure: float) -> float:
+	## 三段门槛线性映射到视觉三等分：30/55/80 → 1/3、2/3、1.0。
+	if pressure <= 30.0:
+		return clampf(pressure / 30.0, 0.0, 1.0) / 3.0
+	if pressure <= 55.0:
+		return (1.0 + (pressure - 30.0) / 25.0) / 3.0
+	if pressure <= 80.0:
+		return (2.0 + (pressure - 55.0) / 25.0) / 3.0
+	return 1.0
+
+
+func _gauge_fill_color(pressure: float) -> Color:
+	## 填充色在档位门槛前后 3% 内平滑过渡，避免整条水柱突然跳色。
+	var color := GAUGE_DARK_CYAN
+	color = color.lerp(GAUGE_SEGMENT_1, smoothstep(27.0, 30.0, pressure))
+	color = color.lerp(GAUGE_SEGMENT_2, smoothstep(52.0, 55.0, pressure))
+	color = color.lerp(GAUGE_TIER3, smoothstep(77.0, 80.0, pressure))
+	return color
 
 
 static func status_rect_for(p_gate: WaterNetwork.Gate) -> Rect2:

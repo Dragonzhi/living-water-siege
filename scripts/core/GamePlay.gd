@@ -10,7 +10,7 @@ enum RunMode { PLAYING, VICTORY_CINEMATIC, VICTORY, DEFEAT }
 @onready var level_loader: LevelLoader = $LevelLoader
 @onready var camera: JuiceCamera = $Camera2D
 @onready var hud: HudController = $HUD/Root
-@onready var debug_overlay: DebugOverlay = $HUD/DebugOverlay
+@onready var debug_overlay: DebugOverlay = $Debug/DebugOverlay
 @onready var fx: BattleFX = $FX
 @onready var wave_controller: WaveController = $WaveController
 @onready var scout_beam: ScoutBeamOverlay = $AmbientFX/ScoutBeam
