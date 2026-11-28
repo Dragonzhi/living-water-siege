@@ -808,7 +808,8 @@ func _build_top_right() -> void:
 	_pause_button = _make_button("暂停 P")
 	_pause_button.pressed.connect(func() -> void: pause_requested.emit())
 	row.add_child(_pause_button)
-	_restart_button = _make_button("重开 R")
+	_restart_button = _make_button("重开")
+	_restart_button.tooltip_text = "Backspace 也可重开"
 	_restart_button.pressed.connect(func() -> void: restart_requested.emit())
 	row.add_child(_restart_button)
 	_help_button = _make_button("?")
@@ -1313,7 +1314,7 @@ func _build_end_overlay() -> void:
 	menu.pressed.connect(func() -> void: menu_requested.emit())
 	actions.add_child(menu)
 
-	var hint := _make_label("按 R 亦可重开", 9, _c_text_mist, false)
+	var hint := _make_label("按 Backspace 亦可重开", 9, _c_text_mist, false)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(hint)
 
@@ -1358,7 +1359,7 @@ func _help_body_text() -> String:
 	if valve_keys != "":
 		lines.append("引水闸：%s" % valve_keys)
 	lines.append("活水守望令：Space")
-	lines.append("暂歇：P / Esc　重开：R")
+	lines.append("暂歇：P / Esc　重开：Backspace")
 	lines.append("点击水门、引水闸、书院亦可操作。")
 	lines.append("闭闸蓄压；30% 涌流、55% 急流、80% 狂澜。")
 	lines.append("稻田绿区 25%–78%，底部金槽示成熟。")
@@ -1378,7 +1379,7 @@ func _line_controls() -> String:
 		lines.append("引水闸 %s" % valve_keys)
 	else:
 		lines.append("点击水门、引水闸、书院操作")
-	lines.append("Space 守望令　P / Esc 暂歇　R 重开")
+	lines.append("Space 守望令　P / Esc 暂歇　Backspace 重开")
 	return "\n".join(lines)
 
 

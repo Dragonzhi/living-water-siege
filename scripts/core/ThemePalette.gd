@@ -27,6 +27,11 @@ const WATER_LOW := Color("#1D6673")
 const WATER_HIGH := Color("#3EB5C4")
 const WATER_FOAM := Color("#F3F8F6")
 const WATER_DEEP := Color("#123F4A")
+# 宋画水图专用矿彩石青底（昼间 / 夜关）。HUD 高亮仍沿用上面的澄青。
+const WATER_SURFACE_LOW := Color("#195461")
+const WATER_SURFACE_HIGH := Color("#1F6875")
+const WATER_SURFACE_NIGHT := Color("#0D2537")
+const WATER_SURFACE_NIGHT_HIGH := Color("#173B4C")
 
 const SOIL := Color("#8C7254")
 const SOIL_DARK := Color("#5E4933")
@@ -110,6 +115,14 @@ static func water_color(pressure: float) -> Color:
 	if t <= 0.72:
 		return WATER_LOW.lerp(WATER_HIGH, smoothstep(0.0, 0.72, t))
 	return WATER_HIGH.lerp(WATER_FOAM, smoothstep(0.72, 1.0, t) * 0.58)
+
+
+static func water_surface_color(pressure: float, night: bool = false) -> Color:
+	## 宋画水图底色的压差渐变；夜关只保留靛青墨河。
+	var t := clampf(pressure / 100.0, 0.0, 1.0)
+	if night:
+		return WATER_SURFACE_NIGHT.lerp(WATER_SURFACE_NIGHT_HIGH, t)
+	return WATER_SURFACE_LOW.lerp(WATER_SURFACE_HIGH, t)
 
 
 static func pressure_band(pressure: float) -> String:

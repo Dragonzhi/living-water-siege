@@ -6,8 +6,8 @@
 	"mode": "endless",
 	"theme_mode": "day",
 	"night_fog": false,
-	"sea_fog": { "enabled": true, "mode": "random", "cycle_sec": 24, "density": 0.8, "evap_mult": 0.6 },
-	"cursor_light": { "enabled": true, "mode": "auto", "radius": 128, "strength": 0.95 },
+	"sea_fog": { "enabled": true, "mode": "random", "cycle_sec": 24, "density": 0.95, "evap_mult": 0.6 },
+	"cursor_light": { "enabled": true, "mode": "auto", "radius": 145, "strength": 0.62 },
 	"objective": "敌军无穷无尽。每当敌军士气溃散，下一潮便来得更凶；守住四门，看你能守望多少潮风雨。",
 	"quote": "潮退复来，敌舟不尽；永昌堡的闸门，今夜不落。",
 
@@ -106,7 +106,7 @@
 			"x": 780, "y": 360, "open": true
 		},
 		{
-			"id": "valve_north", "type": "valve", "name": "北引水闸", "shortcut": "T",
+			"id": "valve_north", "type": "valve", "name": "北引水闸", "shortcut": "R",
 			"x": 640, "y": 268, "open": true
 		},
 		{

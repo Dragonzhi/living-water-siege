@@ -53,6 +53,14 @@ func _process(_delta: float) -> void:
 		print("ACTION end")
 		_action = "done"
 		_frames_left = 90
+		if _menu != null:
+			print("MENU_SIZE vp=", get_viewport().size, " menu=", _menu.size, " portrait=", _menu._portrait)
+			print("MENU_STATE night=", _menu._night_mode, " t=", _menu._night_t,
+				" post=", _menu.paper_post.get_night_mix(),
+				" sandbox=", _menu._sandbox.get_night_mix(),
+				" day_theme=", _menu._sandbox._day_loader.network.theme_mode,
+				" night_theme=", _menu._sandbox._night_loader.network.theme_mode,
+				" night_baked=", _menu._sandbox._night_loader._static_world_texture != null)
 		return
 	if _frames_left > 0:
 		return
@@ -62,6 +70,13 @@ func _process(_delta: float) -> void:
 		_report()
 		get_tree().quit()
 		return
+	if _menu != null:
+		print("MENU_SIZE vp=", get_viewport().size, " menu=", _menu.size, " portrait=", _menu._portrait)
+	if _game != null:
+		print("CURSOR world=", _game._cursor_world, " touch=", _game._cursor_touch_mode,
+			" alpha=", _game._cursor_alpha, " strength=", _game._weather.get_cursor_strength() if _game._weather != null else -1.0,
+			" glow=", _game._weather.get_cursor_glow_alpha() if _game._weather != null else -1.0,
+			" mouse=", get_viewport().get_mouse_position())
 	print("CAPTURE await frame_post_draw")
 	await RenderingServer.frame_post_draw
 	print("CAPTURE resumed")
@@ -73,8 +88,22 @@ func _process(_delta: float) -> void:
 
 
 func _apply_action() -> void:
-	if _menu != null and _action == "forge":
-		_menu._forge.open({"path": "res://data/levels/level_01.json", "name": "引水入城"})
+	if _menu != null:
+		match _action:
+			"night":
+				_menu._on_theme_pressed(true)
+			"day":
+				_menu._on_theme_pressed(false)
+			"chapters":
+				_menu._on_chapter_pressed()
+			"endless":
+				_menu._on_endless_pressed()
+			"workshop":
+				_menu._on_workshop_pressed()
+			"keys":
+				_menu._on_keys_pressed()
+			"lore":
+				_menu._on_lore_pressed()
 		return
 	if _game == null:
 		return
@@ -154,6 +183,27 @@ func _apply_action() -> void:
 			lit_boat.entry_edge_distance = 0.0
 			lit_boat.entry_alpha = 1.0
 			_game.hud._clear_intro()
+		"night_boat":
+			# 验收用：中元夜雾中放两艘静止敌船，一艘在提灯内、一艘在灯外。
+			_game._cursor_touch_mode = true
+			_game._cursor_linger = 99.0
+			_game._cursor_world = Vector2(300.0, 340.0)
+			_game._cursor_target = _game._cursor_world
+			_game._cursor_alpha = 1.0
+			_game._cursor_initialized = true
+			_game._on_spawn_requested(&"skiff", &"gate_east", false)
+			var dark_boat: EnemyBoat = _game._boats.back()
+			dark_boat.position = Vector2(1120.0, 350.0)
+			dark_boat.speed = 0.0
+			dark_boat.entry_edge_distance = 0.0
+			dark_boat.entry_alpha = 1.0
+			_game._on_spawn_requested(&"ram", &"gate_west", false)
+			var lit_boat: EnemyBoat = _game._boats.back()
+			lit_boat.position = Vector2(342.0, 340.0)
+			lit_boat.speed = 0.0
+			lit_boat.entry_edge_distance = 0.0
+			lit_boat.entry_alpha = 1.0
+			_game.hud._clear_intro()
 		"help":
 			_game.hud._set_help_visible(true)
 		"gate":
@@ -170,6 +220,9 @@ func _report() -> void:
 	if _game._weather != null and _game._weather.night != null:
 		for light in _game._weather.night.get_light_sources():
 			print("LIGHT ", light.get("pos"), " r=", light.get("radius"))
+	if _game._weather != null and _game._weather.light_bloom != null:
+		print("BLOOM lights=", _game._weather.light_bloom._lights.size(),
+			" cursor=", _game._weather.light_bloom._lights.back() if not _game._weather.light_bloom._lights.is_empty() else {})
 	var labels := _game.get_node_or_null("HUD/Root/NightWorldLabels")
 	var modal := _game.get_node_or_null("Modals")
 	var debug := _game.get_node_or_null("Debug/DebugOverlay")

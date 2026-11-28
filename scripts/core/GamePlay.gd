@@ -313,7 +313,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var physical := key_event.physical_keycode
 
-	if physical == KEY_R:
+	if physical == KEY_BACKSPACE:
 		restart_level()
 		get_viewport().set_input_as_handled()
 		return
@@ -1019,7 +1019,7 @@ func get_debug_counts() -> Dictionary:
 
 
 func restart_level() -> void:
-	## R 键与 HUD 按钮共用此入口。
+	## Backspace 键与 HUD 按钮共用此入口。
 	## 旧实现从 _unhandled_input / Button.pressed 同步 reload_current_scene，
 	## 会在信号分发过程中释放当前场景，随后同一帧内的 HUD、输入和 await 协程
 	## 仍访问旧节点，触发 "previously freed" / "Invalid call"。
@@ -1123,7 +1123,7 @@ func _update_cursor_state(delta: float) -> void:
 		and not _scene_change_pending
 	)
 	if not allowed:
-		_cursor_alpha = move_toward(_cursor_alpha, 0.0, delta * 2.4)
+		_cursor_alpha = move_toward(_cursor_alpha, 0.0, delta * 2.8)
 		return
 	if _cursor_touch_mode:
 		# 触屏：最后一次触碰位置停留 2.5 秒，随后约 1.2 秒缓缓淡出。
@@ -1131,15 +1131,13 @@ func _update_cursor_state(delta: float) -> void:
 		var target: float = 1.0 if _cursor_linger > 0.0 else 0.0
 		_cursor_alpha = move_toward(_cursor_alpha, target, delta * (7.0 if target > 0.0 else 0.85))
 	else:
+		# 零延迟：每帧直接读取当前鼠标世界坐标，不做低速插值拖尾。
 		_cursor_target = get_global_mouse_position()
 		_cursor_initialized = true
-		_cursor_alpha = move_toward(_cursor_alpha, 1.0, delta * 10.0)
+		_cursor_alpha = move_toward(_cursor_alpha, 1.0, delta * 12.0)
 	if _cursor_alpha <= 0.001:
 		return
-	if not _cursor_initialized:
-		_cursor_world = _cursor_target
-	else:
-		_cursor_world = _cursor_world.lerp(_cursor_target, minf(1.0, delta * 16.0))
+	_cursor_world = _cursor_target
 
 
 func _on_sea_fog_changed(active: bool) -> void:

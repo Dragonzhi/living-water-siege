@@ -9,14 +9,14 @@
 		"enabled": true,
 		"mode": "dynamic",
 		"cycle_sec": 22,
-		"density": 0.9,
+		"density": 1.05,
 		"evap_mult": 0.6
 	},
 	"cursor_light": {
 		"enabled": true,
 		"mode": "auto",
-		"radius": 128,
-		"strength": 0.95
+		"radius": 145,
+		"strength": 0.62
 	},
 	"objective": "潮、火、撞角、楼船齐至。四门四闸八渠俱开；海雾与晴空每二十二秒轮转，雾中火矢难燃，提灯可照出伏船。闭门蓄压逾五成五可缓缓修补门体。守住最后一夜。",
 	"quote": "东海尽起风雷，永昌堡四门同闭；百亩稻浪，是此城最后的底气。",
@@ -215,7 +215,7 @@
 			"id": "valve_north",
 			"type": "valve",
 			"name": "北引水闸",
-			"shortcut": "T",
+			"shortcut": "R",
 			"x": 640,
 			"y": 268,
 			"open": false

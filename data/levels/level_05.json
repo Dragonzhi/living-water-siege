@@ -8,8 +8,8 @@
 	"cursor_light": {
 		"enabled": true,
 		"mode": "lantern",
-		"radius": 132,
-		"strength": 0.95
+		"radius": 150,
+		"strength": 0.68
 	},
 	"objective": "夜雾锁城。移动鼠标提灯可照出雾中敌船；河灯照亮水道并迟滞敌船，田头香火随稻禾康健为水车积攒愿力。守到四更，望田退敌。",
 	"quote": "中元夜，河灯顺水，香火绕田；雾里桨声忽远忽近。",
@@ -233,7 +233,7 @@
 			"id": "valve_north",
 			"type": "valve",
 			"name": "北引水闸",
-			"shortcut": "T",
+			"shortcut": "R",
 			"x": 526,
 			"y": 286,
 			"open": false

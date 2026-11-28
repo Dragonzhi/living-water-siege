@@ -241,7 +241,11 @@ func set_fog_visibility(value: float) -> void:
 
 
 func _refresh_visibility() -> void:
-	modulate.a = clampf(entry_alpha * fog_visibility, 0.0, 1.0)
+	var alpha: float = clampf(entry_alpha * fog_visibility, 0.0, 1.0)
+	modulate.a = alpha
+	# 海雾/入场淡出到几乎不可见时直接停绘，省掉整艘船的 20+ draw；
+	# 被提灯、河灯或泄洪浪照到后 alpha 回升，下一帧自动重新出现。
+	visible = alpha > 0.16
 
 
 func _slow_multiplier() -> float:
@@ -495,6 +499,9 @@ func _draw_hull() -> void:
 
 func _draw_health_bar() -> void:
 	if retreating or entry_alpha < 0.55:
+		return
+	# 满血时不画 4 段血条：大波次下可省 40+ draw，受伤后血条立刻出现。
+	if hp >= max_hp - 0.05 and hit_flash <= 0.0:
 		return
 	var rect := Rect2(-16.0, -24.0, 32.0, 4.0)
 	draw_rect(Rect2(rect.position + Vector2(1.0, 2.0), rect.size), ThemePalette.with_alpha(ThemePalette.INK, 0.28))

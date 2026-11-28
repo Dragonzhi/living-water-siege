@@ -195,7 +195,7 @@
 			"id": "valve_north",
 			"type": "valve",
 			"name": "北引水闸",
-			"shortcut": "T",
+			"shortcut": "R",
 			"x": 526,
 			"y": 286,
 			"open": false

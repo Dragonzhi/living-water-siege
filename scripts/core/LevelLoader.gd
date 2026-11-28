@@ -153,7 +153,8 @@ func _ensure_art_layers() -> void:
 	_canal_art = CanalArt.new()
 	_canal_art.name = "CanalArt"
 	_canal_art.loader = self
-	_canal_art.z_index = 3
+	# 城内干渠必须高于烘焙后的静态世界贴图（z=4），否则压差水色与水线会被渠床盖住。
+	_canal_art.z_index = 5
 	add_child(_canal_art)
 	_world_art = WorldArt.new()
 	_world_art.name = "WorldArt"
@@ -513,9 +514,10 @@ func _build_water_surfaces() -> void:
 		Vector2(fort_rect.end.x + gap, fort_rect.end.y - 22.0)
 	)
 
+	# 四条外河严格自水门向远雾流：西/北河用负向，东/南河用正向。
 	_add_water_surface(
 		Rect2(river_bounds.position.x, center.y - 34.0, fort_rect.position.x - gap - river_bounds.position.x, 68.0),
-		Vector2.RIGHT,
+		Vector2.LEFT,
 		&"approach",
 		Vector4(0.0, 0.0, 1.0, 0.0),
 		1.0
@@ -529,7 +531,7 @@ func _build_water_surfaces() -> void:
 	)
 	_add_water_surface(
 		Rect2(center.x - 34.0, river_bounds.position.y, 68.0, fort_rect.position.y - gap - river_bounds.position.y),
-		Vector2.DOWN,
+		Vector2.UP,
 		&"approach",
 		Vector4(1.0, 0.0, 0.0, 0.0),
 		1.0
@@ -564,9 +566,11 @@ func _add_water_surface(
 	shader_material.shader = WATER_SHADER
 	shader_material.set_shader_parameter("rect_size", rect.size)
 	shader_material.set_shader_parameter("flow_dir", flow_dir)
-	shader_material.set_shader_parameter("low_color", ThemePalette.WATER_LOW)
-	shader_material.set_shader_parameter("high_color", ThemePalette.WATER_HIGH)
+	shader_material.set_shader_parameter("flow_mode", 1 if kind == &"moat" else 0)
+	shader_material.set_shader_parameter("low_color", ThemePalette.WATER_SURFACE_LOW)
+	shader_material.set_shader_parameter("high_color", ThemePalette.WATER_SURFACE_HIGH)
 	shader_material.set_shader_parameter("foam_color", ThemePalette.WATER_FOAM)
+	shader_material.set_shader_parameter("night_amount", 1.0 if network != null and network.theme_mode == &"lantern_night" else 0.0)
 	shader_material.set_shader_parameter("fade_mask", fade_mask)
 	shader_material.set_shader_parameter("end_fade_length", 0.26)
 	shader_material.set_shader_parameter("shore_strength", shore_strength)
@@ -621,7 +625,11 @@ func _update_water_surfaces() -> void:
 		var kind: StringName = layer.get("kind", &"moat")
 		var pressure := average_pressure
 		var speed := 0.55 + average_pressure * 1.4
-		if kind != &"canal":
+		if kind == &"moat":
+			# 护城河顺时针缓流：即便涨潮也保持慢速环流，只让水色与浪沫更亮。
+			pressure = clampf(0.22 + tide_speed * 0.30 + average_pressure * 0.18, 0.0, 1.0)
+			speed = 0.34 + maxf(tide_speed, 0.0) * 0.72
+		elif kind != &"canal":
 			# 潮位直接驱动水色、流速与贴岸浪沫宽度，涨落要一眼可辨。
 			pressure = clampf(0.20 + tide_speed * 0.30, 0.0, 1.0)
 			speed = 0.26 + maxf(tide_speed, 0.0) * 1.05
@@ -990,8 +998,9 @@ func _draw_canals(canvas: CanvasItem) -> void:
 		):
 			_canal_last_west = west_gate.pressure
 			_canal_last_east = east_gate.pressure
-			var west_color := ThemePalette.water_color(west_gate.pressure)
-			var east_color := ThemePalette.water_color(east_gate.pressure)
+			var night: bool = network != null and network.theme_mode == &"lantern_night"
+			var west_color := ThemePalette.water_surface_color(west_gate.pressure, night)
+			var east_color := ThemePalette.water_surface_color(east_gate.pressure, night)
 			for px in range(128):
 				_canal_image.set_pixel(px, 0, west_color.lerp(east_color, float(px) / 127.0))
 			_canal_texture.update(_canal_image)
@@ -1008,26 +1017,59 @@ func _draw_canals(canvas: CanvasItem) -> void:
 
 
 func _draw_canal_flow(canvas: CanvasItem, x0: float, x1: float, canal_y: float, avg_pressure: float) -> void:
+	## 城内干渠：以书院水枢为中心，向左/右两翼水田与城门流出。
+	## 与 water_flow.gdshader 同一套「宋画水图」配方：细长断续行波 + 暗衬 + 贴岸微沫。
 	var center_x: float = network.fort_center.x
-	var speed: float = 0.12 + avg_pressure / 100.0 * 0.4
-	var alpha: float = 0.22 + avg_pressure / 100.0 * 0.26
-	var segments := PackedVector2Array()
-	var colors := PackedColorArray()
-	for i in range(6):
-		var t: float = fposmod(_time * speed + float(i) / 6.0, 1.0)
-		var fade: float = sin(t * PI)
-		var west_x: float = lerpf(x0 + 12.0, center_x - 40.0, t)
-		var east_x: float = lerpf(x1 - 12.0, center_x + 40.0, t)
-		var row: float = canal_y + (-7.0 if i % 2 == 0 else 7.0)
-		var line_color := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, alpha * fade)
-		segments.append(Vector2(west_x, row))
-		segments.append(Vector2(west_x + 11.0, row))
-		colors.append(line_color)
-		segments.append(Vector2(east_x, row))
-		segments.append(Vector2(east_x - 11.0, row))
-		colors.append(line_color)
-	if not segments.is_empty():
-		canvas.draw_multiline_colors(segments, colors, 1.5, false)
+	var night: bool = network != null and network.theme_mode == &"lantern_night"
+	var p: float = clampf(avg_pressure / 100.0, 0.0, 1.0)
+	var speed: float = 10.0 + p * 30.0
+	var alpha: float = (0.22 + p * 0.24) * (0.78 if night else 1.0)
+	var light := PackedVector2Array()
+	var light_colors := PackedColorArray()
+	var under := PackedVector2Array()
+	var under_colors := PackedColorArray()
+	var lanes := [-9.0, 0.0, 9.0]
+	for side: float in [-1.0, 1.0]:
+		var edge_x: float = (x0 + 12.0) if side < 0.0 else (x1 - 12.0)
+		var inner_x: float = center_x + side * 30.0
+		for lane_idx in range(lanes.size()):
+			var lane: float = lanes[lane_idx]
+			for pulse in range(4):
+				var travel: float = fposmod(_time * speed / 340.0 + float(pulse) / 4.0 + float(lane_idx) * 0.08, 1.0)
+				var fade: float = sin(travel * PI)
+				var stroke_color := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, alpha * fade)
+				var stroke_under := ThemePalette.with_alpha(ThemePalette.WATER_DEEP, alpha * 0.62 * fade)
+				var start_x: float = lerpf(inner_x, edge_x - side * 58.0, travel)
+				var stroke: float = 46.0 + float(lane_idx) * 9.0
+				var prev := Vector2.ZERO
+				for step in range(7):
+					var k: float = float(step) / 6.0
+					var px: float = start_x + side * stroke * k
+					var py: float = canal_y + lane + sin(px * 0.075 - _time * 1.8 + float(lane_idx) * 1.9) * 1.7
+					var point := Vector2(px, py)
+					if step > 0:
+						light.append(prev)
+						light.append(point)
+						light_colors.append(stroke_color)
+						under.append(prev + Vector2(0.0, 1.5))
+						under.append(point + Vector2(0.0, 1.5))
+						under_colors.append(stroke_under)
+					prev = point
+		# 贴岸断续微沫：参数沿渠流动，不静态贴图。
+		for edge: float in [canal_y - 15.0, canal_y + 15.0]:
+			var dash_x: float = x0 + 12.0 + fposmod(-_time * speed * 0.9, 28.0)
+			while dash_x < x1 - 12.0:
+				if dash_x > center_x - 24.0 and dash_x < center_x + 24.0:
+					dash_x += 28.0
+					continue
+				light.append(Vector2(dash_x, edge + sin(dash_x * 0.09 - _time * 2.1) * 0.7))
+				light.append(Vector2(dash_x + 13.0, edge + sin((dash_x + 13.0) * 0.09 - _time * 2.1) * 0.7))
+				light_colors.append(ThemePalette.with_alpha(ThemePalette.WATER_FOAM, alpha * 0.46))
+				dash_x += 28.0
+	if not under.is_empty():
+		canvas.draw_multiline_colors(under, under_colors, 2.4, false)
+	if not light.is_empty():
+		canvas.draw_multiline_colors(light, light_colors, 1.25, false)
 
 
 func _draw_culvert_ring_static(canvas: CanvasItem) -> void:

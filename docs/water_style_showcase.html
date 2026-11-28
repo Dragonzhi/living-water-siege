@@ -1,0 +1,2279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>活水围城 · 风格化水面与海雾/提灯选型沙盘</title>
+  <style>
+    :root {
+      --paper: #EDE6D6;
+      --panel-bg: rgba(245, 240, 229, 0.90);
+      --panel-border: rgba(26, 32, 38, 0.28);
+      --ink: #1A2026;
+      --ink-muted: #586570;
+      --teal: #1D6673;
+      --cyan: #3EB5C4;
+      --vermilion: #D13B2E;
+      --gold: #C88D1B;
+    }
+
+    body.mode-night {
+      --paper: #101A28;
+      --panel-bg: rgba(16, 26, 40, 0.88);
+      --panel-border: rgba(242, 232, 210, 0.24);
+      --ink: #F2E8D2;
+      --ink-muted: #98ACC0;
+      --teal: #D99B26;
+    }
+
+    body.mode-fog {
+      --paper: #DCE1E3;
+      --panel-bg: rgba(235, 239, 240, 0.90);
+      --panel-border: rgba(34, 48, 58, 0.28);
+      --ink: #1C2730;
+      --ink-muted: #566875;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--paper);
+      color: var(--ink);
+      font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", "PingFang SC", Georgia, serif;
+      transition: background-color 0.35s ease, color 0.25s ease;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* 四角错位极简宣纸控制栏 —— 彻底避开南北中轴河道 */
+    .hud-corner {
+      position: fixed;
+      z-index: 20;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-tl { top: 10px; left: 12px; max-width: calc(50% - 46px); }
+    .hud-tr { top: 10px; right: 12px; max-width: calc(50% - 46px); justify-content: flex-end; }
+    .hud-bl { bottom: 10px; left: 12px; max-width: calc(50% - 46px); }
+    .hud-br { bottom: 10px; right: 12px; max-width: calc(50% - 46px); justify-content: flex-end; }
+
+    .paper-bar {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      box-shadow: 0 4px 18px rgba(15, 22, 30, 0.14);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .bar-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      letter-spacing: 0.05em;
+      padding: 0 2px;
+      white-space: nowrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 7px;
+      background: rgba(26, 32, 38, 0.07);
+      border: 1px solid var(--panel-border);
+      flex-wrap: wrap;
+    }
+
+    body.mode-night .seg {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .btn-opt {
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn-opt:hover {
+      background: rgba(29, 102, 115, 0.14);
+    }
+
+    .btn-opt.active {
+      background: var(--teal);
+      color: #F6F8F7;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+    }
+
+    body.mode-night .btn-opt.active {
+      color: #101A28;
+    }
+
+    .seal-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: var(--vermilion);
+      color: #FFF7EC;
+      font-size: 12px;
+      font-weight: 900;
+      border: 1px solid rgba(26, 32, 38, 0.5);
+      flex-shrink: 0;
+    }
+
+    .desc-text {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.35;
+    }
+
+    .desc-text strong {
+      color: var(--ink);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 窄屏自适应：改为上下紧凑居中条 */
+    @media (max-width: 980px) {
+      .hud-tl { top: 8px; left: 8px; right: 8px; max-width: none; justify-content: center; }
+      .hud-tr { display: none; }
+      .hud-bl { bottom: 54px; left: 8px; right: 8px; max-width: none; justify-content: center; }
+      .hud-br { bottom: 8px; left: 8px; right: 8px; max-width: none; justify-content: center; }
+      .btn-opt { font-size: 11px; padding: 4px 7px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 主沙盘画布 -->
+  <canvas id="canvas"></canvas>
+
+  <!-- 左上：4 套风格化水面方案切换（避开北河道） -->
+  <div class="hud-corner hud-tl">
+    <div class="paper-bar">
+      <span class="seal-chip">水</span>
+      <span class="bar-tag">水面方案</span>
+      <div class="seg" id="waterStyleSeg">
+        <button class="btn-opt active" data-val="song">1 · 宋画水图</button>
+        <button class="btn-opt" data-val="woodblock">2 · 木刻叠鳞</button>
+        <button class="btn-opt" data-val="glaze">3 · 青绿琉璃</button>
+        <button class="btn-opt" data-val="ink">4 · 水墨微丝</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右上：当前方案点评与操作提示（避开北河道） -->
+  <div class="hud-corner hud-tr">
+    <div class="paper-bar">
+      <span id="styleDesc" class="desc-text">
+        <strong>宋画水图·疏朗行波：</strong>马远《水图》笔意，弧形水脊与贴岸微沫清雅灵动 · 点击水闸或按 <span class="mono">WASD</span> 试浪
+      </span>
+    </div>
+  </div>
+
+  <!-- 左下：环境与光标模式切换（避开南河道） -->
+  <div class="hud-corner hud-bl">
+    <div class="paper-bar">
+      <span class="bar-tag">环境与光标</span>
+      <div class="seg" id="envModeSeg">
+        <button class="btn-opt active" data-val="day">昼间宣纸</button>
+        <button class="btn-opt" data-val="fog">海雾天·域扭曲慢雾</button>
+        <button class="btn-opt" data-val="night">中元夜守·墨夜提灯</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右下：潮汐与流速档位（避开南河道） -->
+  <div class="hud-corner hud-br">
+    <div class="paper-bar">
+      <span class="bar-tag">潮汐水势</span>
+      <div class="seg" id="tideModeSeg">
+        <button class="btn-opt" data-val="low">落潮缓流</button>
+        <button class="btn-opt active" data-val="normal">平潮活水</button>
+        <button class="btn-opt" data-val="high">涨潮高压</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 《活水围城 · 风格化水面与海雾/提灯选型沙盘》
+     * ----------------------------------------------------------------------------
+     * 技术要点：
+     *  1. 统一方向化局部坐标河道渲染器 (u=沿流向, v=垂直河宽)，彻底杜绝竖向河道拉伸
+     *  2. 4 套独立风格化水面算法：宋画水图 / 木刻叠鳞 / 青绿琉璃 / 水墨极简
+     *  3. 域扭曲慢漂海雾（移植用户 GLSL domain-warped FBM 算法）+ 零延迟光标驱雾
+     *  4. 中元夜守靛青墨夜 + 漂流暖金河灯 + 零延迟克制提灯柔光
+     *  5. 100% 零外部依赖，预烘焙宣纸肌理，稳定 60FPS
+     * ============================================================================
+     */
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // =========================================================================
+    // 1. 选型状态与调色板
+    // =========================================================================
+    const cfg = {
+      waterStyle: 'song', // 'song' | 'woodblock' | 'glaze' | 'ink'
+      envMode: 'day',     // 'day' | 'fog' | 'night'
+      tide: 'normal'      // 'low' | 'normal' | 'high'
+    };
+
+    const STYLE_NOTES = {
+      song: '<strong>宋画水图·疏朗行波：</strong>马远《水图》笔意，疏朗行波丝带配弧形水脊与贴岸微沫 · 点击水闸或按 <span class="mono">WASD</span> 试浪',
+      woodblock: '<strong>木刻版画·叠鳞浪纹：</strong>阶梯硬边色带分明，传统弧形叠鳞波纹与墨线城墙高度统一 · 点击水闸或按 <span class="mono">WASD</span> 试浪',
+      glaze: '<strong>青绿琉璃·折光水脉：</strong>中心水深色沉、靠岸水浅色亮，克制几何折光水纹通透灵动 · 点击水闸或按 <span class="mono">WASD</span> 试浪',
+      ink: '<strong>水墨极简·静水微丝：</strong>90%哑光石青留白，利落流速白丝与船尾尾迹让战斗信息最突出 · 点击水闸或按 <span class="mono">WASD</span> 试浪'
+    };
+
+    const TIDE_PARAMS = {
+      low:    { speed: 0.55, pressureMix: 0.12, foamAlpha: 0.20, swell: -3, label: '落潮缓流' },
+      normal: { speed: 1.00, pressureMix: 0.48, foamAlpha: 0.36, swell:  0, label: '平潮活水' },
+      high:   { speed: 1.85, pressureMix: 0.92, foamAlpha: 0.62, swell:  4, label: '涨潮高压' }
+    };
+
+    const PALETTES = {
+      day: {
+        paper: '#EDE6D6',
+        fiber1: 'rgba(130, 114, 88, 0.068)',
+        fiber2: 'rgba(255, 252, 245, 0.15)',
+        contour: 'rgba(128, 118, 98, 0.17)',
+        courtyard: '#E3DAC6',
+        grid: 'rgba(92, 84, 70, 0.075)',
+        wallTop: '#50606B',
+        wallSide: '#252E35',
+        ink: '#1A2026',
+        shadow: 'rgba(24, 30, 36, 0.25)',
+        waterDeep: [23, 86, 98],     // 深石青
+        waterMid:  [29, 102, 115],   // 静水石青 #1D6673
+        waterHigh: [62, 181, 196],   // 高压澄青 #3EB5C4
+        waterEdge: [92, 196, 206],   // 浅岸青
+        foam: '#F3F8F6',
+        woodTop: '#7B583A',
+        woodSide: '#4B3422',
+        sluice: '#3F2A1B',
+        iron: '#262F38',
+        riceSoil: '#436443',
+        riceLush: '#56994E',
+        riceGold: '#E8B528',
+        vermilion: '#D13B2E',
+        boatHull: '#242A30',
+        boatTrim: '#D13B2E',
+        tier0: '#2E5663',
+        tier1: '#288591',
+        tier2: '#3EB5C4',
+        tier3: '#F3F8F6',
+        gold: '#E8B528',
+        vignette: 'rgba(65, 54, 40, 0.13)'
+      },
+      fog: {
+        paper: '#E2E4DF',
+        fiber1: 'rgba(95, 108, 115, 0.06)',
+        fiber2: 'rgba(248, 250, 250, 0.14)',
+        contour: 'rgba(104, 116, 122, 0.16)',
+        courtyard: '#D7DBD5',
+        grid: 'rgba(72, 84, 92, 0.075)',
+        wallTop: '#4A5B66',
+        wallSide: '#242E36',
+        ink: '#1A2229',
+        shadow: 'rgba(22, 30, 38, 0.22)',
+        waterDeep: [24, 80, 92],
+        waterMid:  [32, 98, 110],
+        waterHigh: [64, 168, 182],
+        waterEdge: [106, 184, 194],
+        foam: '#EEF5F5',
+        woodTop: '#72563F',
+        woodSide: '#443325',
+        sluice: '#3A2A1E',
+        iron: '#263038',
+        riceSoil: '#415E46',
+        riceLush: '#538E52',
+        riceGold: '#D9AE3A',
+        vermilion: '#C93E33',
+        boatHull: '#22282F',
+        boatTrim: '#C93E33',
+        tier0: '#2E5461',
+        tier1: '#2C8290',
+        tier2: '#44AFC0',
+        tier3: '#EFF6F6',
+        gold: '#DBA832',
+        vignette: 'rgba(42, 54, 64, 0.16)'
+      },
+      night: {
+        paper: '#121C2A',
+        fiber1: 'rgba(165, 195, 220, 0.036)',
+        fiber2: 'rgba(6, 10, 16, 0.18)',
+        contour: 'rgba(120, 155, 185, 0.085)',
+        courtyard: '#182434',
+        grid: 'rgba(140, 175, 205, 0.055)',
+        wallTop: '#2B3B4E',
+        wallSide: '#141D28',
+        ink: '#0A1017',
+        shadow: 'rgba(4, 8, 14, 0.45)',
+        waterDeep: [10, 32, 48],
+        waterMid:  [15, 48, 68],
+        waterHigh: [38, 130, 152],
+        waterEdge: [52, 146, 166],
+        foam: '#DDF0EE',
+        woodTop: '#563D2B',
+        woodSide: '#2E2017',
+        sluice: '#2C1E14',
+        iron: '#1A232D',
+        riceSoil: '#243C2E',
+        riceLush: '#3F7D46',
+        riceGold: '#E2AC35',
+        vermilion: '#DE4737',
+        boatHull: '#171C23',
+        boatTrim: '#DE4737',
+        tier0: '#1D3C4E',
+        tier1: '#247E91',
+        tier2: '#48C2D1',
+        tier3: '#FFF4D2',
+        gold: '#FFB84D',
+        vignette: 'rgba(4, 8, 14, 0.42)'
+      }
+    };
+
+    function mixRGB(c1, c2, t) {
+      const k = Math.max(0, Math.min(1, t));
+      const r = Math.round(c1[0] + (c2[0] - c1[0]) * k);
+      const g = Math.round(c1[1] + (c2[1] - c1[1]) * k);
+      const b = Math.round(c1[2] + (c2[2] - c1[2]) * k);
+      return `rgb(${r},${g},${b})`;
+    }
+
+    function mixRGBA(c1, c2, t, a) {
+      const k = Math.max(0, Math.min(1, t));
+      const r = Math.round(c1[0] + (c2[0] - c1[0]) * k);
+      const g = Math.round(c1[1] + (c2[1] - c1[1]) * k);
+      const b = Math.round(c1[2] + (c2[2] - c1[2]) * k);
+      return `rgba(${r},${g},${b},${a})`;
+    }
+
+    // =========================================================================
+    // 2. 预烘焙宣纸底纹（3 种模式各 256×256 无缝平铺）
+    // =========================================================================
+    const paperPatterns = {};
+
+    function bakePaperPattern(pal) {
+      const off = document.createElement('canvas');
+      off.width = 256;
+      off.height = 256;
+      const octx = off.getContext('2d');
+      octx.fillStyle = pal.paper;
+      octx.fillRect(0, 0, 256, 256);
+
+      for (let i = 0; i < 640; i++) {
+        octx.fillStyle = i % 2 === 0 ? pal.fiber1 : pal.fiber2;
+        const x = (i * 73) % 256;
+        const y = (i * 139) % 256;
+        octx.fillRect(x, y, 1 + (i % 5), 1 + ((i * 3) % 2));
+      }
+      octx.strokeStyle = pal.fiber1;
+      octx.lineWidth = 0.8;
+      for (let i = 0; i < 68; i++) {
+        const x = (i * 97) % 256;
+        const y = (i * 53) % 256;
+        const len = 8 + (i % 14);
+        const ang = (i % 7) * 0.45;
+        octx.beginPath();
+        octx.moveTo(x, y);
+        octx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+        octx.stroke();
+      }
+      return ctx.createPattern(off, 'repeat');
+    }
+
+    // =========================================================================
+    // 3. 域扭曲慢漂海雾引擎（移植用户 GLSL hash12 + value_noise + fbm 域扭曲逻辑）
+    //    + 中元夜守光照遮罩离屏画布（60FPS 零延迟鼠标跟随）
+    // =========================================================================
+    const FOG_W = 128;
+    const FOG_H = 72;
+    const fogNoiseCanvas = document.createElement('canvas');
+    fogNoiseCanvas.width = FOG_W;
+    fogNoiseCanvas.height = FOG_H;
+    const fogNoiseCtx = fogNoiseCanvas.getContext('2d');
+    const fogImgData = fogNoiseCtx.createImageData(FOG_W, FOG_H);
+
+    // 合成层（用于每帧 60Hz 零延迟光标驱雾与河灯挖洞）
+    const overlayCanvas = document.createElement('canvas');
+    const overlayCtx = overlayCanvas.getContext('2d');
+
+    function fract(x) { return x - Math.floor(x); }
+
+    function hash12(px, py) {
+      let x = fract(px * 0.1031);
+      let y = fract(py * 0.1031);
+      let z = fract(px * 0.1031);
+      const d = x * (y + 33.33) + y * (z + 33.33) + z * (x + 33.33);
+      x += d; y += d; z += d;
+      return fract((x + y) * z);
+    }
+
+    function valueNoise(px, py) {
+      const ix = Math.floor(px);
+      const iy = Math.floor(py);
+      let fx = px - ix;
+      let fy = py - iy;
+      fx = fx * fx * (3.0 - 2.0 * fx);
+      fy = fy * fy * (3.0 - 2.0 * fy);
+      const a = hash12(ix, iy);
+      const b = hash12(ix + 1, iy);
+      const c = hash12(ix, iy + 1);
+      const d = hash12(ix + 1, iy + 1);
+      return (a + (b - a) * fx) * (1.0 - fy) + (c + (d - c) * fx) * fy;
+    }
+
+    // 3-octave 域扭曲 FBM（在 128×72 纹理上每 2 帧更新一次，极速且保持慢漂质感）
+    function fbm3(px, py) {
+      let v = 0.0;
+      let a = 0.5;
+      for (let i = 0; i < 3; i++) {
+        v += valueNoise(px, py) * a;
+        px = px * 2.03 + 11.3;
+        py = py * 2.03 + 7.7;
+        a *= 0.5;
+      }
+      return v / 0.875;
+    }
+
+    function smoothstep(e0, e1, x) {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3.0 - 2.0 * t);
+    }
+
+    let fogFrameTick = 0;
+    function updateDomainWarpedFogTexture(time) {
+      // 用户 Shader 同源节奏：慢漂域扭曲 + 底边略厚 + 青灰雾色 vec3(0.62, 0.68, 0.74)
+      const t = time * 0.16;
+      const data = fogImgData.data;
+      let ptr = 0;
+
+      for (let y = 0; y < FOG_H; y++) {
+        const uvY = y / (FOG_H - 1);
+        const thick = 0.58 + 0.56 * smoothstep(0.0, 0.88, uvY); // 底边略厚
+        for (let x = 0; x < FOG_W; x++) {
+          const uvX = x / (FOG_W - 1);
+          const qx = uvX * 4.6 + t * 0.34;
+          const qy = uvY * 2.7 - t * 0.08;
+
+          const w1 = fbm3(qx * 0.62 + t * 0.14, qy * 0.62);
+          const w2 = fbm3(qx * 0.62 + 7.3, qy * 0.62 + 2.1 - t * 0.11);
+
+          const big = fbm3(qx + w1 * 1.45 - w2 * 0.45, qy + w2 * 0.88);
+          const mid = valueNoise(uvX * 12.0 - t * 0.52 + w1 * 0.6, uvY * 7.0 + t * 0.22 + w1 * 0.6);
+          const boil = valueNoise(uvX * 22.0 + t * 2.4, uvY * 13.0 - t * 1.6);
+
+          const shape = smoothstep(0.24, 0.84, big * 0.68 + mid * 0.32);
+          // 城心略薄、外围四条来船河道更厚，兼顾视野与“雾中望敌”张力
+          const dxC = (uvX - 0.5) * 1.85;
+          const dyC = (uvY - 0.5) * 1.55;
+          const radial = smoothstep(0.24, 0.76, Math.hypot(dxC, dyC));
+
+          // 底雾 + 流动雾团 + 细微慢淌沸腾感
+          let density = (0.34 + shape * 0.44 + (boil - 0.5) * 0.08) * thick * (0.58 + 0.52 * radial);
+          density = Math.max(0.12, Math.min(0.86, density));
+
+          // 雾团亮暗微差（青灰宣雾，不发死白）
+          const shade = 0.90 + shape * 0.14;
+          data[ptr++] = Math.min(255, Math.round(158 * shade)); // ~0.62
+          data[ptr++] = Math.min(255, Math.round(174 * shade)); // ~0.68
+          data[ptr++] = Math.min(255, Math.round(189 * shade)); // ~0.74
+          data[ptr++] = Math.round(density * 255);
+        }
+      }
+      fogNoiseCtx.putImageData(fogImgData, 0, 0);
+    }
+
+    // =========================================================================
+    // 4. 永昌堡世界布局与动态实体
+    // =========================================================================
+    const WORLD = {
+      width: 1160,
+      height: 680,
+      fortW: 232,
+      fortH: 164,
+      wallThick: 20,
+      canalW: 32,
+      moatPad: 54,
+      basinR: 44,
+      watchX: 396,
+      watchY: -196
+    };
+
+    // 四座外水门（嵌墙三节石刻水尺，方案 A 居中融合）
+    const gates = [
+      { id: 'north', name: '镇山门', key: 'W', x: 0, y: -WORLD.fortH, dirX: 0, dirY: -1, open: false, bolt: 0, pressure: 64, hitR: 38 },
+      { id: 'east',  name: '环海门', key: 'D', x: WORLD.fortW, y: 0, dirX: 1, dirY: 0, open: false, bolt: 0, pressure: 92, hitR: 38 },
+      { id: 'south', name: '通市门', key: 'S', x: 0, y: WORLD.fortH, dirX: 0, dirY: 1, open: false, bolt: 0, pressure: 46, hitR: 38 },
+      { id: 'west',  name: '迎川门', key: 'A', x: -WORLD.fortW, y: 0, dirX: -1, dirY: 0, open: false, bolt: 0, pressure: 84, hitR: 38 }
+    ];
+
+    // 四片稻田（西北、东北、西南、东南 —— 底埂单条水平水位安全尺）
+    function buildStalks(x, y, w, h) {
+      const list = [];
+      const cols = 9, rows = 4;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          list.push({
+            x: x + 15 + (c / (cols - 1)) * (w - 30) + ((r * 7 + c * 11) % 5 - 2),
+            y: y + 16 + (r / (rows - 1)) * (h - 32) + ((r * 13 + c * 5) % 4 - 2),
+            phase: r * 0.8 + c * 0.55,
+            h: 8 + ((r + c) % 4)
+          });
+        }
+      }
+      return list;
+    }
+
+    const fields = [
+      { id: 0, x: -200, y: -136, w: 148, h: 86, moisture: 54, goldMix: 0.45, stalks: buildStalks(-200, -136, 148, 86) },
+      { id: 1, x:   52, y: -136, w: 148, h: 86, moisture: 62, goldMix: 0.78, stalks: buildStalks(  52, -136, 148, 86) },
+      { id: 2, x: -200, y:   50, w: 148, h: 86, moisture: 48, goldMix: 0.65, stalks: buildStalks(-200,   50, 148, 86) },
+      { id: 3, x:   52, y:   50, w: 148, h: 86, moisture: 58, goldMix: 0.90, stalks: buildStalks(  52,   50, 148, 86) }
+    ];
+
+    // 两座东西引水阀（严格垂直直连上下四片稻田，绝无弯折）
+    const valves = [
+      { id: 'west', x: -126, y: 0, open: true, bladeAngle: 0, hitR: 22 },
+      { id: 'east', x:  126, y: 0, open: true, bladeAngle: 0, hitR: 22 }
+    ];
+
+    // 四条外河道缓缓驶来的敌船（东西与南北全展示，用于观察尾迹与海雾/提灯显形）
+    function createBoat(gateIdx, startOffset, isHeavy) {
+      const g = gates[gateIdx];
+      const baseDist = (gateIdx === 1 || gateIdx === 3) ? (WORLD.fortW + WORLD.moatPad) : (WORLD.fortH + WORLD.moatPad);
+      const maxSpan = (gateIdx === 1 || gateIdx === 3) ? 310 : 210;
+      const dist = baseDist + 48 + startOffset * maxSpan;
+      return {
+        gateIdx,
+        dist,
+        minDist: baseDist + 24,
+        maxDist: baseDist + maxSpan + 80,
+        speed: isHeavy ? 26 : 38,
+        isHeavy,
+        len: isHeavy ? 38 : 29,
+        wid: isHeavy ? 17 : 12,
+        wakePhase: Math.random() * Math.PI * 2,
+        hitCooldown: 0,
+        x: g.dirX * dist,
+        y: g.dirY * dist
+      };
+    }
+
+    const boats = [
+      createBoat(1, 0.62, false), // 东门轻舟
+      createBoat(3, 0.35, true),  // 西门重甲撞船
+      createBoat(0, 0.50, false), // 北门轻舟
+      createBoat(2, 0.40, true)   // 南门重甲撞船
+    ];
+
+    // 中元夜守漂流河灯（环城护城河 + 城内水渠）
+    const lanterns = [];
+    for (let i = 0; i < 12; i++) {
+      lanterns.push({
+        t: i / 12,
+        speed: 0.018 + (i % 3) * 0.004,
+        bobPhase: i * 1.1,
+        laneOffset: ((i % 3) - 1) * 9,
+        x: 0,
+        y: 0
+      });
+    }
+
+    // 路祭香案坐标（中元夜守时城内田旁亮灯）
+    const altars = [
+      { x: -126, y: -143 },
+      { x:  126, y: -143 },
+      { x: -126, y:  143 },
+      { x:  126, y:  143 }
+    ];
+
+    const state = {
+      time: 0,
+      wheelAngle: 0,
+      shakeMag: 0,
+      shakeX: 0,
+      shakeY: 0,
+      mouseInCanvas: false,
+      mouseWorld: { x: 260, y: -20 },
+      mouseScreen: { x: -999, y: -999 },
+      hoverGate: -1,
+      hoverValve: -1,
+      waves: [],
+      particles: [],
+      floatingTips: []
+    };
+
+    const view = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+      ovScale: 0.5
+    };
+
+    function resizeCanvas() {
+      view.width = window.innerWidth;
+      view.height = window.innerHeight;
+      view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(view.width * view.dpr);
+      canvas.height = Math.floor(view.height * view.dpr);
+
+      overlayCanvas.width = Math.max(2, Math.floor(view.width * view.ovScale));
+      overlayCanvas.height = Math.max(2, Math.floor(view.height * view.ovScale));
+
+      // 四角栏位让开了南北中轴，仅需极少上下留边即可全览永昌堡与四向长河
+      const isNarrow = view.width <= 980;
+      const topSafe = isNarrow ? 54 : 18;
+      const botSafe = isNarrow ? 102 : 18;
+      const availW = Math.max(320, view.width - 20);
+      const availH = Math.max(260, view.height - topSafe - botSafe);
+
+      view.scale = Math.min(availW / WORLD.width, availH / WORLD.height);
+      view.offsetX = view.width / 2;
+      view.offsetY = topSafe + availH / 2;
+    }
+
+    function clientToWorld(cx, cy) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = cx - rect.left;
+      const sy = cy - rect.top;
+      return {
+        sx, sy,
+        x: (sx - view.offsetX) / view.scale,
+        y: (sy - view.offsetY) / view.scale
+      };
+    }
+
+    // =========================================================================
+    // 5. 工具函数 & 交互动作
+    // =========================================================================
+    function drawRoundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      if (c.roundRect) {
+        c.roundRect(x, y, w, h, r);
+      } else {
+        c.moveTo(x + r, y);
+        c.lineTo(x + w - r, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + r);
+        c.lineTo(x + w, y + h - r);
+        c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        c.lineTo(x + r, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - r);
+        c.lineTo(x, y + r);
+        c.quadraticCurveTo(x, y, x + r, y);
+      }
+      c.closePath();
+    }
+
+    function spawnParticles(x, y, color, count, speedMax, sizeMax) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 25 + Math.random() * speedMax;
+        const life = 0.28 + Math.random() * 0.42;
+        state.particles.push({
+          x, y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life, maxLife: life,
+          size: 1.4 + Math.random() * sizeMax,
+          color
+        });
+      }
+    }
+
+    function spawnTip(x, y, text, color) {
+      state.floatingTips.push({ x, y, vy: -28, text, color, life: 1.0, maxLife: 1.0 });
+    }
+
+    function getTier(p) {
+      if (p >= 80) return 3;
+      if (p >= 55) return 2;
+      if (p >= 30) return 1;
+      return 0;
+    }
+
+    function triggerGateWave(idx) {
+      const g = gates[idx];
+      if (!g) return;
+      g.open = !g.open;
+
+      if (g.open) {
+        const tier = Math.max(1, getTier(g.pressure));
+        const maxDist = (idx === 1 || idx === 3) ? (220 + tier * 75) : (165 + tier * 52);
+        const speed = 320 + tier * 85;
+        const width = 30 + tier * 10;
+
+        state.waves.push({
+          gateIdx: idx,
+          x: g.x + g.dirX * 18,
+          y: g.y + g.dirY * 18,
+          dirX: g.dirX,
+          dirY: g.dirY,
+          tier,
+          dist: 0,
+          maxDist,
+          speed,
+          width
+        });
+
+        g.pressure = Math.max(14, g.pressure - (tier === 3 ? 62 : tier === 2 ? 42 : 24));
+        if (tier === 3) state.shakeMag = 4.2;
+        else if (tier === 2) state.shakeMag = 2.0;
+
+        const pal = PALETTES[cfg.envMode];
+        const names = ['', '一级·涌流', '二级·急流', '三级·狂澜'];
+        spawnParticles(g.x + g.dirX * 22, g.y + g.dirY * 22, pal.foam, tier * 9, 120 + tier * 45, 3.2);
+        spawnTip(g.x + g.dirX * 48, g.y + g.dirY * 30, names[tier], tier === 3 ? pal.gold : pal.foam);
+      }
+    }
+
+    function toggleValve(idx) {
+      valves[idx].open = !valves[idx].open;
+    }
+
+    // 沿着护城河矩形中线采样河灯坐标
+    function sampleMoatPerimeter(t, offset) {
+      const rx = WORLD.fortW + WORLD.moatPad * 0.52 + offset;
+      const ry = WORLD.fortH + WORLD.moatPad * 0.52 + offset;
+      const w = rx * 2, h = ry * 2;
+      const perim = (w + h) * 2;
+      let d = (t % 1) * perim;
+      if (d < w) return { x: -rx + d, y: -ry };
+      d -= w;
+      if (d < h) return { x: rx, y: -ry + d };
+      d -= h;
+      if (d < w) return { x: rx - d, y: ry };
+      d -= w;
+      return { x: -rx, y: ry - d };
+    }
+
+    // =========================================================================
+    // 6. 物理与动画更新
+    // =========================================================================
+    function update(dt) {
+      state.time += dt;
+      const tide = TIDE_PARAMS[cfg.tide];
+
+      if (state.shakeMag > 0.08) {
+        state.shakeX = (Math.random() * 2 - 1) * state.shakeMag;
+        state.shakeY = (Math.random() * 2 - 1) * state.shakeMag;
+        state.shakeMag *= Math.pow(0.0005, dt);
+      } else {
+        state.shakeMag = 0; state.shakeX = 0; state.shakeY = 0;
+      }
+
+      state.wheelAngle += dt * (1.2 + tide.speed * 1.1);
+
+      // 闸门自然蓄压与自动回闭（方便连续点按试浪）
+      gates.forEach((g) => {
+        const targetBolt = g.open ? 1 : 0;
+        g.bolt += (targetBolt - g.bolt) * Math.min(1, dt * 13);
+        if (g.open) {
+          g.pressure = Math.max(8, g.pressure - 26 * dt);
+          if (g.pressure <= 14) g.open = false;
+        } else {
+          g.pressure = Math.min(100, g.pressure + 13 * tide.speed * dt);
+        }
+      });
+
+      // 阀门旋转
+      valves.forEach(v => {
+        if (v.open) v.bladeAngle += dt * (2.2 + tide.speed * 1.4);
+      });
+
+      // 敌船沿东西南北河道缓缓驶向永昌堡
+      boats.forEach(b => {
+        const g = gates[b.gateIdx];
+        b.wakePhase += dt * (6 + tide.speed * 2.5);
+        if (b.hitCooldown > 0) b.hitCooldown = Math.max(0, b.hitCooldown - dt);
+
+        b.dist -= b.speed * dt;
+        if (b.dist <= b.minDist) {
+          // 到达闸口后柔和重置至远端迷雾之外，循环演示来船尾迹
+          b.dist = b.maxDist;
+        }
+        b.x = g.dirX * b.dist;
+        b.y = g.dirY * b.dist;
+      });
+
+      // 漂流河灯更新
+      lanterns.forEach(l => {
+        l.t = (l.t + l.speed * tide.speed * dt) % 1;
+        const pos = sampleMoatPerimeter(l.t, l.laneOffset);
+        l.x = pos.x;
+        l.y = pos.y + Math.sin(state.time * 2.4 + l.bobPhase) * 1.8;
+      });
+
+      // 弯月浪花推进与冲船碎裂演示
+      const pal = PALETTES[cfg.envMode];
+      for (let i = state.waves.length - 1; i >= 0; i--) {
+        const w = state.waves[i];
+        const step = w.speed * dt;
+        w.x += w.dirX * step;
+        w.y += w.dirY * step;
+        w.dist += step;
+
+        if (Math.random() < 0.72) {
+          const px = -w.dirY, py = w.dirX;
+          const off = (Math.random() - 0.5) * w.width;
+          spawnParticles(w.x + px * off, w.y + py * off, pal.foam, 1, 65, 2.8);
+        }
+
+        // 检测撞击同河道敌船
+        for (const b of boats) {
+          if (b.gateIdx !== w.gateIdx || b.hitCooldown > 0) continue;
+          if (Math.hypot(b.x - w.x, b.y - w.y) < w.width * 0.72 + b.len * 0.45) {
+            b.hitCooldown = 0.8;
+            spawnParticles(b.x, b.y, pal.foam, 14, 150, 3.4);
+            spawnParticles(b.x, b.y, pal.woodTop, 10, 140, 3.0);
+            if (w.tier >= 2 || !b.isHeavy) {
+              spawnTip(b.x, b.y - 16, '浪碎敌舟!', pal.gold);
+              b.dist = b.maxDist + 20;
+            } else {
+              spawnTip(b.x, b.y - 16, '重船击退', pal.foam);
+              b.dist = Math.min(b.maxDist, b.dist + 85);
+            }
+          }
+        }
+
+        if (w.dist >= w.maxDist) state.waves.splice(i, 1);
+      }
+
+      // 粒子与飘字
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        p.vx *= 0.92; p.vy *= 0.92;
+        p.life -= dt;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+      for (let i = state.floatingTips.length - 1; i >= 0; i--) {
+        const ft = state.floatingTips[i];
+        ft.y += ft.vy * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) state.floatingTips.splice(i, 1);
+      }
+
+      // 海雾模式每 2 帧更新一次慢漂域扭曲噪点纹理
+      if (cfg.envMode === 'fog') {
+        fogFrameTick++;
+        if (fogFrameTick % 2 === 0) {
+          updateDomainWarpedFogTexture(state.time);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. 核心亮点：方向自适应的 4 套风格化水面渲染引擎
+    //    所有河道均变换到局部流向坐标系：u ∈ [0, len] (顺流), v ∈ [-hw, +hw] (横截面)
+    //    彻底消除竖向河道横向拉伸条纹！
+    // =========================================================================
+    function drawDirectionalWaterBand(x0, y0, dirX, dirY, len, width, opts = {}) {
+      const pal = PALETTES[cfg.envMode];
+      const tide = TIDE_PARAMS[cfg.tide];
+      const style = cfg.waterStyle;
+      const hw = width * 0.5;
+      const pMix = opts.pressureMix !== undefined ? opts.pressureMix : tide.pressureMix;
+      const spd = (opts.speedMult !== undefined ? opts.speedMult : 1.0) * tide.speed;
+      const flowShift = state.time * 42 * spd;
+      const fadeEnd = !!opts.fadeEnd;
+      const drawBanks = opts.drawBanks !== false;
+      const isNarrow = width <= 22;
+
+      ctx.save();
+      ctx.translate(x0, y0);
+      ctx.rotate(Math.atan2(dirY, dirX));
+
+      // 1. 裁剪到河道带区域（配合末端水墨淡出）
+      ctx.beginPath();
+      ctx.rect(0, -hw, len, width);
+      ctx.clip();
+
+      // 2. 水体底色（随水压/潮汐从静水石青渐变至高压澄青）
+      const baseCol = mixRGB(pal.waterMid, pal.waterHigh, pMix * 0.72);
+      const deepCol = mixRGB(pal.waterDeep, pal.waterMid, pMix * 0.55);
+      const edgeCol = mixRGB(pal.waterMid, pal.waterEdge, 0.45 + pMix * 0.45);
+
+      if (style === 'glaze') {
+        // 青绿琉璃：中心水深色沉、靠岸水浅色亮的通透横向梯度
+        const vGrad = ctx.createLinearGradient(0, -hw, 0, hw);
+        vGrad.addColorStop(0, edgeCol);
+        vGrad.addColorStop(0.24, baseCol);
+        vGrad.addColorStop(0.5, deepCol);
+        vGrad.addColorStop(0.76, baseCol);
+        vGrad.addColorStop(1, edgeCol);
+        ctx.fillStyle = vGrad;
+        ctx.fillRect(0, -hw, len, width);
+      } else if (style === 'woodblock') {
+        // 木刻版画：阶梯状硬边三色带分明
+        ctx.fillStyle = edgeCol;
+        ctx.fillRect(0, -hw, len, width);
+        ctx.fillStyle = baseCol;
+        ctx.fillRect(0, -hw * 0.76, len, width * 0.76);
+        ctx.fillStyle = deepCol;
+        ctx.fillRect(0, -hw * 0.42, len, width * 0.42);
+      } else {
+        // 宋画水图 & 水墨极简：沉稳矿彩石青基底配微弱中心深水带
+        ctx.fillStyle = baseCol;
+        ctx.fillRect(0, -hw, len, width);
+        ctx.fillStyle = mixRGBA(pal.waterDeep, pal.waterMid, pMix * 0.4, style === 'ink' ? 0.25 : 0.34);
+        ctx.fillRect(0, -hw * 0.48, len, width * 0.48);
+      }
+
+      // 3. 按所选风格绘制严格顺流方向 (沿 +u) 的水面纹路
+      if (style === 'song') {
+        drawWaterStyle_Song(len, hw, flowShift, pal, tide, pMix, isNarrow);
+      } else if (style === 'woodblock') {
+        drawWaterStyle_Woodblock(len, hw, flowShift, pal, tide, pMix, isNarrow);
+      } else if (style === 'glaze') {
+        drawWaterStyle_Glaze(len, hw, flowShift, pal, tide, pMix, isNarrow);
+      } else {
+        drawWaterStyle_Ink(len, hw, flowShift, pal, tide, pMix, isNarrow);
+      }
+
+      // 4. 远端水墨留白淡出（覆盖宣纸底色渐隐，国画“远水入烟”感）
+      if (fadeEnd) {
+        const fadeStart = len * 0.46;
+        const fadeGrad = ctx.createLinearGradient(fadeStart, 0, len, 0);
+        const rgbPaper = cfg.envMode === 'night' ? '18,28,42' : (cfg.envMode === 'fog' ? '226,228,223' : '237,230,214');
+        fadeGrad.addColorStop(0, `rgba(${rgbPaper}, 0)`);
+        fadeGrad.addColorStop(0.55, `rgba(${rgbPaper}, 0.45)`);
+        fadeGrad.addColorStop(0.85, `rgba(${rgbPaper}, 0.88)`);
+        fadeGrad.addColorStop(1, `rgba(${rgbPaper}, 1)`);
+        ctx.fillStyle = fadeGrad;
+        ctx.fillRect(fadeStart, -hw - 2, len - fadeStart + 2, width + 4);
+      }
+
+      ctx.restore();
+
+      // 5. 河岸细墨线（远端同步淡出，消解生硬矩形边）
+      if (drawBanks) {
+        ctx.save();
+        ctx.translate(x0, y0);
+        ctx.rotate(Math.atan2(dirY, dirX));
+        if (fadeEnd) {
+          const lineGrad = ctx.createLinearGradient(0, 0, len, 0);
+          lineGrad.addColorStop(0, 'rgba(26, 32, 38, 0.72)');
+          lineGrad.addColorStop(0.58, 'rgba(26, 32, 38, 0.35)');
+          lineGrad.addColorStop(0.92, 'rgba(26, 32, 38, 0)');
+          ctx.strokeStyle = lineGrad;
+        } else {
+          ctx.strokeStyle = pal.ink;
+        }
+        ctx.lineWidth = isNarrow ? 1.6 : 1.9;
+        ctx.beginPath();
+        ctx.moveTo(0, -hw); ctx.lineTo(len, -hw);
+        ctx.moveTo(0,  hw); ctx.lineTo(len,  hw);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // --- 方案 1：宋画水图 · 疏朗行波（马远《水图》笔意） ---
+    function drawWaterStyle_Song(len, hw, shift, pal, tide, pMix, isNarrow) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      const rows = isNarrow ? [0] : [-hw * 0.56, 0, hw * 0.56];
+      const period = isNarrow ? 44 : 68;
+      const offset = shift % period;
+
+      // 疏朗行波丝带与弧形水脊
+      rows.forEach((vy, rIdx) => {
+        const rowShift = (offset + rIdx * 23) % period;
+        const amp = isNarrow ? 2.4 : (3.6 + pMix * 1.6);
+
+        // 暗石青行波影线（衬托笔触层次）
+        ctx.strokeStyle = cfg.envMode === 'night' ? 'rgba(6, 18, 28, 0.42)' : 'rgba(15, 62, 74, 0.38)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let u = -period + rowShift; u < len + period; u += period) {
+          ctx.moveTo(u, vy + 1.5);
+          ctx.bezierCurveTo(u + period * 0.28, vy - amp + 1.5, u + period * 0.58, vy + amp + 1.5, u + period * 0.84, vy + 1.5);
+        }
+        ctx.stroke();
+
+        // 月白清雅行波主丝 + 弧形水脊高光
+        ctx.strokeStyle = `rgba(243, 248, 246, ${0.28 + tide.foamAlpha * 0.55})`;
+        ctx.lineWidth = isNarrow ? 1.3 : 1.5;
+        ctx.beginPath();
+        for (let u = -period + rowShift; u < len + period; u += period) {
+          ctx.moveTo(u, vy);
+          ctx.bezierCurveTo(u + period * 0.28, vy - amp, u + period * 0.58, vy + amp, u + period * 0.84, vy);
+          // 节点处轻点一笔宋画小弧水脊
+          if (!isNarrow && rIdx === 1) {
+            ctx.moveTo(u + period * 0.16, vy - amp * 0.45);
+            ctx.quadraticCurveTo(u + period * 0.28, vy - amp * 1.18, u + period * 0.40, vy - amp * 0.45);
+          }
+        }
+        ctx.stroke();
+      });
+
+      // 贴岸月白微沫带（随潮汐呼吸微动）
+      if (!isNarrow) {
+        const foamY = hw - 4.2 + Math.sin(state.time * 2.8) * 0.9;
+        ctx.strokeStyle = `rgba(243, 248, 246, ${0.24 + tide.foamAlpha * 0.65})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([16, 12, 6, 12]);
+        ctx.lineDashOffset = -shift * 0.85;
+        ctx.beginPath();
+        ctx.moveTo(0, -foamY); ctx.lineTo(len, -foamY);
+        ctx.moveTo(0,  foamY); ctx.lineTo(len,  foamY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    // --- 方案 2：木刻版画 · 叠鳞浪纹（硬边阶梯色带 + 传统叠鳞海波） ---
+    function drawWaterStyle_Woodblock(len, hw, shift, pal, tide, pMix, isNarrow) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      const stepU = isNarrow ? 26 : 36;
+      const offset = shift % stepU;
+      const arcR = isNarrow ? 6 : 9.5;
+      const lanes = isNarrow ? [0] : [-hw * 0.48, 0, hw * 0.48];
+
+      lanes.forEach((vy, idx) => {
+        const stagger = (idx % 2 === 1) ? stepU * 0.5 : 0;
+        const startU = -stepU + ((offset + stagger) % stepU);
+
+        // 下层深墨木刻阴刻勾线
+        ctx.strokeStyle = cfg.envMode === 'night' ? 'rgba(8, 16, 24, 0.65)' : 'rgba(26, 32, 38, 0.42)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        for (let u = startU; u < len + stepU; u += stepU) {
+          ctx.moveTo(u - arcR * 0.4, vy - arcR * 0.72);
+          ctx.arc(u - arcR * 0.35, vy, arcR, -0.95, 0.95);
+        }
+        ctx.stroke();
+
+        // 上层亮月白硬边叠鳞浪弧（朝向顺流 +u 方向）
+        ctx.strokeStyle = `rgba(243, 248, 246, ${0.40 + tide.foamAlpha * 0.52})`;
+        ctx.lineWidth = isNarrow ? 1.5 : 1.9;
+        ctx.beginPath();
+        for (let u = startU; u < len + stepU; u += stepU) {
+          ctx.moveTo(u - arcR * 0.2, vy - arcR * 0.68);
+          ctx.arc(u - arcR * 0.2, vy, arcR * 0.92, -0.92, 0.92);
+        }
+        ctx.stroke();
+      });
+
+      // 硬边拍岸白线（版画风双线）
+      if (!isNarrow) {
+        const edgeY = hw - 3.2;
+        ctx.strokeStyle = `rgba(243, 248, 246, ${0.42 + tide.foamAlpha * 0.50})`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(0, -edgeY); ctx.lineTo(len, -edgeY);
+        ctx.moveTo(0,  edgeY); ctx.lineTo(len,  edgeY);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // --- 方案 3：青绿琉璃 · 折光水脉（Cel-Caustics 几何折光 + 细密微丝） ---
+    function drawWaterStyle_Glaze(len, hw, shift, pal, tide, pMix, isNarrow) {
+      ctx.save();
+      const cellU = isNarrow ? 28 : 42;
+      const offset = shift % cellU;
+      const rows = isNarrow ? [0] : [-hw * 0.42, hw * 0.42];
+
+      // 克制的几何菱形折光网（Cel-Caustics，随时间呼吸闪烁）
+      ctx.strokeStyle = cfg.envMode === 'night'
+        ? `rgba(110, 215, 232, ${0.20 + pMix * 0.24})`
+        : `rgba(235, 250, 248, ${0.26 + pMix * 0.30})`;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+
+      rows.forEach((vy, rIdx) => {
+        const stg = rIdx * cellU * 0.5;
+        for (let u = -cellU + ((offset + stg) % cellU); u < len + cellU; u += cellU) {
+          const pulse = Math.sin(state.time * 2.2 + u * 0.05 + rIdx * 2.0) * 2.2;
+          const rx = cellU * 0.46;
+          const ry = (isNarrow ? hw * 0.58 : hw * 0.36) + pulse * 0.45;
+          ctx.moveTo(u - rx, vy);
+          ctx.lineTo(u, vy - ry);
+          ctx.lineTo(u + rx, vy);
+          ctx.lineTo(u, vy + ry);
+          ctx.closePath();
+        }
+      });
+      ctx.stroke();
+
+      // 细密顺流琉璃亮丝
+      ctx.strokeStyle = `rgba(243, 248, 246, ${0.26 + tide.foamAlpha * 0.55})`;
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([12, 22, 5, 18]);
+      ctx.lineDashOffset = -shift * 1.25;
+      ctx.beginPath();
+      const filamentYs = isNarrow ? [0] : [-hw * 0.68, -hw * 0.16, hw * 0.18, hw * 0.68];
+      filamentYs.forEach(fy => {
+        ctx.moveTo(0, fy);
+        ctx.lineTo(len, fy);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 靠岸浅玉折光亮边
+      if (!isNarrow) {
+        ctx.strokeStyle = `rgba(243, 248, 246, ${0.32 + tide.foamAlpha * 0.45})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -(hw - 2.6)); ctx.lineTo(len, -(hw - 2.6));
+        ctx.moveTo(0,  (hw - 2.6)); ctx.lineTo(len,  (hw - 2.6));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // --- 方案 4：水墨极简 · 静水微丝（90% 哑光留白，战斗信息最突出） ---
+    function drawWaterStyle_Ink(len, hw, shift, pal, tide, pMix, isNarrow) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      // 仅保留极少、利落的细长流速白丝，传递方向与水势快慢
+      const lanes = isNarrow ? [0] : [-hw * 0.54, 0, hw * 0.54];
+      ctx.strokeStyle = `rgba(243, 248, 246, ${0.28 + tide.foamAlpha * 0.55})`;
+      ctx.lineWidth = 1.2;
+
+      lanes.forEach((vy, idx) => {
+        ctx.setLineDash([22 + pMix * 16, 66 - pMix * 16]);
+        ctx.lineDashOffset = -(shift * (1.05 + idx * 0.12) + idx * 31);
+        ctx.beginPath();
+        ctx.moveTo(0, vy);
+        ctx.lineTo(len, vy);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      // 极细贴岸水线
+      if (!isNarrow) {
+        ctx.strokeStyle = `rgba(243, 248, 246, ${0.15 + tide.foamAlpha * 0.35})`;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(0, -(hw - 3)); ctx.lineTo(len, -(hw - 3));
+        ctx.moveTo(0,  (hw - 3)); ctx.lineTo(len,  (hw - 3));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 8. 完整永昌堡沙盘场景绘制
+    // =========================================================================
+    function drawPaperBackground(pal) {
+      ctx.save();
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+      ctx.fillStyle = paperPatterns[cfg.envMode];
+      ctx.fillRect(0, 0, view.width, view.height);
+
+      // 四角极轻宣纸墨晕暗角
+      const vig = ctx.createRadialGradient(
+        view.width / 2, view.height / 2, Math.min(view.width, view.height) * 0.36,
+        view.width / 2, view.height / 2, Math.max(view.width, view.height) * 0.72
+      );
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, pal.vignette);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, view.width, view.height);
+      ctx.restore();
+
+      // 水墨等高线地形纹
+      ctx.save();
+      ctx.strokeStyle = pal.contour;
+      ctx.lineWidth = 1.2;
+      [
+        { x: -430, y: -215, r: 125 },
+        { x:  435, y: -205, r: 138 },
+        { x: -420, y:  220, r: 128 },
+        { x:  425, y:  215, r: 132 }
+      ].forEach(h => {
+        for (let k = 1; k <= 3; k++) {
+          ctx.beginPath();
+          ctx.ellipse(h.x, h.y, h.r * (0.45 + k * 0.22), h.r * (0.31 + k * 0.16), -0.15, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+      ctx.restore();
+    }
+
+    // 绘制东西南北四条外河道 + 环城四边护城河（全部严格按流向渲染，无任何拉伸！）
+    function drawOuterRiversAndMoat(pal) {
+      const tide = TIDE_PARAMS[cfg.tide];
+      const fw = WORLD.fortW;
+      const fh = WORLD.fortH;
+      const mp = WORLD.moatPad + tide.swell;
+      const laneW = 58 + tide.swell * 0.7;
+      const extX = 480;
+      const extY = 390;
+
+      // 1. 四条外河道（均从城门外沿向外自然延伸并末端淡入宣纸）
+      // 东河道 (流向 +X)
+      drawDirectionalWaterBand(fw + mp - 2, 0, 1, 0, extX, laneW, { fadeEnd: true });
+      // 西河道 (流向 -X)
+      drawDirectionalWaterBand(-(fw + mp - 2), 0, -1, 0, extX, laneW, { fadeEnd: true });
+      // 北河道 (流向 -Y，严格竖向水流！)
+      drawDirectionalWaterBand(0, -(fh + mp - 2), 0, -1, extY, laneW, { fadeEnd: true });
+      // 南河道 (流向 +Y，严格竖向水流！)
+      drawDirectionalWaterBand(0, fh + mp - 2, 0, 1, extY, laneW, { fadeEnd: true });
+
+      // 2. 环城护城河（按顺时针环流拆成 4 个精确斜接梯形区，确保左右护城河严格竖流、上下严格横流！）
+      const outerX = fw + mp;
+      const outerY = fh + mp;
+
+      // 先画护城河外圆角轮廓裁剪
+      ctx.save();
+      drawRoundRect(ctx, -outerX, -outerY, outerX * 2, outerY * 2, 18);
+      ctx.clip();
+
+      const drawMiterMoatSide = (clipPoly, x0, y0, dx, dy, len, width) => {
+        ctx.save();
+        ctx.beginPath();
+        clipPoly.forEach((p, idx) => idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
+        ctx.closePath();
+        ctx.clip();
+        drawDirectionalWaterBand(x0, y0, dx, dy, len, width, { drawBanks: false, speedMult: 0.72 });
+        ctx.restore();
+      };
+
+      const bandW = mp + 4;
+      // 北护城河 (左->右)
+      drawMiterMoatSide(
+        [[-outerX, -outerY], [outerX, -outerY], [fw, -fh], [-fw, -fh]],
+        -outerX, -(fh + mp * 0.5), 1, 0, outerX * 2, bandW
+      );
+      // 东护城河 (上->下，严格竖向！)
+      drawMiterMoatSide(
+        [[outerX, -outerY], [outerX, outerY], [fw, fh], [fw, -fh]],
+        fw + mp * 0.5, -outerY, 0, 1, outerY * 2, bandW
+      );
+      // 南护城河 (右->左)
+      drawMiterMoatSide(
+        [[outerX, outerY], [-outerX, outerY], [-fw, fh], [fw, fh]],
+        outerX, fh + mp * 0.5, -1, 0, outerX * 2, bandW
+      );
+      // 西护城河 (下->上，严格竖向！)
+      drawMiterMoatSide(
+        [[-outerX, outerY], [-outerX, -outerY], [-fw, -fh], [-fw, fh]],
+        -(fw + mp * 0.5), outerY, 0, -1, outerY * 2, bandW
+      );
+
+      // 水墨极简方案：在城角护城河添 4 处极细腻微涡旋
+      if (cfg.waterStyle === 'ink') {
+        const corners = [
+          [-fw - mp * 0.45, -fh - mp * 0.45],
+          [ fw + mp * 0.45, -fh - mp * 0.45],
+          [ fw + mp * 0.45,  fh + mp * 0.45],
+          [-fw - mp * 0.45,  fh + mp * 0.45]
+        ];
+        ctx.strokeStyle = `rgba(243, 248, 246, ${0.22 + tide.foamAlpha * 0.4})`;
+        ctx.lineWidth = 1.2;
+        corners.forEach(([cx, cy], idx) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(state.time * 1.1 + idx);
+          ctx.beginPath();
+          ctx.arc(0, 0, 9, 0.2, 4.4);
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+
+      ctx.restore();
+
+      // 护城河青石外驳岸墨线（留出四条外河道贯通口）
+      ctx.save();
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 2;
+      const hl = laneW * 0.5;
+      ctx.beginPath();
+      // NW 岸角
+      ctx.moveTo(-outerX, -hl); ctx.lineTo(-outerX, -outerY + 18);
+      ctx.quadraticCurveTo(-outerX, -outerY, -outerX + 18, -outerY); ctx.lineTo(-hl, -outerY);
+      // NE 岸角
+      ctx.moveTo(hl, -outerY); ctx.lineTo(outerX - 18, -outerY);
+      ctx.quadraticCurveTo(outerX, -outerY, outerX, -outerY + 18); ctx.lineTo(outerX, -hl);
+      // SE 岸角
+      ctx.moveTo(outerX, hl); ctx.lineTo(outerX, outerY - 18);
+      ctx.quadraticCurveTo(outerX, outerY, outerX - 18, outerY); ctx.lineTo(hl, outerY);
+      // SW 岸角
+      ctx.moveTo(-hl, outerY); ctx.lineTo(-outerX + 18, outerY);
+      ctx.quadraticCurveTo(-outerX, outerY, -outerX, outerY - 18); ctx.lineTo(-outerX, hl);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 城内庭院、东西主干渠、四条垂直窄支渠与 2.5D 青砖城墙
+    function drawFortressCore(pal) {
+      const fw = WORLD.fortW, fh = WORLD.fortH, wt = WORLD.wallThick, cw = WORLD.canalW;
+
+      // 城墙整体硬投影
+      ctx.fillStyle = pal.shadow;
+      ctx.fillRect(-fw - wt / 2 + 6, -fh - wt / 2 + 8, (fw + wt / 2) * 2, (fh + wt / 2) * 2);
+
+      // 城内宣纸庭院底色与轻格纹
+      ctx.fillStyle = pal.courtyard;
+      ctx.fillRect(-fw, -fh, fw * 2, fh * 2);
+
+      ctx.strokeStyle = pal.grid;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = -fw; x <= fw; x += 38) { ctx.moveTo(x, -fh); ctx.lineTo(x, fh); }
+      for (let y = -fh; y <= fh; y += 38) { ctx.moveTo(-fw, y); ctx.lineTo(fw, y); }
+      ctx.stroke();
+
+      // 城内东西主干水渠（从中央书院分别向西/东流向城门，同样走统一风格化渲染器！）
+      const westP = gates[3].pressure / 100;
+      const eastP = gates[1].pressure / 100;
+      drawDirectionalWaterBand(0, 0, -1, 0, fw, cw, { pressureMix: westP, speedMult: 0.95 });
+      drawDirectionalWaterBand(0, 0,  1, 0, fw, cw, { pressureMix: eastP, speedMult: 0.95 });
+
+      // 四条垂直狭长支渠（从东西引水阀严格垂直连向上下 4 片稻田，绝无弯折拉伸）
+      valves.forEach((v, idx) => {
+        const subW = 16;
+        const pVal = idx === 0 ? westP : eastP;
+        if (v.open) {
+          // 向上连通北田（流向 -Y）
+          drawDirectionalWaterBand(v.x, -cw * 0.45, 0, -1, 42, subW, { pressureMix: pVal, speedMult: 1.05 });
+          // 向下连通南田（流向 +Y）
+          drawDirectionalWaterBand(v.x,  cw * 0.45, 0,  1, 42, subW, { pressureMix: pVal, speedMult: 1.05 });
+        } else {
+          ctx.fillStyle = cfg.envMode === 'night' ? '#121E2B' : '#C6BDA8';
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 1.6;
+          ctx.fillRect(v.x - subW / 2, -56, subW, 42);
+          ctx.strokeRect(v.x - subW / 2, -56, subW, 42);
+          ctx.fillRect(v.x - subW / 2,  14, subW, 42);
+          ctx.strokeRect(v.x - subW / 2,  14, subW, 42);
+        }
+      });
+
+      // 四面 2.5D 青砖城墙（留出四座水门缺口）
+      const gap = 32;
+      const wallSegs = [
+        [-fw - wt / 2, -fh - wt / 2, fw + wt / 2 - gap, wt],
+        [gap, -fh - wt / 2, fw + wt / 2 - gap, wt],
+        [-fw - wt / 2, fh - wt / 2, fw + wt / 2 - gap, wt],
+        [gap, fh - wt / 2, fw + wt / 2 - gap, wt],
+        [-fw - wt / 2, -fh + wt / 2, wt, fh - wt / 2 - gap],
+        [-fw - wt / 2, gap, wt, fh - wt / 2 - gap],
+        [fw - wt / 2, -fh + wt / 2, wt, fh - wt / 2 - gap],
+        [fw - wt / 2, gap, wt, fh - wt / 2 - gap]
+      ];
+      wallSegs.forEach(([x, y, w, h]) => {
+        ctx.fillStyle = pal.wallSide;
+        ctx.fillRect(x, y + 5, w, h);
+        ctx.fillStyle = pal.wallTop;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+      });
+
+      // 城墙内侧淡淡暗渠虚线
+      ctx.save();
+      ctx.strokeStyle = cfg.envMode === 'night' ? 'rgba(72, 194, 209, 0.25)' : 'rgba(29, 102, 115, 0.22)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -state.time * 16;
+      ctx.strokeRect(-(fw - 15), -(fh - 15), (fw - 15) * 2, (fh - 15) * 2);
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 四角 2.5D 敌台
+      [[-fw, -fh], [fw, -fh], [fw, fh], [-fw, fh]].forEach(([cx, cy]) => {
+        ctx.fillStyle = pal.wallSide;
+        ctx.fillRect(cx - 15, cy - 10, 30, 29);
+        ctx.fillStyle = pal.wallTop;
+        ctx.fillRect(cx - 15, cy - 15, 30, 29);
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - 15, cy - 15, 30, 29);
+      });
+    }
+
+    // 4 片稻田（底部单条水平水位安全尺，健康翠绿/麦金稻浪）
+    function drawRiceFields(pal) {
+      fields.forEach(f => {
+        ctx.save();
+        ctx.fillStyle = pal.shadow;
+        drawRoundRect(ctx, f.x + 3, f.y + 4, f.w, f.h, 6);
+        ctx.fill();
+
+        ctx.fillStyle = f.goldMix > 0.72
+          ? (cfg.envMode === 'night' ? '#36341B' : '#69723A')
+          : pal.riceSoil;
+        drawRoundRect(ctx, f.x, f.y, f.w, f.h, 6);
+        ctx.fill();
+
+        // 随风摇曳翠绿/麦金稻穗
+        const r = Math.round(86 + f.goldMix * (232 - 86));
+        const g = Math.round(153 + f.goldMix * (181 - 153));
+        const b = Math.round(78 + f.goldMix * (40 - 78));
+        ctx.strokeStyle = `rgb(${r},${g},${b})`;
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (const s of f.stalks) {
+          const sway = Math.sin(state.time * 3.0 + s.phase) * 3.8;
+          ctx.moveTo(s.x, s.y);
+          ctx.quadraticCurveTo(s.x + sway * 0.45, s.y - s.h * 0.55, s.x + sway, s.y - s.h);
+        }
+        ctx.stroke();
+
+        // 木质田埂与墨线外框
+        ctx.strokeStyle = pal.woodSide;
+        ctx.lineWidth = 4.5;
+        drawRoundRect(ctx, f.x, f.y, f.w, f.h, 6);
+        ctx.stroke();
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 1.8;
+        drawRoundRect(ctx, f.x - 1, f.y - 1, f.w + 2, f.h + 2, 7);
+        ctx.stroke();
+
+        // 底埂单条水平水位安全尺（25% ~ 78% 翠绿安全区）
+        const bx = f.x + 9, by = f.y + f.h - 5.5, bw = f.w - 18, bh = 8;
+        ctx.fillStyle = cfg.envMode === 'night' ? '#101822' : '#2C343C';
+        drawRoundRect(ctx, bx, by, bw, bh, 3);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(86, 153, 78, 0.34)';
+        ctx.fillRect(bx + bw * 0.25, by + 1, bw * 0.53, bh - 2);
+
+        ctx.fillStyle = '#43B87E';
+        drawRoundRect(ctx, bx + 1, by + 1, (bw - 2) * (f.moisture / 100), bh - 2, 2);
+        ctx.fill();
+
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 1.6;
+        drawRoundRect(ctx, bx, by, bw, bh, 3);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#F3F8F6';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(bx + bw * 0.25, by - 1.5); ctx.lineTo(bx + bw * 0.25, by + bh + 1.5);
+        ctx.moveTo(bx + bw * 0.78, by - 1.5); ctx.lineTo(bx + bw * 0.78, by + bh + 1.5);
+        ctx.stroke();
+
+        ctx.restore();
+      });
+    }
+
+    // 中央十三进士书院水车
+    function drawAcademyWheel(pal) {
+      const r = WORLD.basinR;
+      const tide = TIDE_PARAMS[cfg.tide];
+      ctx.save();
+
+      ctx.fillStyle = mixRGB(pal.waterMid, pal.waterHigh, tide.pressureMix * 0.75);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // 外圈鎏金充能环
+      ctx.strokeStyle = cfg.envMode === 'night' ? 'rgba(255,255,255,0.14)' : 'rgba(26,32,38,0.18)';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 5.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = pal.gold;
+      ctx.lineWidth = 4.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 5.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.76);
+      ctx.stroke();
+
+      // 旋转水车
+      ctx.save();
+      ctx.rotate(state.wheelAngle);
+      ctx.strokeStyle = pal.woodSide;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
+        ctx.lineTo(Math.cos(a) * 30, Math.sin(a) * 30);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = pal.woodTop;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 21, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 中央八角亭
+      ctx.fillStyle = pal.wallTop;
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = Math.cos(a) * 14, py = Math.sin(a) * 14;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = pal.gold;
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 菱形旋转引水阀（无浮动白框，状态焊入本体）
+    function drawIntakeValves(pal) {
+      valves.forEach((v, idx) => {
+        const hovered = state.hoverValve === idx;
+        ctx.save();
+        ctx.translate(v.x, v.y);
+
+        if (hovered) {
+          ctx.strokeStyle = pal.gold;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -23); ctx.lineTo(23, 0); ctx.lineTo(0, 23); ctx.lineTo(-23, 0);
+          ctx.closePath();
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = pal.shadow;
+        ctx.beginPath();
+        ctx.moveTo(2, -16); ctx.lineTo(20, 3); ctx.lineTo(2, 22); ctx.lineTo(-16, 3);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = v.open ? (cfg.envMode === 'night' ? '#1B5A6E' : '#287B8A') : (cfg.envMode === 'night' ? '#222D3A' : '#58646E');
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -18); ctx.lineTo(18, 0); ctx.lineTo(0, 18); ctx.lineTo(-18, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(v.bladeAngle);
+        ctx.strokeStyle = v.open ? '#F3D27A' : '#353F48';
+        ctx.lineWidth = 2.2;
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.fillStyle = v.open ? pal.foam : pal.vermilion;
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    // 四座木质铁箍水闸 + 紧贴桥体居中的方案 A 三节石刻水尺
+    function drawWaterGates(pal) {
+      gates.forEach((g, idx) => {
+        const hovered = state.hoverGate === idx;
+        const tier = getTier(g.pressure);
+
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.rotate(Math.atan2(g.dirY, g.dirX));
+
+        if (hovered) {
+          ctx.strokeStyle = pal.gold;
+          ctx.lineWidth = 2.2;
+          drawRoundRect(ctx, -23, -36, 46, 72, 7);
+          ctx.stroke();
+        }
+
+        // 闸洞水流底色
+        ctx.fillStyle = mixRGB(pal.waterMid, pal.waterHigh, g.open ? 0.8 : 0.25);
+        ctx.fillRect(-14, -22, 28, 44);
+
+        // 铁箍木闸板
+        const vis = 1 - g.bolt;
+        if (vis > 0.08) {
+          const hh = 21 * vis;
+          ctx.fillStyle = pal.sluice;
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 2;
+          ctx.fillRect(-7, -hh, 14, hh * 2);
+          ctx.strokeRect(-7, -hh, 14, hh * 2);
+          ctx.fillStyle = pal.iron;
+          ctx.fillRect(-7, -hh * 0.55, 14, 2.8);
+          ctx.fillRect(-7,  hh * 0.42, 14, 2.8);
+        }
+
+        // 两侧 2.5D 青砖桥墩
+        [-30, 19].forEach(py => {
+          ctx.fillStyle = pal.wallSide;
+          ctx.fillRect(-13, py + 2, 26, 11);
+          ctx.fillStyle = pal.wallTop;
+          ctx.fillRect(-13, py, 26, 10);
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-13, py, 26, 10);
+        });
+
+        // 上方木石拱桥
+        ctx.fillStyle = pal.shadow;
+        drawRoundRect(ctx, -9, -31, 22, 64, 3);
+        ctx.fill();
+        ctx.fillStyle = pal.woodTop;
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 2;
+        drawRoundRect(ctx, -10, -32, 20, 64, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = pal.woodSide;
+        ctx.lineWidth = 1.3;
+        for (let y = -20; y <= 20; y += 10) {
+          ctx.beginPath();
+          ctx.moveTo(-8, y); ctx.lineTo(8, y);
+          ctx.stroke();
+        }
+
+        // 紧贴桥体内侧居中的「三节石刻水尺」（单向连续分段线性填充 + 顶层压线）
+        let fillRatio = 0;
+        if (g.pressure <= 30) fillRatio = (g.pressure / 30) * (1 / 3);
+        else if (g.pressure <= 55) fillRatio = (1 / 3) + ((g.pressure - 30) / 25) * (1 / 3);
+        else if (g.pressure <= 80) fillRatio = (2 / 3) + ((g.pressure - 55) / 25) * (1 / 3);
+        else fillRatio = 1.0;
+
+        const barH = 58, barW = 9.5, bx = -20.5, by = -barH / 2;
+        ctx.fillStyle = cfg.envMode === 'night' ? '#0D1520' : '#252E35';
+        drawRoundRect(ctx, bx, by, barW, barH, 3);
+        ctx.fill();
+
+        const fillCol = tier === 3 ? pal.tier3 : (tier === 2 ? pal.tier2 : (tier === 1 ? pal.tier1 : pal.tier0));
+        const fh = (barH - 3) * fillRatio;
+        if (fh > 0.5) {
+          ctx.fillStyle = fillCol;
+          ctx.fillRect(bx + 1.5, by + barH - 1.5 - fh, barW - 3, fh);
+        }
+
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 1.8;
+        drawRoundRect(ctx, bx, by, barW, barH, 3);
+        ctx.stroke();
+
+        // 顶层石刻两道分格线
+        ctx.beginPath();
+        ctx.moveTo(bx, by + barH / 3);       ctx.lineTo(bx + barW, by + barH / 3);
+        ctx.moveTo(bx, by + (barH * 2) / 3); ctx.lineTo(bx + barW, by + (barH * 2) / 3);
+        ctx.stroke();
+
+        ctx.restore();
+      });
+    }
+
+    // 右上角敌酋望楼（玄黑残月旗）
+    function drawEnemyWatchtower(pal) {
+      ctx.save();
+      ctx.translate(WORLD.watchX, WORLD.watchY);
+
+      ctx.fillStyle = pal.shadow;
+      ctx.beginPath();
+      ctx.ellipse(4, 9, 44, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = pal.wallTop;
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 42, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 望楼木构屋身
+      ctx.fillStyle = pal.woodTop;
+      drawRoundRect(ctx, -14, -14, 28, 22, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // 攒尖屋顶
+      ctx.fillStyle = pal.wallSide;
+      ctx.beginPath();
+      ctx.moveTo(-20, -12);
+      ctx.quadraticCurveTo(0, -32, 20, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 玄黑残月破旗
+      ctx.save();
+      ctx.translate(14, 2);
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(0, -28);
+      ctx.stroke();
+
+      const flut = Math.sin(state.time * 6.5) * 2.5;
+      ctx.fillStyle = '#1B2129';
+      ctx.beginPath();
+      ctx.moveTo(0, -28);
+      ctx.lineTo(24, -22 + flut);
+      ctx.lineTo(18, -16 + flut * 0.6);
+      ctx.lineTo(22, -11 + flut * 0.8);
+      ctx.lineTo(0, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 惨白残月纹
+      ctx.strokeStyle = '#DCE4EA';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(9, -19 + flut * 0.4, 3.8, 0.4, 4.4);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    // 东西南北四向敌船（平滑入场淡入 + 清晰 V 形船尾分水波纹）
+    function drawEnemyBoats(pal) {
+      boats.forEach(b => {
+        const g = gates[b.gateIdx];
+        const fadeIn = smoothstep(b.maxDist, b.maxDist - 95, b.dist);
+        if (fadeIn <= 0.02) return;
+
+        // 驶向城门的方向为 (-dirX, -dirY)
+        const ang = Math.atan2(-g.dirY, -g.dirX);
+
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.globalAlpha = fadeIn;
+
+        // 船尾分水 V 形波纹（在水墨极简方案里尤为利落醒目）
+        const wakeBoost = cfg.waterStyle === 'ink' ? 1.25 : 1.0;
+        const wo = Math.sin(b.wakePhase) * 2.2;
+        ctx.strokeStyle = `rgba(243, 248, 246, ${0.52 * wakeBoost})`;
+        ctx.lineWidth = cfg.waterStyle === 'ink' ? 1.9 : 1.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-b.len * 0.35, -3);
+        ctx.lineTo(-b.len * 1.15, -11 + wo);
+        ctx.moveTo(-b.len * 0.35,  3);
+        ctx.lineTo(-b.len * 1.15,  11 - wo);
+        ctx.stroke();
+
+        // 二层淡尾迹弧
+        ctx.strokeStyle = 'rgba(243, 248, 246, 0.25)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-b.len * 0.65, -4);
+        ctx.lineTo(-b.len * 1.45, -16 - wo * 0.6);
+        ctx.moveTo(-b.len * 0.65,  4);
+        ctx.lineTo(-b.len * 1.45,  16 + wo * 0.6);
+        ctx.stroke();
+
+        // 船影
+        ctx.fillStyle = pal.shadow;
+        ctx.beginPath();
+        ctx.ellipse(2, 3, b.len * 0.48, b.wid * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 船体（玄黑木舟 + 朱砂边/帆）
+        ctx.fillStyle = pal.boatHull;
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(b.len * 0.55, 0);
+        ctx.quadraticCurveTo(b.len * 0.18, -b.wid * 0.56, -b.len * 0.48, -b.wid * 0.4);
+        ctx.lineTo(-b.len * 0.52, 0);
+        ctx.lineTo(-b.len * 0.48,  b.wid * 0.4);
+        ctx.quadraticCurveTo(b.len * 0.18,  b.wid * 0.56,  b.len * 0.55, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        if (b.isHeavy) {
+          // 2 级重甲撞船：铁撞角 + 玄黑横帆
+          ctx.fillStyle = '#9BA8B2';
+          ctx.beginPath();
+          ctx.moveTo(b.len * 0.72, 0); ctx.lineTo(b.len * 0.38, -5.5); ctx.lineTo(b.len * 0.38, 5.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = pal.boatTrim;
+          ctx.fillRect(-5, -b.wid * 0.62, 6, b.wid * 1.24);
+        } else {
+          // 1 级轻舟：朱砂三角小帆
+          ctx.fillStyle = pal.boatTrim;
+          ctx.beginPath();
+          ctx.moveTo(4, 0); ctx.lineTo(-7, -7.5); ctx.lineTo(-7, 7.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+    }
+
+    // 弯月浪花、粒子与浮字
+    function drawWavesAndParticles(pal) {
+      state.waves.forEach(w => {
+        const life = 1 - w.dist / w.maxDist;
+        const alpha = Math.min(1, life * 2.5);
+        const ang = Math.atan2(w.dirY, w.dirX);
+
+        ctx.save();
+        ctx.translate(w.x, w.y);
+        ctx.rotate(ang);
+        ctx.globalAlpha = alpha;
+
+        const tail = 28 + w.tier * 14;
+        const grad = ctx.createLinearGradient(-tail, 0, 14, 0);
+        grad.addColorStop(0, 'rgba(62, 181, 196, 0)');
+        grad.addColorStop(0.65, 'rgba(62, 181, 196, 0.72)');
+        grad.addColorStop(1, 'rgba(243, 248, 246, 0.96)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.quadraticCurveTo(4, -w.width * 0.56, -tail, -w.width * 0.34);
+        ctx.lineTo(-tail, w.width * 0.34);
+        ctx.quadraticCurveTo(4, w.width * 0.56, 14, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        for (let l = 0; l < w.tier; l++) {
+          const ox = -l * 9;
+          const r = w.width * (0.46 - l * 0.06);
+          ctx.strokeStyle = l === 0 ? pal.foam : (l === 1 ? '#3EB5C4' : pal.gold);
+          ctx.lineWidth = l === 0 ? 4.0 : 2.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(ox - 4, 0, r, -1.06, 1.06);
+          ctx.stroke();
+
+          if (l === 0) {
+            ctx.strokeStyle = pal.ink;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(ox - 2, 0, r + 2.1, -1.0, 1.0);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      });
+
+      state.particles.forEach(p => {
+        const a = Math.max(0, p.life / p.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * a), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      state.floatingTips.forEach(ft => {
+        const a = Math.max(0, ft.life / ft.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.font = '900 13px "Noto Serif SC", serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = cfg.envMode === 'night' ? 'rgba(10,16,24,0.9)' : 'rgba(237,230,214,0.92)';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      });
+    }
+
+    // 中元夜守：河灯本体与路祭香案
+    function drawNightLanternBodies() {
+      if (cfg.envMode !== 'night') return;
+
+      lanterns.forEach(l => {
+        ctx.save();
+        ctx.translate(l.x, l.y);
+        // 水面暖金倒影
+        ctx.fillStyle = 'rgba(255, 168, 60, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 6, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 纸莲花灯座 + 烛芯
+        ctx.fillStyle = '#E87E2E';
+        ctx.strokeStyle = '#0A1017';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFF3C4';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      altars.forEach(a => {
+        ctx.save();
+        ctx.translate(a.x, a.y);
+        ctx.fillStyle = '#4A201A';
+        ctx.strokeStyle = '#0A1017';
+        ctx.lineWidth = 1.3;
+        drawRoundRect(ctx, -8, -4.5, 16, 9, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFD27A';
+        ctx.beginPath();
+        ctx.arc(-3.5, -1, 1.8, 0, Math.PI * 2);
+        ctx.arc( 3.5, -1, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    // =========================================================================
+    // 9. 环境大气层（仅海雾天 & 中元夜守启用，昼间严格零鼠标发光！）
+    // =========================================================================
+    function drawAtmosphereAndCursorLight() {
+      if (cfg.envMode === 'day') return; // 昼间宣纸：严格无任何鼠标发光效果
+
+      const os = view.ovScale;
+      const ow = overlayCanvas.width;
+      const oh = overlayCanvas.height;
+
+      const punchHole = (wx, wy, radius, strength) => {
+        const g = overlayCtx.createRadialGradient(wx, wy, radius * 0.12, wx, wy, radius);
+        g.addColorStop(0, `rgba(0,0,0,${strength})`);
+        g.addColorStop(0.55, `rgba(0,0,0,${strength * 0.58})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        overlayCtx.fillStyle = g;
+        overlayCtx.beginPath();
+        overlayCtx.arc(wx, wy, radius, 0, Math.PI * 2);
+        overlayCtx.fill();
+      };
+
+      overlayCtx.save();
+      overlayCtx.setTransform(1, 0, 0, 1, 0, 0);
+      overlayCtx.globalCompositeOperation = 'source-over';
+      overlayCtx.clearRect(0, 0, ow, oh);
+
+      if (cfg.envMode === 'fog') {
+        // 1. 平滑铺入域扭曲慢漂海雾纹理
+        overlayCtx.imageSmoothingEnabled = true;
+        overlayCtx.drawImage(fogNoiseCanvas, 0, 0, ow, oh);
+
+        // 2. 映射到世界坐标，零延迟轻微驱散鼠标周围及激流浪头处的海雾
+        overlayCtx.translate(
+          (view.offsetX + state.shakeX * view.scale) * os,
+          (view.offsetY + state.shakeY * view.scale) * os
+        );
+        overlayCtx.scale(view.scale * os, view.scale * os);
+        overlayCtx.globalCompositeOperation = 'destination-out';
+
+        // 鼠标零延迟克制驱雾（柔和散雾，绝不出现刺眼霓虹圆环）
+        if (state.mouseInCanvas) {
+          punchHole(state.mouseWorld.x, state.mouseWorld.y, 138, 0.86);
+        }
+        // 开闸浪潮经过处短暂冲开海雾
+        state.waves.forEach(w => {
+          punchHole(w.x, w.y, 75 + w.tier * 18, 0.75);
+        });
+        overlayCtx.restore();
+
+        // 叠加海雾层至主画布
+        ctx.save();
+        ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+        ctx.drawImage(overlayCanvas, 0, 0, view.width, view.height);
+        ctx.restore();
+
+      } else if (cfg.envMode === 'night') {
+        // 1. 深靛青墨夜遮罩（适度通透，保住版画墨线）
+        overlayCtx.fillStyle = 'rgba(6, 12, 22, 0.64)';
+        overlayCtx.fillRect(0, 0, ow, oh);
+
+        // 2. 河灯、路祭香案、书院微灯与零延迟鼠标提灯共同挖开夜色
+        overlayCtx.translate(
+          (view.offsetX + state.shakeX * view.scale) * os,
+          (view.offsetY + state.shakeY * view.scale) * os
+        );
+        overlayCtx.scale(view.scale * os, view.scale * os);
+        overlayCtx.globalCompositeOperation = 'destination-out';
+
+        punchHole(0, 0, 96, 0.72); // 中央书院柔光
+        lanterns.forEach(l => punchHole(l.x, l.y, 68, 0.92));
+        altars.forEach(a => punchHole(a.x, a.y, 78, 0.88));
+        if (state.mouseInCanvas) {
+          punchHole(state.mouseWorld.x, state.mouseWorld.y, 135, 0.94);
+        }
+        overlayCtx.restore();
+
+        // 叠加夜幕层
+        ctx.save();
+        ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+        ctx.drawImage(overlayCanvas, 0, 0, view.width, view.height);
+        ctx.restore();
+
+        // 3. 克制的国风暖琥珀提灯/河灯上层柔晕（不洗白画风）
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        const drawSoftAmberGlow = (x, y, r, alpha) => {
+          const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+          g.addColorStop(0, `rgba(255, 198, 108, ${alpha})`);
+          g.addColorStop(0.45, `rgba(235, 138, 48, ${alpha * 0.42})`);
+          g.addColorStop(1, 'rgba(235, 138, 48, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        };
+
+        const flicker = 0.94 + Math.sin(state.time * 6.2) * 0.06;
+        lanterns.forEach((l, i) => {
+          const fl = 0.92 + Math.sin(state.time * 5 + i) * 0.08;
+          drawSoftAmberGlow(l.x, l.y, 44 * fl, 0.28);
+        });
+        altars.forEach((a, i) => {
+          const fl = 0.92 + Math.cos(state.time * 5.5 + i) * 0.08;
+          drawSoftAmberGlow(a.x, a.y, 54 * fl, 0.25);
+        });
+
+        // 零延迟鼠标暖琥珀提灯柔光
+        if (state.mouseInCanvas) {
+          drawSoftAmberGlow(state.mouseWorld.x, state.mouseWorld.y, 112 * flicker, 0.22);
+          // 中心极细微暖灯芯（克制不抢戏）
+          ctx.fillStyle = 'rgba(255, 224, 152, 0.55)';
+          ctx.beginPath();
+          ctx.arc(state.mouseWorld.x, state.mouseWorld.y, 3.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // 10. 主渲染入口
+    // =========================================================================
+    function render() {
+      const pal = PALETTES[cfg.envMode];
+
+      ctx.save();
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+      ctx.clearRect(0, 0, view.width, view.height);
+
+      ctx.translate(
+        view.offsetX + state.shakeX * view.scale,
+        view.offsetY + state.shakeY * view.scale
+      );
+      ctx.scale(view.scale, view.scale);
+
+      drawPaperBackground(pal);
+      drawOuterRiversAndMoat(pal);
+      drawFortressCore(pal);
+      drawRiceFields(pal);
+      drawAcademyWheel(pal);
+      drawIntakeValves(pal);
+      drawWaterGates(pal);
+      drawEnemyWatchtower(pal);
+      drawEnemyBoats(pal);
+      drawNightLanternBodies();
+      drawWavesAndParticles(pal);
+
+      // 顶层大气（海雾 / 中元夜守与克制光标提灯）
+      drawAtmosphereAndCursorLight();
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 11. 交互绑定与主循环
+    // =========================================================================
+    function hitTest(wx, wy) {
+      let hg = -1, hv = -1;
+      for (let i = 0; i < gates.length; i++) {
+        if (Math.hypot(wx - gates[i].x, wy - gates[i].y) <= gates[i].hitR) { hg = i; break; }
+      }
+      if (hg === -1) {
+        for (let i = 0; i < valves.length; i++) {
+          if (Math.hypot(wx - valves[i].x, wy - valves[i].y) <= valves[i].hitR) { hv = i; break; }
+        }
+      }
+      return { hg, hv };
+    }
+
+    function bindEvents() {
+      window.addEventListener('resize', resizeCanvas);
+
+      // 顶部与底部选型按钮
+      const wireSeg = (id, key, onChange) => {
+        const el = document.getElementById(id);
+        el.querySelectorAll('.btn-opt').forEach(btn => {
+          btn.addEventListener('click', () => {
+            el.querySelectorAll('.btn-opt').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            cfg[key] = btn.dataset.val;
+            if (onChange) onChange(btn.dataset.val);
+          });
+        });
+      };
+
+      wireSeg('waterStyleSeg', 'waterStyle', (val) => {
+        document.getElementById('styleDesc').innerHTML = STYLE_NOTES[val];
+      });
+
+      wireSeg('envModeSeg', 'envMode', (val) => {
+        document.body.classList.remove('mode-night', 'mode-fog');
+        if (val === 'night') document.body.classList.add('mode-night');
+        if (val === 'fog') {
+          document.body.classList.add('mode-fog');
+          updateDomainWarpedFogTexture(state.time);
+        }
+      });
+
+      wireSeg('tideModeSeg', 'tide', (val) => {
+        const tide = TIDE_PARAMS[val];
+        const pal = PALETTES[cfg.envMode];
+        spawnTip(0, -68, tide.label, pal.gold);
+      });
+
+      // 零延迟实时鼠标跟踪
+      window.addEventListener('mousemove', e => {
+        const pt = clientToWorld(e.clientX, e.clientY);
+        state.mouseInCanvas = true;
+        state.mouseWorld.x = pt.x;
+        state.mouseWorld.y = pt.y;
+        state.mouseScreen.x = pt.sx;
+        state.mouseScreen.y = pt.sy;
+
+        const { hg, hv } = hitTest(pt.x, pt.y);
+        state.hoverGate = hg;
+        state.hoverValve = hv;
+        canvas.style.cursor = (hg !== -1 || hv !== -1) ? 'pointer' : 'default';
+      });
+
+      window.addEventListener('mouseleave', () => {
+        state.mouseInCanvas = false;
+      });
+
+      canvas.addEventListener('mousedown', e => {
+        if (e.button !== 0) return;
+        const pt = clientToWorld(e.clientX, e.clientY);
+        const { hg, hv } = hitTest(pt.x, pt.y);
+        if (hg !== -1) triggerGateWave(hg);
+        else if (hv !== -1) toggleValve(hv);
+      });
+
+      canvas.addEventListener('touchstart', e => {
+        if (e.touches.length > 0) {
+          const t = e.touches[0];
+          const pt = clientToWorld(t.clientX, t.clientY);
+          state.mouseInCanvas = true;
+          state.mouseWorld.x = pt.x;
+          state.mouseWorld.y = pt.y;
+          const { hg, hv } = hitTest(pt.x, pt.y);
+          if (hg !== -1) { e.preventDefault(); triggerGateWave(hg); }
+          else if (hv !== -1) { e.preventDefault(); toggleValve(hv); }
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchmove', e => {
+        if (e.touches.length > 0) {
+          const t = e.touches[0];
+          const pt = clientToWorld(t.clientX, t.clientY);
+          state.mouseInCanvas = true;
+          state.mouseWorld.x = pt.x;
+          state.mouseWorld.y = pt.y;
+        }
+      }, { passive: true });
+
+      window.addEventListener('keydown', e => {
+        if (e.repeat) return;
+        const c = e.code;
+        if (c === 'KeyW') triggerGateWave(0);
+        else if (c === 'KeyD') triggerGateWave(1);
+        else if (c === 'KeyS') triggerGateWave(2);
+        else if (c === 'KeyA') triggerGateWave(3);
+        else if (c === 'KeyQ') toggleValve(0);
+        else if (c === 'KeyE') toggleValve(1);
+      });
+    }
+
+    let lastTs = 0;
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      lastTs = ts;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    window.onload = function () {
+      paperPatterns.day = bakePaperPattern(PALETTES.day);
+      paperPatterns.fog = bakePaperPattern(PALETTES.fog);
+      paperPatterns.night = bakePaperPattern(PALETTES.night);
+      updateDomainWarpedFogTexture(0);
+      resizeCanvas();
+      bindEvents();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>

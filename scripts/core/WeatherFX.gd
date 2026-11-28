@@ -93,7 +93,10 @@ func _parse_sea(level_data: Dictionary) -> void:
 	_sea_evap_mult = clampf(float(config.get("evap_mult", 0.6)), 0.1, 1.0)
 	_sea_active = _sea_enabled and _sea_mode == "constant"
 	_sea_timer = _sea_cycle
-	if _sea_enabled and _sea_mode == "random":
+	if _sea_enabled and _sea_mode == "dynamic":
+		# 首轮海雾提前到约半周期，避免第 6 关在 22 秒前破门时玩家从未见过雾。
+		_sea_timer = maxf(6.0, _sea_cycle * 0.55)
+	elif _sea_enabled and _sea_mode == "random":
 		_sea_timer = randf_range(_sea_cycle * 0.45, _sea_cycle * 0.8)
 
 
@@ -101,14 +104,14 @@ func _parse_cursor(level_data: Dictionary) -> void:
 	_cursor_enabled = false
 	_cursor_mode = "lantern"
 	_cursor_radius = 128.0
-	_cursor_strength = 0.9
+	_cursor_strength = 0.62
 	var value: Variant = level_data.get("cursor_light", null)
 	if value is Dictionary:
 		var config: Dictionary = value
 		_cursor_enabled = bool(config.get("enabled", true))
 		_cursor_mode = str(config.get("mode", "lantern")).to_lower()
 		_cursor_radius = maxf(48.0, float(config.get("radius", 128.0)))
-		_cursor_strength = clampf(float(config.get("strength", 0.9)), 0.0, 1.2)
+		_cursor_strength = clampf(float(config.get("strength", 0.62)), 0.0, 1.0)
 	elif value is String:
 		_cursor_enabled = true
 		_cursor_mode = str(value).to_lower()
@@ -118,17 +121,15 @@ func _parse_cursor(level_data: Dictionary) -> void:
 	if legacy != "":
 		_cursor_enabled = true
 		_cursor_mode = legacy
-	if _cursor_mode != "subtle" and _cursor_mode != "auto":
-		_cursor_mode = "lantern"
-	if _cursor_mode == "subtle":
-		_cursor_strength = minf(_cursor_strength, 0.14)
-	# 夜关与海雾关默认给一枚提灯，无需每个关卡重复配置。
+	# 旧版 subtle 是白昼的纸面微光；本轮起白昼完全关闭，统一收敛成夜/雾提灯。
+	_cursor_mode = "lantern"
+	# 严格限定：仅夜关，或当前海雾生效时可用。第 2 关等晴天关不配置即无光。
+	if _cursor_enabled and night == null and not _sea_enabled:
+		_cursor_enabled = false
 	if not _cursor_enabled and (night != null or _sea_enabled):
 		_cursor_enabled = true
-		_cursor_mode = "auto" if _sea_enabled else "lantern"
-		_cursor_strength = 0.9
-	if _cursor_mode == "auto":
-		_cursor_strength = 0.9
+	_cursor_radius = clampf(_cursor_radius, 110.0, 160.0)
+	_cursor_strength = clampf(_cursor_strength, 0.50, 0.72)
 
 
 func _build_night_fog(level_data: Dictionary) -> void:
@@ -174,7 +175,12 @@ func is_sea_fog_active() -> bool:
 
 
 func is_cursor_enabled() -> bool:
-	return _cursor_enabled and (_cursor_strength > 0.0001)
+	if not _cursor_enabled or _cursor_strength <= 0.0001:
+		return false
+	if night != null:
+		return true
+	# 海雾关只在雾幕真正起来时提灯；雾散后立刻收回，白昼画面保持纯净。
+	return _sea_enabled and (_sea_active or _sea_visual > 0.035)
 
 
 func get_cursor_radius() -> float:
@@ -186,12 +192,25 @@ func get_cursor_mode() -> String:
 
 
 func get_cursor_strength() -> float:
-	if not _cursor_enabled:
+	## 用于雾幕挖洞与船只显形的强度，不是屏幕加色亮度。
+	if not is_cursor_enabled():
 		return 0.0
-	if _cursor_mode == "auto":
-		# 晴天只留巡望微光，海雾压境时升为真正提灯。
-		return _cursor_strength * (0.18 + 0.82 * _sea_visual)
-	return _cursor_strength
+	if night != null:
+		return _cursor_strength
+	return _cursor_strength * smoothstep(0.0, 0.55, _sea_visual)
+
+
+func get_cursor_glow_alpha() -> float:
+	## 加色辉光极克制：夜关 0.23，海雾 0.09，绝不刷成发白亮球。
+	if night != null:
+		return 0.23
+	if _sea_enabled:
+		return 0.09
+	return 0.0
+
+
+func get_cursor_glow_color() -> Color:
+	return CURSOR_COLOR if night != null else SUBTLE_COLOR
 
 
 func get_sea_visual() -> float:
@@ -294,19 +313,15 @@ func _collect_lights(
 			"power": glow_power,
 			"phase": float(light.get("phase", 0.0)),
 		})
-	# 鼠标提灯不是“实体灯”，只进入雾幕 cursor uniform 与加色辉光。
+	# 鼠标提灯不是“实体灯”，只进入雾幕 cursor uniform 与极克制的加色辉光。
 	if cursor_power > 0.001:
-		var subtle: bool = _cursor_mode == "subtle"
-		var glow_color := SUBTLE_COLOR if subtle else CURSOR_COLOR
-		var glow_alpha := 0.13 if subtle else 0.42
-		# 提灯强度已经包含在雾幕 cursor_power 里；加色层用独立基础透明度，
-		# 否则 subtle 模式的 0.12 会被乘两次，低到几乎看不见。
-		var bloom_power: float = cursor_alpha * (1.0 if subtle else minf(1.0, get_cursor_strength()))
+		var glow_color := get_cursor_glow_color()
+		var glow_alpha := get_cursor_glow_alpha()
 		_bloom_lights.append({
 			"pos": cursor_world,
-			"radius": _cursor_radius * 1.12,
+			"radius": _cursor_radius * 1.06,
 			"color": Color(glow_color.r, glow_color.g, glow_color.b, glow_alpha),
-			"power": bloom_power,
+			"power": cursor_alpha * 0.92,
 			"phase": 0.0,
 		})
 
@@ -350,10 +365,10 @@ func _update_boat_visibility(
 ) -> void:
 	var base_visibility := 1.0
 	if _sea_visual > 0.01:
-		base_visibility = lerpf(1.0, 0.22, _sea_visual)
+		base_visibility = lerpf(1.0, 0.12, _sea_visual)
 	elif night != null:
-		base_visibility = 0.46
-	var cursor_power: float = cursor_alpha * get_cursor_strength() if (cursor_active and is_cursor_enabled()) else 0.0
+		base_visibility = 0.32
+	var cursor_reveal: float = cursor_alpha if (cursor_active and is_cursor_enabled()) else 0.0
 	for boat in boats:
 		if boat == null or not is_instance_valid(boat):
 			continue
@@ -368,9 +383,9 @@ func _update_boat_visibility(
 				continue
 			var power: float = clampf(float(light.get("power", 1.0)), 0.0, 1.0)
 			exposure = maxf(exposure, (1.0 - distance / radius) * power)
-		if cursor_power > 0.001 and _cursor_radius > 1.0:
+		if cursor_reveal > 0.001 and _cursor_radius > 1.0:
 			var cursor_distance: float = boat.position.distance_to(cursor_world)
 			if cursor_distance < _cursor_radius:
-				exposure = maxf(exposure, (1.0 - cursor_distance / _cursor_radius) * minf(1.0, cursor_power))
+				exposure = maxf(exposure, (1.0 - cursor_distance / _cursor_radius) * cursor_reveal)
 		var visibility: float = lerpf(base_visibility, 1.0, clampf(exposure * 1.35, 0.0, 1.0))
 		boat.set_fog_visibility(clampf(visibility, 0.12, 1.0))
