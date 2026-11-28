@@ -7,17 +7,21 @@
 	"night_fog": false,
 	"objective": "闭闸蓄压冲船、引活水润田；敌酋登高窥望时，勿让水田露怯。",
 	"quote": "永昌堡外，东海潮声隐隐；四门之内，百亩稻浪初青。",
-
 	"world": {
 		"width": 1280,
 		"height": 720
 	},
 	"fort": {
-		"center": [640, 372],
-		"half_size": [256, 178],
+		"center": [
+			640,
+			372
+		],
+		"half_size": [
+			256,
+			178
+		],
 		"wall_thickness": 22
 	},
-
 	"tide": {
 		"enabled": false,
 		"phases": [
@@ -25,7 +29,7 @@
 				"id": "normal",
 				"name": "平潮",
 				"tag": "水势均衡",
-				"duration": 22,
+				"duration": 16,
 				"pressure_mult": 1.0,
 				"pour_mult": 1.0,
 				"evap_mult": 1.0,
@@ -35,7 +39,7 @@
 				"id": "high",
 				"name": "涨潮",
 				"tag": "蓄压×1.6 · 防涝",
-				"duration": 20,
+				"duration": 15,
 				"pressure_mult": 1.6,
 				"pour_mult": 1.55,
 				"evap_mult": 0.72,
@@ -45,7 +49,7 @@
 				"id": "low",
 				"name": "落潮",
 				"tag": "蓄压慢 · 易干",
-				"duration": 20,
+				"duration": 15,
 				"pressure_mult": 0.68,
 				"pour_mult": 0.72,
 				"evap_mult": 1.48,
@@ -58,7 +62,7 @@
 		"x": 1048,
 		"y": 168,
 		"first_delay": 12.5,
-		"cooldown": 16.0,
+		"cooldown": 15.5,
 		"warning_duration": 2.5,
 		"sweep_duration": 4.6,
 		"beam_length": 900,
@@ -69,7 +73,7 @@
 		"opening_delay": 0.9,
 		"opening_gate": "gate_east",
 		"opening_type": "skiff",
-		"base_interval": 3.4,
+		"base_interval": 3.5,
 		"min_interval": 1.8,
 		"interval_decay": 0.012,
 		"max_ships": 5,
@@ -81,7 +85,6 @@
 			}
 		]
 	},
-
 	"nodes": [
 		{
 			"id": "gate_north",
@@ -91,7 +94,10 @@
 			"shortcut": "W",
 			"x": 640,
 			"y": 194,
-			"facing": [0, -1],
+			"facing": [
+				0,
+				-1
+			],
 			"enabled": false,
 			"open": false,
 			"pressure": 54,
@@ -105,7 +111,10 @@
 			"shortcut": "D",
 			"x": 896,
 			"y": 372,
-			"facing": [1, 0],
+			"facing": [
+				1,
+				0
+			],
 			"enabled": true,
 			"open": false,
 			"pressure": 80,
@@ -119,7 +128,10 @@
 			"shortcut": "S",
 			"x": 640,
 			"y": 550,
-			"facing": [0, 1],
+			"facing": [
+				0,
+				1
+			],
 			"enabled": false,
 			"open": false,
 			"pressure": 54,
@@ -133,13 +145,15 @@
 			"shortcut": "A",
 			"x": 384,
 			"y": 372,
-			"facing": [-1, 0],
+			"facing": [
+				-1,
+				0
+			],
 			"enabled": true,
 			"open": false,
 			"pressure": 44,
 			"durability": 100
 		},
-
 		{
 			"id": "valve_west",
 			"type": "valve",
@@ -158,26 +172,34 @@
 			"y": 372,
 			"open": true
 		},
-
 		{
 			"id": "field_west",
 			"type": "field",
 			"name": "西畴",
-			"rect": [424, 228, 176, 112],
+			"rect": [
+				424,
+				228,
+				176,
+				112
+			],
 			"moisture": 42,
-			"maturity": 18,
+			"maturity": 24,
 			"fire": 0
 		},
 		{
 			"id": "field_east",
 			"type": "field",
 			"name": "东畴",
-			"rect": [688, 404, 176, 112],
+			"rect": [
+				688,
+				404,
+				176,
+				112
+			],
 			"moisture": 46,
-			"maturity": 22,
+			"maturity": 28,
 			"fire": 0
 		},
-
 		{
 			"id": "academy",
 			"type": "academy",
@@ -187,7 +209,6 @@
 			"charge": 36
 		}
 	],
-
 	"edges": [
 		{
 			"type": "culvert",
@@ -221,13 +242,12 @@
 			"weight": 1.0
 		}
 	],
-
 	"guide": {
 		"intro": "闭闸蓄压至澄蓝，再开闸泄洪；暗渠会自动把高压水送往低压水门。",
 		"steps": [
 			"按 W/A/S/D 或点击水门开合闸门",
 			"按 Q/E 或点击引水闸，为水田引水或闭阀防涝",
-			"留意水压条 45% / 75% 两个刻度，越高开闸越猛"
+			"水压条三段刻度：30% 涌流、55% 急流、80% 狂澜，越高开闸越猛"
 		]
 	}
 }

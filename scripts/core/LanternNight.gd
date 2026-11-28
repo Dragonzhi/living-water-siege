@@ -18,8 +18,18 @@ var _perimeter: float = 1.0
 var _time: float = 0.0
 var _lanterns: Array[Dictionary] = []
 var _shrines: Array[Dictionary] = []
-var _fog_blobs: Array[Dictionary] = []
 var _lantern_world: Array[Vector2] = []
+var _glow_texture: ImageTexture = null
+var _lantern_texture: ImageTexture = null
+var _lantern_baking: bool = false
+
+
+class LanternArt extends Node2D:
+	var night: LanternNight = null
+
+	func _draw() -> void:
+		if night != null:
+			night._draw_lantern_static(self)
 
 
 func setup(p_network: WaterNetwork, night_config: Dictionary, p_fort_rect: Rect2) -> void:
@@ -65,18 +75,90 @@ func setup(p_network: WaterNetwork, night_config: Dictionary, p_fort_rect: Rect2
 			})
 			index += 1
 
-	_fog_blobs.clear()
-	for i in range(34):
-		_fog_blobs.append({
-			"base": Vector2(randf_range(-80.0, 1360.0), randf_range(40.0, 690.0)),
-			"radius": randf_range(70.0, 168.0),
-			"phase": randf_range(0.0, TAU),
-			"speed": randf_range(4.0, 13.0),
-			"alpha": randf_range(0.5, 1.0),
-		})
-
+	_build_glow_texture()
+	call_deferred("_start_lantern_bake")
 	z_index = 36
 	queue_redraw()
+
+
+func _start_lantern_bake() -> void:
+	if _lantern_texture != null or _lantern_baking or not is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_lantern_baking = true
+	var viewport := SubViewport.new()
+	viewport.name = "LanternBakeViewport"
+	viewport.size = Vector2i(256, 256)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.disable_3d = true
+	add_child(viewport)
+	var art := LanternArt.new()
+	art.name = "LanternArt"
+	art.night = self
+	art.position = Vector2(128.0, 128.0)
+	viewport.add_child(art)
+	RenderingServer.frame_post_draw.connect(_on_lantern_bake_done.bind(viewport), CONNECT_ONE_SHOT)
+
+
+func _on_lantern_bake_done(viewport: SubViewport) -> void:
+	_lantern_baking = false
+	if not is_instance_valid(viewport):
+		return
+	var image := viewport.get_texture().get_image()
+	if image != null and not image.is_empty():
+		_lantern_texture = ImageTexture.create_from_image(image)
+	viewport.queue_free()
+	queue_redraw()
+
+
+func _draw_lantern_static(canvas: CanvasItem) -> void:
+	var glow_color := ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.58)
+	_draw_soft_glow_canvas(canvas, Vector2.ZERO, 112.0, glow_color)
+	var petals := PackedVector2Array()
+	for petal_index in range(16):
+		var angle: float = TAU * float(petal_index) / 16.0 - PI * 0.5
+		var petal_radius: float = 9.5 if petal_index % 2 == 0 else 4.6
+		petals.append(Vector2(cos(angle), sin(angle) * 0.72) * petal_radius)
+	canvas.draw_colored_polygon(petals, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.9))
+	canvas.draw_circle(Vector2.ZERO, 2.6, ThemePalette.AMBER_LIGHT)
+	canvas.draw_colored_polygon(
+		DrawKit.ellipse_points(Vector2(0.0, 15.0), 12.0, 5.0, 0.0, 20),
+		ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.16)
+	)
+	var gold_lines := PackedVector2Array()
+	for line_index in range(3):
+		var line_y: float = 12.0 + float(line_index) * 4.6
+		gold_lines.append(Vector2(-9.0, line_y))
+		gold_lines.append(Vector2(9.0, line_y))
+	canvas.draw_multiline(gold_lines, ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.26), 1.3, false)
+
+
+func _build_glow_texture() -> void:
+	if _glow_texture != null:
+		return
+	## 一张 64x64 软光斑，替代 glow_circle 的多层同心圆：
+	## 每盏河灯/香案从十余次 draw_circle 降到 1 次贴图绘制。
+	var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in range(64):
+		for x in range(64):
+			var uv := Vector2((float(x) + 0.5) / 64.0 * 2.0 - 1.0, (float(y) + 0.5) / 64.0 * 2.0 - 1.0)
+			var distance := clampf(uv.length(), 0.0, 1.0)
+			var alpha := pow(1.0 - distance, 1.6)
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+	_glow_texture = ImageTexture.create_from_image(image)
+
+
+func _draw_soft_glow(center: Vector2, radius: float, color: Color) -> void:
+	_draw_soft_glow_canvas(self, center, radius, color)
+
+
+func _draw_soft_glow_canvas(canvas: CanvasItem, center: Vector2, radius: float, color: Color) -> void:
+	if _glow_texture == null or color.a <= 0.001:
+		return
+	var rect := Rect2(center - Vector2(radius, radius), Vector2(radius, radius) * 2.0)
+	canvas.draw_texture_rect(_glow_texture, rect, false, color)
 
 
 func step(delta: float, boats: Array[EnemyBoat]) -> void:
@@ -116,6 +198,7 @@ func step(delta: float, boats: Array[EnemyBoat]) -> void:
 		field.moisture = clampf(field.moisture + 1.5, 0.0, 100.0)
 		field.splash_glow = maxf(field.splash_glow, 0.35)
 		blessing_triggered.emit(str(shrine.get("name", "香火")), field.display_name, incense_charge)
+	# 河灯逐帧漂移与灯火脉动：贴图已预烘，每帧只需十余次贴图绘制。
 	queue_redraw()
 
 
@@ -158,36 +241,8 @@ func _perimeter_point(t: float) -> Vector2:
 func _draw() -> void:
 	if _lanterns.is_empty():
 		return
-	_draw_fog()
 	_draw_lanterns()
 	_draw_shrines()
-
-
-func _draw_fog() -> void:
-	if fog_density <= 0.01:
-		return
-	var center := Vector2(640.0, 372.0)
-	for blob in _fog_blobs:
-		var base: Vector2 = blob["base"]
-		var drift: float = float(blob["speed"])
-		var x: float = fposmod(base.x + _time * drift + sin(_time * 0.23 + float(blob["phase"])) * 22.0, 1440.0) - 80.0
-		var y: float = base.y + sin(_time * 0.31 + float(blob["phase"])) * 10.0
-		var position_now := Vector2(x, y)
-		var edge_factor: float = clampf(position_now.distance_to(center) / 620.0, 0.15, 1.0)
-		var alpha: float = 0.105 * fog_density * float(blob["alpha"]) * edge_factor
-		var radius: float = float(blob["radius"])
-		draw_circle(position_now, radius, Color(0.58, 0.70, 0.78, alpha))
-		draw_circle(position_now + Vector2(radius * 0.34, 4.0), radius * 0.62, Color(0.66, 0.76, 0.82, alpha * 0.7))
-
-	# 护城河上缓慢漂移的低雾带
-	var mist_alpha: float = 0.030 * fog_density
-	var mist_color := Color(0.68, 0.78, 0.84, mist_alpha)
-	for i in range(14):
-		var tx: float = fposmod(_time * 7.0 + float(i) * 92.0, 1460.0) - 90.0
-		draw_circle(Vector2(tx, 154.0 + sin(_time * 0.6 + float(i)) * 7.0), 58.0 + float(i % 3) * 14.0, mist_color)
-		draw_circle(Vector2(1460.0 - tx, 590.0 + sin(_time * 0.54 + float(i) * 1.7) * 8.0), 60.0 + float(i % 4) * 12.0, mist_color)
-		draw_circle(Vector2(344.0 + sin(_time * 0.5 + float(i) * 2.1) * 6.0, fposmod(_time * 5.4 + float(i) * 78.0, 760.0) - 20.0), 52.0 + float(i % 3) * 13.0, mist_color)
-		draw_circle(Vector2(936.0 + sin(_time * 0.46 + float(i) * 1.3) * 7.0, 740.0 - fposmod(_time * 5.8 + float(i) * 84.0, 760.0)), 54.0 + float(i % 3) * 12.0, mist_color)
 
 
 func _draw_lanterns() -> void:
@@ -198,15 +253,20 @@ func _draw_lanterns() -> void:
 		var lantern: Dictionary = _lanterns[i]
 		var radius: float = lantern_radius * float(lantern["radius"])
 		var pulse: float = 0.88 + 0.12 * sin(_time * 2.3 + float(lantern["bob"]))
-		# 缓流带只留一圈极淡的光晕，灯光本体保持小而清楚
-		draw_arc(point, radius, 0.0, TAU, 40, ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.055 * fog_density), 1.0, true)
-		DrawKit.glow_circle(
-			self,
-			point,
-			radius * 0.52,
-			ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.16 * fog_density * pulse),
-			6
-		)
+		if _lantern_texture != null:
+			# 整盏河灯（光晕 + 莲瓣 + 倒影）预烘为一张贴图，每盏 1 次 draw call。
+			var scale_factor: float = (lantern_radius / 108.0) * float(lantern["radius"])
+			var span: float = 256.0 * scale_factor
+			var tint_alpha: float = clampf(0.66 + 0.34 * fog_density, 0.0, 1.0) * pulse
+			draw_texture_rect(
+				_lantern_texture,
+				Rect2(point - Vector2(span, span) * 0.5, Vector2(span, span)),
+				false,
+				Color(1.0, 1.0, 1.0, tint_alpha)
+			)
+			continue
+		# 河灯在夜雾上挖出一圈暖琥珀光晕，灯光本体保持小而清楚
+		_draw_soft_glow(point, radius * 1.04, ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.96 * fog_density * pulse))
 		# 荷灯纸瓣：八瓣莲灯
 		var petals := PackedVector2Array()
 		for petal_index in range(16):
@@ -214,18 +274,19 @@ func _draw_lanterns() -> void:
 			var petal_radius: float = 9.5 if petal_index % 2 == 0 else 4.6
 			petals.append(point + Vector2(cos(angle), sin(angle) * 0.72) * petal_radius)
 		draw_colored_polygon(petals, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.88))
-		petals.append(petals[0])
-		draw_polyline(petals, ThemePalette.with_alpha(ThemePalette.INK, 0.55), 1.0, true)
-		draw_circle(point, 3.4, ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.5))
-		draw_circle(point, 1.8, ThemePalette.AMBER_LIGHT)
-		# 水面倒影
-		draw_line(
-			point + Vector2(0.0, 9.0),
-			point + Vector2(sin(_time * 2.8 + float(lantern["bob"])) * 3.0, 21.0),
-			ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.30),
-			1.3,
-			true
+		draw_circle(point, 2.6, ThemePalette.AMBER_LIGHT)
+		# 水面倒影：柔和椭圆光池 + 三笔摇曳金线
+		draw_colored_polygon(
+			DrawKit.ellipse_points(point + Vector2(0.0, 15.0), 12.0, 5.0, 0.0, 20),
+			ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.14 * pulse)
 		)
+		var gold_lines := PackedVector2Array()
+		for line_index in range(3):
+			var drift: float = sin(_time * 2.5 + float(lantern["bob"]) + float(line_index) * 0.9) * 4.0
+			var line_y: float = point.y + 12.0 + float(line_index) * 4.6
+			gold_lines.append(Vector2(point.x - 9.0 + drift, line_y))
+			gold_lines.append(Vector2(point.x + 9.0 + drift, line_y))
+		draw_multiline(gold_lines, ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.27), 1.3, false)
 
 
 func _draw_shrines() -> void:
@@ -233,6 +294,13 @@ func _draw_shrines() -> void:
 		var pos: Vector2 = shrine["pos"]
 		var timer: float = float(shrine["timer"])
 		var fresh: float = clampf(1.0 - timer / incense_interval, 0.0, 1.0)
+		var pulse: float = 0.75 + 0.25 * sin(_time * 2.2 + float(shrine["phase"]))
+		# 路祭香案在雾中透出暖金光池
+		_draw_soft_glow(pos + Vector2(0.0, -3.0), 62.0, ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.76 * fog_density * pulse))
+		draw_colored_polygon(
+			DrawKit.ellipse_points(pos + Vector2(0.0, 7.0), 18.0, 6.8, 0.0, 20),
+			ThemePalette.with_alpha(ThemePalette.NIGHT_LANTERN, 0.10 * pulse)
+		)
 		# 香炉
 		draw_circle(pos + Vector2(0.0, 5.0), 9.0, ThemePalette.with_alpha(ThemePalette.INK, 0.3))
 		draw_rect(Rect2(pos.x - 7.0, pos.y, 14.0, 9.0), ThemePalette.with_alpha(ThemePalette.WOOD_DARK, 0.9))

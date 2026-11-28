@@ -10,6 +10,72 @@ var network: WaterNetwork = null
 var level_data: Dictionary = {}
 var fort_rect: Rect2 = Rect2()
 var playfield_bounds: Rect2 = Rect2()
+var river_bounds: Rect2 = Rect2()
+
+class StaticWorldArt extends Node2D:
+	var loader: LevelLoader = null
+
+	func _draw() -> void:
+		if loader != null:
+			# 一次性烘焙：宣纸底纹、城内地坪、护城河静态渠床、城内暗渠与城墙敌台。
+			# 运行时只剩波光、水纹与角色层，静态地形每帧 1 张纹理。
+			loader._draw_static_ground(self)
+			loader._draw_static_moat(self)
+			loader._draw_static_canal_bed(self)
+			loader._draw_culvert_ring_static(self)
+			loader._draw_walls(self)
+			loader._draw_towers(self)
+			loader._draw_tower_actor_static(self)
+
+
+class BaseArt extends Node2D:
+	var loader: LevelLoader = null
+
+	func _draw() -> void:
+		if loader != null:
+			loader._draw_base_layer(self)
+
+
+class MoatArt extends Node2D:
+	var loader: LevelLoader = null
+
+	func _draw() -> void:
+		if loader != null:
+			loader._draw_moat_and_waves(self)
+
+
+class CanalArt extends Node2D:
+	var loader: LevelLoader = null
+
+	func _draw() -> void:
+		if loader != null:
+			loader._draw_canals(self)
+
+
+class WorldArt extends Node2D:
+	var loader: LevelLoader = null
+
+	func _draw() -> void:
+		if loader != null:
+			loader._draw_world_layer(self)
+
+
+class WorldFxArt extends Node2D:
+	var loader: LevelLoader = null
+
+	func _draw() -> void:
+		if loader != null:
+			loader._draw_culvert_ring(self)
+			loader._draw_transfers(self)
+
+
+class ReedArt extends Node2D:
+	var loader: LevelLoader = null
+
+	func _draw() -> void:
+		if loader != null:
+			loader._draw_reeds(self)
+
 
 var gate_views: Dictionary = {}
 var valve_views: Dictionary = {}
@@ -26,26 +92,93 @@ var _tide_phase: StringName = &""
 var _tide_enabled: bool = false
 var _water_layers: Array[Dictionary] = []
 var _water_edges: Array[Line2D] = []
+var _water_edge_points: PackedVector2Array = PackedVector2Array()
 var _transfer_glows: Array[PulseGlow] = []
 var _hover_key: String = ""
 var _hovered: Dictionary = {}
-var _fibers: Array[Vector4] = []
-var _speckles: Array[Vector3] = []
 var _font_sans: Font
+var _static_world_texture: ImageTexture = null
+var _static_world_baking: bool = false
 var _font_serif: Font
+var _base_art: BaseArt = null
+var _moat_art: MoatArt = null
+var _canal_art: CanalArt = null
+var _world_art: WorldArt = null
+var _world_fx_art: WorldFxArt = null
+var _reed_art: ReedArt = null
+var _canal_image: Image = null
+var _canal_texture: ImageTexture = null
+var _canal_last_west: float = -999.0
+var _canal_last_east: float = -999.0
+var _touch_hit_scale: float = 1.0
 
 
 func _ready() -> void:
 	_font_sans = ThemePalette.sans_font()
 	_font_serif = ThemePalette.serif_font()
-	_build_paper_texture()
+	_build_canal_texture()
+	_ensure_art_layers()
+
+
+func _build_canal_texture() -> void:
+	## 城内横渠的压差渐变用一张 128×1 贴图表达，替代 14 段 draw_rect。
+	## 只在压力变化超过 0.5% 时重写像素，避免 GradientTexture2D 每帧重建。
+	_canal_image = Image.create(128, 1, false, Image.FORMAT_RGBA8)
+	for x in range(128):
+		_canal_image.set_pixel(x, 0, ThemePalette.WATER_LOW)
+	_canal_texture = ImageTexture.create_from_image(_canal_image)
+
+
+func _ensure_art_layers() -> void:
+	## 静态地形拆层：每层命令只在关卡载入/烘焙完成时重建一次；
+	## 只有护城河波光、渠道流水、暗渠流光与芦苇逐帧重绘。
+	if _base_art != null:
+		return
+	_base_art = BaseArt.new()
+	_base_art.name = "BaseArt"
+	_base_art.loader = self
+	_base_art.z_index = 0
+	add_child(_base_art)
+	_moat_art = MoatArt.new()
+	_moat_art.name = "MoatArt"
+	_moat_art.loader = self
+	_moat_art.z_index = 6
+	add_child(_moat_art)
+	# FortArt 的地坪与夜靛罩层已并入静态世界贴图，不再单独逐帧绘制。
+	_canal_art = CanalArt.new()
+	_canal_art.name = "CanalArt"
+	_canal_art.loader = self
+	_canal_art.z_index = 3
+	add_child(_canal_art)
+	_world_art = WorldArt.new()
+	_world_art.name = "WorldArt"
+	_world_art.loader = self
+	_world_art.z_index = 4
+	add_child(_world_art)
+	_world_fx_art = WorldFxArt.new()
+	_world_fx_art.name = "WorldFxArt"
+	_world_fx_art.loader = self
+	_world_fx_art.z_index = 4
+	add_child(_world_fx_art)
+	_reed_art = ReedArt.new()
+	_reed_art.name = "ReedArt"
+	_reed_art.loader = self
+	_reed_art.z_index = 4
+	add_child(_reed_art)
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	_update_water_surfaces()
 	_update_transfer_glows()
-	queue_redraw()
+	if _moat_art != null:
+		_moat_art.queue_redraw()
+	if _canal_art != null:
+		_canal_art.queue_redraw()
+	if _world_fx_art != null:
+		_world_fx_art.queue_redraw()
+	if _reed_art != null:
+		_reed_art.queue_redraw()
 
 
 func load_level(path: String) -> bool:
@@ -73,8 +206,71 @@ func load_level(path: String) -> bool:
 	_build_views()
 	_build_water_surfaces()
 	_build_night_ambience()
-	queue_redraw()
+	_static_world_texture = null
+	call_deferred("_start_static_world_bake")
+	_ensure_art_layers()
+	_refresh_all_layers()
 	return true
+
+
+func _refresh_all_layers() -> void:
+	if _base_art != null:
+		_base_art.queue_redraw()
+	if _moat_art != null:
+		_moat_art.queue_redraw()
+	if _canal_art != null:
+		_canal_art.queue_redraw()
+	if _world_art != null:
+		_world_art.queue_redraw()
+	if _world_fx_art != null:
+		_world_fx_art.queue_redraw()
+	if _reed_art != null:
+		_reed_art.queue_redraw()
+
+
+func _start_static_world_bake() -> void:
+	if _static_world_texture != null or _static_world_baking or not is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_static_world_baking = true
+	var bake_scale := 1.5
+	var viewport := SubViewport.new()
+	viewport.name = "StaticWorldBakeViewport"
+	viewport.size = Vector2i(int(network.world_size.x * bake_scale), int(network.world_size.y * bake_scale))
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.disable_3d = true
+	add_child(viewport)
+	var art := StaticWorldArt.new()
+	art.name = "StaticWorldArt"
+	art.loader = self
+	art.scale = Vector2(bake_scale, bake_scale)
+	viewport.add_child(art)
+	RenderingServer.frame_post_draw.connect(_on_static_world_bake_done.bind(viewport), CONNECT_ONE_SHOT)
+
+
+func _on_static_world_bake_done(viewport: SubViewport) -> void:
+	_static_world_baking = false
+	if not is_instance_valid(viewport):
+		return
+	var image := viewport.get_texture().get_image()
+	if image != null and not image.is_empty():
+		_static_world_texture = ImageTexture.create_from_image(image)
+	viewport.queue_free()
+	if watchtower_view != null:
+		watchtower_view.set_world_baked(true)
+	if _world_art != null:
+		_world_art.queue_redraw()
+
+
+func _draw_tower_actor_static(canvas: CanvasItem) -> void:
+	if watchtower_view == null:
+		return
+	canvas.draw_set_transform(watchtower_view.position, 0.0, Vector2.ONE)
+	watchtower_view._draw_tower_body(canvas)
+	watchtower_view._draw_tower_ring_static(canvas)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _clear_actors() -> void:
@@ -156,6 +352,8 @@ func _rebuild_playfield_bounds() -> void:
 			)
 			bounds = bounds.merge(Rect2(tower_position - Vector2(76.0, 82.0), Vector2(152.0, 164.0)))
 	playfield_bounds = bounds
+	# 外河道再向外延展 900px，常规 16:9 / 21:9 屏幕内不会看到硬切末端。
+	river_bounds = bounds.grow(900.0)
 
 
 func get_night_layer() -> LanternNight:
@@ -225,41 +423,34 @@ func _build_water_surfaces() -> void:
 	var west := _find_horizontal_gate(-1.0)
 	var east := _find_horizontal_gate(1.0)
 	var center := network.fort_center
-	var world := network.world_size
-	var north_edge: float = minf(0.0, playfield_bounds.position.y)
-	var south_edge: float = maxf(world.y, playfield_bounds.end.y)
 	var gap := 64.0
 	var half_wall: float = network.wall_thickness * 0.5
-	var band: float = gap - half_wall
 
 	if west != null and east != null:
-		_add_water_surface(
-			Rect2(west.position.x, center.y - 19.0, east.position.x - west.position.x, 38.0),
-			Vector2.RIGHT,
-			&"canal"
-		)
+		# 城内横渠由 CanalArt 的压差渐变贴图与流向水纹绘制，不再叠一层 Shader 水席。
 		_add_water_edge(Vector2(west.position.x, center.y - 19.0), Vector2(east.position.x, center.y - 19.0))
 		_add_water_edge(Vector2(west.position.x, center.y + 19.0), Vector2(east.position.x, center.y + 19.0))
 
+	# 护城河合并为一张环形水席：城内矩形在 Shader 内 discard，
+	# 保留完整环形水面与动态波光，同时减少 3 个 Shader 断点。
+	var moat_rect := Rect2(
+		fort_rect.position - Vector2(gap, gap),
+		fort_rect.size + Vector2(gap * 2.0, gap * 2.0)
+	)
+	var moat_hole := fort_rect.grow(half_wall)
 	_add_water_surface(
-		Rect2(fort_rect.position.x + 22.0, fort_rect.position.y - gap, fort_rect.size.x - 44.0, band),
+		moat_rect,
 		Vector2.RIGHT,
-		&"moat"
-	)
-	_add_water_surface(
-		Rect2(fort_rect.position.x + 22.0, fort_rect.end.y + half_wall, fort_rect.size.x - 44.0, band),
-		Vector2.RIGHT,
-		&"moat"
-	)
-	_add_water_surface(
-		Rect2(fort_rect.position.x - gap, fort_rect.position.y + 22.0, band, fort_rect.size.y - 44.0),
-		Vector2.DOWN,
-		&"moat"
-	)
-	_add_water_surface(
-		Rect2(fort_rect.end.x + half_wall, fort_rect.position.y + 22.0, band, fort_rect.size.y - 44.0),
-		Vector2.DOWN,
-		&"moat"
+		&"moat",
+		Vector4.ZERO,
+		0.0,
+		5,
+		Vector4(
+			moat_hole.position.x - moat_rect.position.x,
+			moat_hole.position.y - moat_rect.position.y,
+			moat_hole.size.x,
+			moat_hole.size.y
+		)
 	)
 
 	_add_water_edge(
@@ -296,36 +487,44 @@ func _build_water_surfaces() -> void:
 	)
 
 	_add_water_surface(
-		Rect2(0.0, center.y - 34.0, fort_rect.position.x - gap, 68.0),
+		Rect2(river_bounds.position.x, center.y - 34.0, fort_rect.position.x - gap - river_bounds.position.x, 68.0),
 		Vector2.RIGHT,
-		&"approach"
+		&"approach",
+		Vector4(0.0, 0.0, 1.0, 0.0),
+		1.0
 	)
 	_add_water_surface(
-		Rect2(fort_rect.end.x + gap, center.y - 34.0, world.x - (fort_rect.end.x + gap), 68.0),
+		Rect2(fort_rect.end.x + gap, center.y - 34.0, river_bounds.end.x - (fort_rect.end.x + gap), 68.0),
 		Vector2.RIGHT,
-		&"approach"
+		&"approach",
+		Vector4(0.0, 0.0, 0.0, 1.0),
+		1.0
 	)
 	_add_water_surface(
-		Rect2(center.x - 34.0, north_edge, 68.0, fort_rect.position.y - gap - north_edge),
+		Rect2(center.x - 34.0, river_bounds.position.y, 68.0, fort_rect.position.y - gap - river_bounds.position.y),
 		Vector2.DOWN,
-		&"approach"
+		&"approach",
+		Vector4(1.0, 0.0, 0.0, 0.0),
+		1.0
 	)
 	_add_water_surface(
-		Rect2(center.x - 34.0, fort_rect.end.y + gap, 68.0, south_edge - (fort_rect.end.y + gap)),
+		Rect2(center.x - 34.0, fort_rect.end.y + gap, 68.0, river_bounds.end.y - (fort_rect.end.y + gap)),
 		Vector2.DOWN,
-		&"approach"
+		&"approach",
+		Vector4(0.0, 1.0, 0.0, 0.0),
+		1.0
 	)
-	_add_water_edge(Vector2(0.0, center.y - 34.0), Vector2(fort_rect.position.x - gap, center.y - 34.0))
-	_add_water_edge(Vector2(0.0, center.y + 34.0), Vector2(fort_rect.position.x - gap, center.y + 34.0))
-	_add_water_edge(Vector2(fort_rect.end.x + gap, center.y - 34.0), Vector2(world.x, center.y - 34.0))
-	_add_water_edge(Vector2(fort_rect.end.x + gap, center.y + 34.0), Vector2(world.x, center.y + 34.0))
-	_add_water_edge(Vector2(center.x - 34.0, north_edge), Vector2(center.x - 34.0, fort_rect.position.y - gap))
-	_add_water_edge(Vector2(center.x + 34.0, north_edge), Vector2(center.x + 34.0, fort_rect.position.y - gap))
-	_add_water_edge(Vector2(center.x - 34.0, fort_rect.end.y + gap), Vector2(center.x - 34.0, south_edge))
-	_add_water_edge(Vector2(center.x + 34.0, fort_rect.end.y + gap), Vector2(center.x + 34.0, south_edge))
 
 
-func _add_water_surface(rect: Rect2, flow_dir: Vector2, kind: StringName) -> void:
+func _add_water_surface(
+	rect: Rect2,
+	flow_dir: Vector2,
+	kind: StringName,
+	fade_mask: Vector4 = Vector4.ZERO,
+	shore_strength: float = 0.0,
+	z_index: int = 5,
+	hole_rect: Vector4 = Vector4(-1.0, -1.0, 0.0, 0.0)
+) -> void:
 	if rect.size.x <= 3.0 or rect.size.y <= 3.0:
 		return
 	var node := ColorRect.new()
@@ -333,7 +532,7 @@ func _add_water_surface(rect: Rect2, flow_dir: Vector2, kind: StringName) -> voi
 	node.size = rect.size
 	node.color = Color.WHITE
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	node.z_index = 5
+	node.z_index = z_index
 	var shader_material := ShaderMaterial.new()
 	shader_material.shader = WATER_SHADER
 	shader_material.set_shader_parameter("rect_size", rect.size)
@@ -341,6 +540,16 @@ func _add_water_surface(rect: Rect2, flow_dir: Vector2, kind: StringName) -> voi
 	shader_material.set_shader_parameter("low_color", ThemePalette.WATER_LOW)
 	shader_material.set_shader_parameter("high_color", ThemePalette.WATER_HIGH)
 	shader_material.set_shader_parameter("foam_color", ThemePalette.WATER_FOAM)
+	shader_material.set_shader_parameter("fade_mask", fade_mask)
+	shader_material.set_shader_parameter("end_fade_length", 0.26)
+	shader_material.set_shader_parameter("shore_strength", shore_strength)
+	var bank_foam := 0.38
+	if kind == &"moat":
+		bank_foam = 0.72
+	elif kind == &"approach":
+		bank_foam = 1.0
+	shader_material.set_shader_parameter("bank_foam_strength", bank_foam)
+	shader_material.set_shader_parameter("hole_rect", hole_rect)
 	node.material = shader_material
 	add_child(node)
 	_water_layers.append({
@@ -351,14 +560,9 @@ func _add_water_surface(rect: Rect2, flow_dir: Vector2, kind: StringName) -> voi
 
 
 func _add_water_edge(from_point: Vector2, to_point: Vector2) -> void:
-	var line := Line2D.new()
-	line.points = PackedVector2Array([from_point, to_point])
-	line.width = 1.8
-	line.default_color = ThemePalette.INK
-	line.antialiased = true
-	line.z_index = 6
-	add_child(line)
-	_water_edges.append(line)
+	## 河道墨边只存端点，MoatArt 用一条 draw_multiline 一次画完。
+	_water_edge_points.append(from_point)
+	_water_edge_points.append(to_point)
 
 
 func _clear_water_surfaces() -> void:
@@ -367,10 +571,8 @@ func _clear_water_surfaces() -> void:
 		if node != null and is_instance_valid(node):
 			node.queue_free()
 	_water_layers.clear()
-	for edge in _water_edges:
-		if edge != null and is_instance_valid(edge):
-			edge.queue_free()
 	_water_edges.clear()
+	_water_edge_points.clear()
 	for glow in _transfer_glows:
 		if glow != null and is_instance_valid(glow):
 			glow.queue_free()
@@ -384,17 +586,18 @@ func _update_water_surfaces() -> void:
 	var tide_speed: float = 0.0
 	if _tide_enabled:
 		if _tide_phase == &"high":
-			tide_speed = 0.35
+			tide_speed = 1.0
 		elif _tide_phase == &"low":
-			tide_speed = -0.16
+			tide_speed = -0.42
 	for layer in _water_layers:
 		var shader_material: ShaderMaterial = layer.get("material")
 		var kind: StringName = layer.get("kind", &"moat")
 		var pressure := average_pressure
 		var speed := 0.55 + average_pressure * 1.4
 		if kind != &"canal":
-			pressure = clampf(0.20 + tide_speed * 0.32, 0.0, 1.0)
-			speed = 0.26 + maxf(tide_speed, 0.0) * 0.7
+			# 潮位直接驱动水色、流速与贴岸浪沫宽度，涨落要一眼可辨。
+			pressure = clampf(0.20 + tide_speed * 0.30, 0.0, 1.0)
+			speed = 0.26 + maxf(tide_speed, 0.0) * 1.05
 		if shader_material != null:
 			shader_material.set_shader_parameter("pressure", pressure)
 			shader_material.set_shader_parameter("flow_speed", speed)
@@ -432,28 +635,35 @@ func set_tide_visual(moat_offset: float, phase_id: StringName, enabled: bool) ->
 	_tide_moat_offset = moat_offset
 	_tide_phase = phase_id
 	_tide_enabled = enabled
-	queue_redraw()
+	# 潮位只影响护城河层；波光本身逐帧重绘。
+	if _moat_art != null:
+		_moat_art.queue_redraw()
 
 
 # ---------------------------------------------------------------------------
 # 交互查询
 # ---------------------------------------------------------------------------
+func set_touch_hit_scale(value: float) -> void:
+	_touch_hit_scale = clampf(value, 1.0, 1.5)
+
+
 func hit_test(world_position: Vector2) -> Dictionary:
 	if network == null:
 		return {}
+	var scale := _touch_hit_scale
 	for valve_id in network.valve_order:
 		var valve_view := get_valve_view(valve_id)
-		if valve_view != null and world_position.distance_to(valve_view.position) <= valve_view.get_hit_radius():
+		if valve_view != null and world_position.distance_to(valve_view.position) <= valve_view.get_hit_radius() * scale:
 			return {"type": "valve", "id": valve_id}
 	if academy_view != null and network.academy != null:
-		if world_position.distance_to(academy_view.position) <= academy_view.get_hit_radius():
+		if world_position.distance_to(academy_view.position) <= academy_view.get_hit_radius() * scale:
 			return {"type": "academy", "id": network.academy.id}
 	for gate_id in network.gate_order:
 		var gate_view := get_gate_view(gate_id)
 		if gate_view == null or gate_view.gate == null or not gate_view.gate.enabled:
 			continue
 		var local := world_position - gate_view.position
-		if local.length() <= gate_view.get_hit_radius() or gate_view.get_nameplate_rect().grow(4.0).has_point(local):
+		if local.length() <= gate_view.get_hit_radius() * scale or gate_view.get_nameplate_rect().grow(4.0 * scale).has_point(local):
 			return {"type": "gate", "id": gate_id}
 	return {}
 
@@ -515,69 +725,102 @@ func get_field_view(field_id: StringName) -> RiceField:
 # ---------------------------------------------------------------------------
 # 沙盘渲染
 # ---------------------------------------------------------------------------
-func _draw() -> void:
+func _draw_base_layer(canvas: CanvasItem) -> void:
 	if network == null:
 		return
 	var world := Rect2(Vector2.ZERO, network.world_size)
-	draw_rect(world, ThemePalette.PAPER)
-	_draw_paper_fibers(world)
-	_draw_ink_wash()
-	_draw_contours()
-	_draw_moat_and_waves()
-	_draw_fort_ground()
-	_draw_canals()
-	_draw_culvert_ring()
-	_draw_walls()
-	_draw_towers()
-	_draw_transfers()
-	_draw_reeds()
-	_draw_scene_stamp()
+	var night := network.theme_mode == &"lantern_night"
+	var background := river_bounds if river_bounds.size.x > 1.0 else world
+	# 宣纸大底只需一条满铺矩形；纸纤维、墨晕、等高线与城体都已并入静态世界贴图。
+	canvas.draw_rect(background, Color("#101A28") if night else ThemePalette.PAPER)
+	if _static_world_texture == null:
+		# 烘焙完成前的过渡帧：先按旧分层绘制，避免地面短暂空缺。
+		_draw_ink_wash(canvas)
+		_draw_contours(canvas)
+		_draw_fort_ground(canvas)
+		if network.theme_mode == &"lantern_night":
+			canvas.draw_rect(fort_rect.grow(-1.0), Color(0.055, 0.094, 0.149, 0.82))
 
 
-func _build_paper_texture() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 19490731
-	_fibers.clear()
-	_speckles.clear()
-	for i in range(170):
-		_fibers.append(Vector4(
-			rng.randf_range(0.0, 1280.0),
-			rng.randf_range(0.0, 720.0),
-			rng.randf_range(6.0, 28.0),
-			rng.randf_range(-0.35, 0.35)
-		))
-	for i in range(110):
-		_speckles.append(Vector3(
-			rng.randf_range(0.0, 1280.0),
-			rng.randf_range(0.0, 720.0),
-			rng.randf_range(0.5, 1.3)
-		))
+func _draw_static_ground(canvas: CanvasItem) -> void:
+	## 静态世界烘焙顺序：纸面墨晕 → 等高线 → 城内地坪 → 夜靛罩层。
+	_draw_ink_wash(canvas)
+	_draw_contours(canvas)
+	_draw_fort_ground(canvas)
+	if network != null and network.theme_mode == &"lantern_night":
+		canvas.draw_rect(fort_rect.grow(-1.0), Color(0.055, 0.094, 0.149, 0.82))
 
 
-func _draw_paper_fibers(world: Rect2) -> void:
-	for f in _fibers:
-		var start := Vector2(f.x, f.y)
-		var dir := Vector2(cos(f.w), sin(f.w))
-		draw_line(start, start + dir * f.z, ThemePalette.ink_alpha(0.035), 1.0, true)
-	for s in _speckles:
-		draw_circle(Vector2(s.x, s.y), s.z, ThemePalette.ink_alpha(0.05))
+func _draw_static_moat(canvas: CanvasItem) -> void:
+	## 护城河与四向来水道的静态渠床；波光与潮痕留给 MoatArt 逐帧。
+	var moat_pad: float = 64.0 + _tide_moat_offset
+	var moat := Rect2(
+		fort_rect.position - Vector2(moat_pad, moat_pad),
+		fort_rect.size + Vector2(moat_pad * 2.0, moat_pad * 2.0)
+	)
+	var bank := moat.grow(9.0)
+
+	# 水面由合并后的环形 Shader 水席绘制；静态层只留纸色外岸与内岸压边。
+	DrawKit.fill(canvas, bank, ThemePalette.PAPER_SHADE, 26.0, ThemePalette.ink_alpha(0.22), 1.4)
+	DrawKit.fill(canvas, fort_rect.grow(4.0), Color.TRANSPARENT, 10.0, ThemePalette.with_alpha(ThemePalette.WALL_SIDE, 0.65), 2.0)
 
 
-func _draw_ink_wash() -> void:
+func _draw_static_canal_bed(canvas: CanvasItem) -> void:
+	## 城内横渠的渠床与墨边；动态压差水色仍由 CanalArt 的 128×1 纹理绘制。
+	var west_gate := _find_horizontal_gate(-1.0)
+	var east_gate := _find_horizontal_gate(1.0)
+	if west_gate == null or east_gate == null:
+		return
+	var x0: float = west_gate.position.x + 2.0
+	var x1: float = east_gate.position.x - 2.0
+	var canal_y: float = network.fort_center.y
+	var width := 38.0
+	canvas.draw_rect(
+		Rect2(x0, canal_y - width * 0.5 - 1.0, x1 - x0, width + 2.0),
+		ThemePalette.WATER_DEEP
+	)
+	canvas.draw_line(
+		Vector2(x0, canal_y - width * 0.5),
+		Vector2(x1, canal_y - width * 0.5),
+		ThemePalette.INK,
+		1.8,
+		true
+	)
+	canvas.draw_line(
+		Vector2(x0, canal_y + width * 0.5),
+		Vector2(x1, canal_y + width * 0.5),
+		ThemePalette.INK,
+		1.8,
+		true
+	)
+
+
+func _draw_world_layer(canvas: CanvasItem) -> void:
+	if network == null:
+		return
+	if _static_world_texture != null:
+		canvas.draw_texture_rect(_static_world_texture, Rect2(Vector2.ZERO, network.world_size), false)
+	else:
+		_draw_walls(canvas)
+		_draw_towers(canvas)
+
+
+func _draw_ink_wash(canvas: CanvasItem) -> void:
 	var wash_color := ThemePalette.ink_alpha(0.017)
-	draw_circle(Vector2(90.0, 90.0), 240.0, wash_color)
-	draw_circle(Vector2(1210.0, 120.0), 220.0, wash_color)
-	draw_circle(Vector2(80.0, 650.0), 260.0, wash_color)
-	draw_circle(Vector2(1190.0, 650.0), 250.0, wash_color)
+	canvas.draw_circle(Vector2(90.0, 90.0), 240.0, wash_color)
+	canvas.draw_circle(Vector2(1210.0, 120.0), 220.0, wash_color)
+	canvas.draw_circle(Vector2(80.0, 650.0), 260.0, wash_color)
+	canvas.draw_circle(Vector2(1190.0, 650.0), 250.0, wash_color)
 
 
-func _draw_contours() -> void:
+func _draw_contours(canvas: CanvasItem) -> void:
 	var groups := [
 		{"center": Vector2(92.0, 602.0), "rx": 156.0, "ry": 96.0, "rot": -0.18},
 		{"center": Vector2(1194.0, 626.0), "rx": 150.0, "ry": 90.0, "rot": 0.2},
 		{"center": Vector2(116.0, 112.0), "rx": 138.0, "ry": 82.0, "rot": 0.14},
 		{"center": Vector2(1150.0, 96.0), "rx": 168.0, "ry": 102.0, "rot": -0.15},
 	]
+	var contour_segments := PackedVector2Array()
 	for group in groups:
 		var center: Vector2 = group["center"]
 		var rx: float = group["rx"]
@@ -586,13 +829,16 @@ func _draw_contours() -> void:
 		for k in range(1, 4):
 			var factor: float = 0.46 + float(k) * 0.23
 			var points := DrawKit.ellipse_points(center, rx * factor, ry * factor, rot, 48)
-			draw_polyline(points, ThemePalette.ink_alpha(0.052), 1.2, true)
+			for i in range(points.size() - 1):
+				contour_segments.append(points[i])
+				contour_segments.append(points[i + 1])
+	canvas.draw_multiline(contour_segments, ThemePalette.ink_alpha(0.052), 1.2, true)
 
 	# 远山塔影：仅作宣纸留白里的景深，不参与玩法
 	var pagoda := Vector2(1078.0, 156.0)
 	var tower_color := ThemePalette.ink_alpha(0.085)
-	draw_rect(Rect2(pagoda.x - 11.0, pagoda.y, 22.0, 3.0), tower_color)
-	draw_line(Vector2(pagoda.x, pagoda.y - 22.0), Vector2(pagoda.x, pagoda.y), tower_color, 1.4, true)
+	canvas.draw_rect(Rect2(pagoda.x - 11.0, pagoda.y, 22.0, 3.0), tower_color)
+	canvas.draw_line(Vector2(pagoda.x, pagoda.y - 22.0), Vector2(pagoda.x, pagoda.y), tower_color, 1.4, true)
 	for i in range(3):
 		var y: float = pagoda.y - 4.0 - float(i) * 6.0
 		var half: float = 10.0 - float(i) * 2.2
@@ -602,44 +848,29 @@ func _draw_contours() -> void:
 			Vector2(pagoda.x + half, y),
 			Vector2(pagoda.x, y + 1.5),
 		])
-		draw_colored_polygon(roof, tower_color)
-	draw_line(Vector2(pagoda.x, pagoda.y - 29.0), Vector2(pagoda.x, pagoda.y - 23.0), tower_color, 1.2, true)
+		canvas.draw_colored_polygon(roof, tower_color)
+	canvas.draw_line(Vector2(pagoda.x, pagoda.y - 29.0), Vector2(pagoda.x, pagoda.y - 23.0), tower_color, 1.2, true)
 
 
-func _draw_moat_and_waves() -> void:
-	var center := network.fort_center
-	var channel_width := 68.0
-	var north_edge: float = minf(0.0, playfield_bounds.position.y)
-	var south_edge: float = maxf(network.world_size.y, playfield_bounds.end.y)
-	var h_channel := Rect2(0.0, center.y - channel_width * 0.5, network.world_size.x, channel_width)
-	var v_channel := Rect2(center.x - channel_width * 0.5, north_edge, channel_width, south_edge - north_edge)
+func _draw_moat_and_waves(canvas: CanvasItem) -> void:
 	var moat_pad: float = 64.0 + _tide_moat_offset
 	var moat := Rect2(
 		fort_rect.position - Vector2(moat_pad, moat_pad),
 		fort_rect.size + Vector2(moat_pad * 2.0, moat_pad * 2.0)
 	)
-	var bank := moat.grow(9.0)
 
-	var moat_color := ThemePalette.WATER_DEEP
+	# 渠床、岸线、内岸压边已并入静态世界贴图；这里只画动态波光与潮痕。
+	if _static_world_texture == null:
+		_draw_static_moat(canvas)
 	var wave_speed := 18.0
 	var wave_gain := 1.0
 	if _tide_enabled:
 		if _tide_phase == &"high":
-			moat_color = ThemePalette.WATER_DEEP.lerp(ThemePalette.WATER_LOW, 0.6)
-			wave_speed = 32.0
-			wave_gain = 1.45
+			wave_speed = 44.0
+			wave_gain = 1.62
 		elif _tide_phase == &"low":
-			moat_color = ThemePalette.WATER_DEEP.darkened(0.26)
-			wave_speed = 11.0
-			wave_gain = 0.68
-
-	DrawKit.fill(self, bank, ThemePalette.PAPER_SHADE, 26.0, ThemePalette.ink_alpha(0.22), 1.4)
-	draw_rect(h_channel, moat_color)
-	draw_rect(v_channel, moat_color)
-	DrawKit.fill(self, moat, moat_color, 24.0, ThemePalette.INK, 2.0)
-
-	# 护城河内侧石岸
-	DrawKit.fill(self, fort_rect.grow(4.0), Color.TRANSPARENT, 10.0, ThemePalette.with_alpha(ThemePalette.WALL_SIDE, 0.65), 2.0)
+			wave_speed = 8.0
+			wave_gain = 0.56
 
 	# 水面波光：上下左右四条护城河带
 	var shift: float = fposmod(_time * wave_speed, 62.0)
@@ -647,40 +878,43 @@ func _draw_moat_and_waves() -> void:
 	var color_soft := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.07 * wave_gain)
 	var band_top: float = moat.position.y + 18.0
 	var band_bottom: float = moat.end.y - 18.0
+	var bright_waves := PackedVector2Array()
+	var soft_waves := PackedVector2Array()
 	var x := moat.position.x + 28.0
 	while x < moat.end.x - 28.0:
 		var wobble: float = sin(_time * 1.5 + x * 0.03) * 2.0
-		draw_line(Vector2(x + shift * 0.4, band_top + wobble), Vector2(x + shift * 0.4 + 16.0, band_top + wobble), color, 1.3, true)
-		draw_line(Vector2(x - shift * 0.25, band_bottom - wobble), Vector2(x - shift * 0.25 + 13.0, band_bottom - wobble), color_soft, 1.1, true)
+		bright_waves.append(Vector2(x + shift * 0.4, band_top + wobble))
+		bright_waves.append(Vector2(x + shift * 0.4 + 16.0, band_top + wobble))
+		soft_waves.append(Vector2(x - shift * 0.25, band_bottom - wobble))
+		soft_waves.append(Vector2(x - shift * 0.25 + 13.0, band_bottom - wobble))
 		x += 56.0
 	var y := moat.position.y + 30.0
 	while y < moat.end.y - 30.0:
 		var wobble2: float = sin(_time * 1.4 + y * 0.035) * 1.6
-		draw_line(Vector2(moat.position.x + 18.0, y + shift * 0.3 + wobble2), Vector2(moat.position.x + 18.0, y + shift * 0.3 + 13.0), color_soft, 1.1, true)
-		draw_line(Vector2(moat.end.x - 18.0, y - shift * 0.22 - wobble2), Vector2(moat.end.x - 18.0, y - shift * 0.22 + 12.0), color, 1.3, true)
+		soft_waves.append(Vector2(moat.position.x + 18.0, y + shift * 0.3 + wobble2))
+		soft_waves.append(Vector2(moat.position.x + 18.0, y + shift * 0.3 + wobble2 + 13.0))
+		bright_waves.append(Vector2(moat.end.x - 18.0, y - shift * 0.22 - wobble2))
+		bright_waves.append(Vector2(moat.end.x - 18.0, y - shift * 0.22 - wobble2 + 12.0))
 		y += 52.0
+	if not bright_waves.is_empty():
+		canvas.draw_multiline(bright_waves, color, 1.3, false)
+	if not soft_waves.is_empty():
+		canvas.draw_multiline(soft_waves, color_soft, 1.1, false)
 
-	# 四条外水道边缘淡淡的潮痕
-	var edge_color := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.1)
-	draw_line(Vector2(0.0, h_channel.position.y), Vector2(moat.position.x, h_channel.position.y), edge_color, 1.0, true)
-	draw_line(Vector2(0.0, h_channel.end.y), Vector2(moat.position.x, h_channel.end.y), edge_color, 1.0, true)
-	draw_line(Vector2(moat.end.x, h_channel.position.y), Vector2(network.world_size.x, h_channel.position.y), edge_color, 1.0, true)
-	draw_line(Vector2(moat.end.x, h_channel.end.y), Vector2(network.world_size.x, h_channel.end.y), edge_color, 1.0, true)
-	draw_line(Vector2(v_channel.position.x, north_edge), Vector2(v_channel.position.x, moat.position.y), edge_color, 1.0, true)
-	draw_line(Vector2(v_channel.end.x, north_edge), Vector2(v_channel.end.x, moat.position.y), edge_color, 1.0, true)
-	draw_line(Vector2(v_channel.position.x, moat.end.y), Vector2(v_channel.position.x, south_edge), edge_color, 1.0, true)
-	draw_line(Vector2(v_channel.end.x, moat.end.y), Vector2(v_channel.end.x, south_edge), edge_color, 1.0, true)
+	# 河道墨边合并为一条多段线（替代 10 个 Line2D 节点）。
+	if not _water_edge_points.is_empty():
+		canvas.draw_multiline(_water_edge_points, ThemePalette.INK, 1.8, true)
 
 
-func _draw_fort_ground() -> void:
+func _draw_fort_ground(canvas: CanvasItem) -> void:
 	DrawKit.fill(
-		self,
+		canvas,
 		Rect2(fort_rect.position + Vector2(13.0, 17.0), fort_rect.size),
 		ThemePalette.SHADOW,
 		10.0
 	)
 	DrawKit.slab(
-		self,
+		canvas,
 		fort_rect,
 		ThemePalette.PAPER_DEEP,
 		ThemePalette.PAPER_SHADE,
@@ -690,24 +924,28 @@ func _draw_fort_ground() -> void:
 		Vector2.ZERO,
 		Color(0.0, 0.0, 0.0, 0.0)
 	)
-	DrawKit.fill(self, fort_rect, Color.TRANSPARENT, 9.0, ThemePalette.INK, 2.0)
-	DrawKit.fill(self, fort_rect.grow(-17.0), Color.TRANSPARENT, 6.0, ThemePalette.with_alpha(ThemePalette.PAPER_SHADE, 0.8), 1.4)
+	DrawKit.fill(canvas, fort_rect, Color.TRANSPARENT, 9.0, ThemePalette.INK, 2.0)
+	DrawKit.fill(canvas, fort_rect.grow(-17.0), Color.TRANSPARENT, 6.0, ThemePalette.with_alpha(ThemePalette.PAPER_SHADE, 0.8), 1.4)
 
-	# 青石板缝
-	var grid_color := ThemePalette.ink_alpha(0.045)
+	# 青石板缝合并为一次 draw_multiline
+	var grid := PackedVector2Array()
 	for gx in range(int(fort_rect.position.x + 44.0), int(fort_rect.end.x), 44):
-		draw_line(Vector2(float(gx), fort_rect.position.y + 8.0), Vector2(float(gx), fort_rect.end.y - 8.0), grid_color, 1.0)
+		grid.append(Vector2(float(gx), fort_rect.position.y + 8.0))
+		grid.append(Vector2(float(gx), fort_rect.end.y - 8.0))
 	for gy in range(int(fort_rect.position.y + 44.0), int(fort_rect.end.y), 44):
-		draw_line(Vector2(fort_rect.position.x + 8.0, float(gy)), Vector2(fort_rect.end.x - 8.0, float(gy)), grid_color, 1.0)
+		grid.append(Vector2(fort_rect.position.x + 8.0, float(gy)))
+		grid.append(Vector2(fort_rect.end.x - 8.0, float(gy)))
+	if not grid.is_empty():
+		canvas.draw_multiline(grid, ThemePalette.ink_alpha(0.045), 1.0, false)
 
 	# 旧石渍
 	for i in range(6):
 		var px: float = fort_rect.position.x + 70.0 + float((i * 97) % 420)
 		var py: float = fort_rect.position.y + 56.0 + float((i * 61) % 250)
-		draw_circle(Vector2(px, py), 12.0 + float(i % 3) * 7.0, ThemePalette.with_alpha(ThemePalette.PAPER_SHADE, 0.12))
+		canvas.draw_circle(Vector2(px, py), 12.0 + float(i % 3) * 7.0, ThemePalette.with_alpha(ThemePalette.PAPER_SHADE, 0.12))
 
 
-func _draw_canals() -> void:
+func _draw_canals(canvas: CanvasItem) -> void:
 	var west_gate := _find_horizontal_gate(-1.0)
 	var east_gate := _find_horizontal_gate(1.0)
 	var avg_pressure := network.get_average_pressure()
@@ -717,99 +955,77 @@ func _draw_canals() -> void:
 		var x1: float = east_gate.position.x - 2.0
 		var canal_y: float = network.fort_center.y
 		var width := 38.0
-		var segments := 14
-		for i in range(segments):
-			var t0: float = float(i) / float(segments)
-			var t1: float = float(i + 1) / float(segments)
-			var pressure: float = lerpf(west_gate.pressure, east_gate.pressure, (t0 + t1) * 0.5)
-			var seg_x0: float = lerpf(x0, x1, t0)
-			var seg_x1: float = lerpf(x0, x1, t1)
-			draw_rect(
-				Rect2(seg_x0, canal_y - width * 0.5, seg_x1 - seg_x0 + 0.6, width),
-				ThemePalette.water_color(pressure)
-			)
-		draw_line(
-			Vector2(x0, canal_y - width * 0.5),
-			Vector2(x1, canal_y - width * 0.5),
-			ThemePalette.INK,
-			1.8,
-			true
+		# 压差渐变贴图只在压力变化超过 0.5% 时重写 128 个像素。
+		if (
+			absf(west_gate.pressure - _canal_last_west) > 0.5
+			or absf(east_gate.pressure - _canal_last_east) > 0.5
+			or _canal_last_west < -900.0
+		):
+			_canal_last_west = west_gate.pressure
+			_canal_last_east = east_gate.pressure
+			var west_color := ThemePalette.water_color(west_gate.pressure)
+			var east_color := ThemePalette.water_color(east_gate.pressure)
+			for px in range(128):
+				_canal_image.set_pixel(px, 0, west_color.lerp(east_color, float(px) / 127.0))
+			_canal_texture.update(_canal_image)
+		canvas.draw_texture_rect(
+			_canal_texture,
+			Rect2(x0, canal_y - width * 0.5, x1 - x0, width),
+			false
 		)
-		draw_line(
-			Vector2(x0, canal_y + width * 0.5),
-			Vector2(x1, canal_y + width * 0.5),
-			ThemePalette.INK,
-			1.8,
-			true
-		)
-		draw_line(
-			Vector2(x0, canal_y - width * 0.5 + 3.0),
-			Vector2(x1, canal_y - width * 0.5 + 3.0),
-			ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.18),
-			1.0,
-			true
-		)
-		_draw_canal_flow(x0, x1, canal_y, avg_pressure)
+		# 渠床与墨边已烘进静态世界贴图；这里只保留压差水色与流向水纹。
+		_draw_canal_flow(canvas, x0, x1, canal_y, avg_pressure)
 
-	# 引水支渠：从引水闸斜/直连到水田
-	for edge in network.get_canal_edges():
-		var valve := network.get_valve(edge.from_id)
-		var field := network.get_field(edge.to_id)
-		if valve == null or field == null:
-			continue
-		var supply: float = network.get_valve_supply(valve.id) if valve.is_open else 0.0
-		var water: Color = ThemePalette.water_color(supply) if valve.is_open else ThemePalette.WATER_LOW.darkened(0.58)
-		var start: Vector2 = valve.position
-		var target: Vector2 = field.center()
-		draw_line(start, target, ThemePalette.INK, 23.0, true)
-		draw_line(start, target, water, 19.0, true)
-		if valve.is_open:
-			draw_line(start, target, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.18), 1.6, true)
-			var direction := (target - start).normalized()
-			for i in range(3):
-				var t: float = fposmod(_time * (0.35 + supply / 140.0) + float(i) / 3.0, 1.0)
-				var pos := start.lerp(target, t)
-				draw_circle(pos, 1.6, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.55))
+	# 引水支渠不再在此层斜向绘制：改由 IntakeValve.BranchArt 画垂直/水平直连短渠，
+	# 层级低于田埂与阀体，避免斜线压边与 L 形折弯。
 
 
-func _draw_canal_flow(x0: float, x1: float, canal_y: float, avg_pressure: float) -> void:
+func _draw_canal_flow(canvas: CanvasItem, x0: float, x1: float, canal_y: float, avg_pressure: float) -> void:
 	var center_x: float = network.fort_center.x
 	var speed: float = 0.12 + avg_pressure / 100.0 * 0.4
 	var alpha: float = 0.22 + avg_pressure / 100.0 * 0.26
+	var segments := PackedVector2Array()
+	var colors := PackedColorArray()
 	for i in range(6):
 		var t: float = fposmod(_time * speed + float(i) / 6.0, 1.0)
 		var fade: float = sin(t * PI)
 		var west_x: float = lerpf(x0 + 12.0, center_x - 40.0, t)
 		var east_x: float = lerpf(x1 - 12.0, center_x + 40.0, t)
 		var row: float = canal_y + (-7.0 if i % 2 == 0 else 7.0)
-		draw_line(
-			Vector2(west_x, row),
-			Vector2(west_x + 11.0, row),
-			ThemePalette.with_alpha(ThemePalette.WATER_FOAM, alpha * fade),
-			1.5,
-			true
-		)
-		draw_line(
-			Vector2(east_x, row),
-			Vector2(east_x - 11.0, row),
-			ThemePalette.with_alpha(ThemePalette.WATER_FOAM, alpha * fade),
-			1.5,
-			true
-		)
+		var line_color := ThemePalette.with_alpha(ThemePalette.WATER_FOAM, alpha * fade)
+		segments.append(Vector2(west_x, row))
+		segments.append(Vector2(west_x + 11.0, row))
+		colors.append(line_color)
+		segments.append(Vector2(east_x, row))
+		segments.append(Vector2(east_x - 11.0, row))
+		colors.append(line_color)
+	if not segments.is_empty():
+		canvas.draw_multiline_colors(segments, colors, 1.5, false)
 
 
-func _draw_culvert_ring() -> void:
+func _draw_culvert_ring_static(canvas: CanvasItem) -> void:
+	## 暗渠环路与单向箭头是静态提示，烘进世界贴图，空闲时 0 draw call。
 	var path := network.get_culvert_ring_path()
 	if path.size() < 2:
 		return
-	draw_polyline(path, ThemePalette.ink_alpha(0.09), 7.0, true)
-	var active := network.get_transfers().size() > 0
-	var color := ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.62) if active else ThemePalette.ink_alpha(0.3)
-	DrawKit.dashed_polyline(self, path, color, 2.0 if active else 1.5, 9.0 if active else 7.0, 6.0, -_time * (42.0 if active else 16.0))
-	_draw_one_way_arrows(active)
+	canvas.draw_polyline(path, ThemePalette.ink_alpha(0.09), 7.0, true)
+	DrawKit.dashed_polyline(canvas, path, ThemePalette.ink_alpha(0.3), 1.5, 7.0, 6.0, 0.0)
+	_draw_one_way_arrows(canvas, false)
 
 
-func _draw_one_way_arrows(active: bool) -> void:
+func _draw_culvert_ring(canvas: CanvasItem) -> void:
+	if network.get_transfers().is_empty():
+		return
+	# 只有暗渠真的有水在传压时才画流动虚线；静态环路已烘入世界贴图。
+	var path := network.get_culvert_ring_path()
+	if path.size() < 2:
+		return
+	var color := ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.62)
+	DrawKit.dashed_polyline(canvas, path, color, 2.0, 9.0, 6.0, -_time * 42.0)
+	_draw_one_way_arrows(canvas, true)
+
+
+func _draw_one_way_arrows(canvas: CanvasItem, active: bool) -> void:
 	for edge in network.get_culvert_edges():
 		if edge.bidirectional:
 			continue
@@ -829,10 +1045,10 @@ func _draw_one_way_arrows(active: bool) -> void:
 				point - direction * 4.0 + perpendicular * 4.2,
 				point - direction * 4.0 - perpendicular * 4.2,
 			])
-			draw_colored_polygon(arrow, arrow_color)
+			canvas.draw_colored_polygon(arrow, arrow_color)
 
 
-func _draw_walls() -> void:
+func _draw_walls(canvas: CanvasItem) -> void:
 	var thickness: float = network.wall_thickness
 	var top_y: float = fort_rect.position.y
 	var bottom_y: float = fort_rect.end.y
@@ -842,11 +1058,13 @@ func _draw_walls() -> void:
 	# 南北墙（横）
 	for interval in _horizontal_wall_intervals(top_y):
 		_draw_wall_segment(
+			canvas,
 			Rect2(interval.x, top_y - thickness * 0.5, interval.y - interval.x, thickness),
 			true
 		)
 	for interval in _horizontal_wall_intervals(bottom_y):
 		_draw_wall_segment(
+			canvas,
 			Rect2(interval.x, bottom_y - thickness * 0.5, interval.y - interval.x, thickness),
 			true
 		)
@@ -854,19 +1072,21 @@ func _draw_walls() -> void:
 	# 东西墙（竖）
 	for interval in _vertical_wall_intervals(left_x):
 		_draw_wall_segment(
+			canvas,
 			Rect2(left_x - thickness * 0.5, interval.x, thickness, interval.y - interval.x),
 			false
 		)
 	for interval in _vertical_wall_intervals(right_x):
 		_draw_wall_segment(
+			canvas,
 			Rect2(right_x - thickness * 0.5, interval.x, thickness, interval.y - interval.x),
 			false
 		)
 
 
-func _draw_wall_segment(rect: Rect2, horizontal: bool) -> void:
+func _draw_wall_segment(canvas: CanvasItem, rect: Rect2, horizontal: bool) -> void:
 	DrawKit.slab(
-		self,
+		canvas,
 		rect,
 		ThemePalette.WALL_TOP,
 		ThemePalette.WALL_SIDE,
@@ -876,30 +1096,36 @@ func _draw_wall_segment(rect: Rect2, horizontal: bool) -> void:
 		Vector2(7.0, 9.0)
 	)
 
-	# 垛口：沿外缘的浅色小砖块
-	for x in range(int(rect.position.x + 5.0), int(rect.end.x) - 10, 26):
-		var crenel := Rect2(float(x), rect.position.y + 2.5, 12.0, 4.5)
-		draw_rect(crenel, ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.62))
-		draw_rect(crenel, ThemePalette.with_alpha(ThemePalette.INK, 0.4), false, 0.8)
-	for y in range(int(rect.position.y + 5.0), int(rect.end.y) - 10, 26):
-		var crenel_v := Rect2(rect.position.x + 2.5, float(y), 4.5, 12.0)
-		draw_rect(crenel_v, ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.62))
-		draw_rect(crenel_v, ThemePalette.with_alpha(ThemePalette.INK, 0.4), false, 0.8)
-
-	# 砖缝
+	# 垛口与砖缝合并为 draw_multiline，避免每块砖各发一次 draw call。
+	var crenels := PackedVector2Array()
+	var seams := PackedVector2Array()
 	if horizontal:
+		for x in range(int(rect.position.x + 5.0), int(rect.end.x) - 10, 26):
+			var cy: float = rect.position.y + 4.75
+			crenels.append(Vector2(float(x), cy))
+			crenels.append(Vector2(float(x) + 12.0, cy))
 		for x in range(int(rect.position.x + 12.0), int(rect.end.x), 34):
-			draw_line(Vector2(float(x), rect.position.y + 3.0), Vector2(float(x), rect.end.y - 3.0), ThemePalette.ink_alpha(0.13), 1.0)
+			seams.append(Vector2(float(x), rect.position.y + 3.0))
+			seams.append(Vector2(float(x), rect.end.y - 3.0))
 	else:
+		for y in range(int(rect.position.y + 5.0), int(rect.end.y) - 10, 26):
+			var cx: float = rect.position.x + 4.75
+			crenels.append(Vector2(cx, float(y)))
+			crenels.append(Vector2(cx, float(y) + 12.0))
 		for y in range(int(rect.position.y + 12.0), int(rect.end.y), 34):
-			draw_line(Vector2(rect.position.x + 3.0, float(y)), Vector2(rect.end.x - 3.0, float(y)), ThemePalette.ink_alpha(0.13), 1.0)
+			seams.append(Vector2(rect.position.x + 3.0, float(y)))
+			seams.append(Vector2(rect.end.x - 3.0, float(y)))
+	if not crenels.is_empty():
+		canvas.draw_multiline(crenels, ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.62), 4.5, false)
+	if not seams.is_empty():
+		canvas.draw_multiline(seams, ThemePalette.ink_alpha(0.13), 1.0, false)
 
 	# 内缘阴影
 	var inner_color := ThemePalette.with_alpha(ThemePalette.INK, 0.28)
 	if horizontal:
-		draw_line(Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.end.y), inner_color, 2.0, true)
+		canvas.draw_line(Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.end.y), inner_color, 2.0, true)
 	else:
-		draw_line(Vector2(rect.position.x, rect.position.y), Vector2(rect.position.x, rect.end.y), inner_color, 2.0, true)
+		canvas.draw_line(Vector2(rect.position.x, rect.position.y), Vector2(rect.position.x, rect.end.y), inner_color, 2.0, true)
 
 
 func _horizontal_wall_intervals(side_y: float) -> Array[Vector2]:
@@ -944,7 +1170,7 @@ func _vertical_wall_intervals(side_x: float) -> Array[Vector2]:
 	return intervals
 
 
-func _draw_towers() -> void:
+func _draw_towers(canvas: CanvasItem) -> void:
 	var corners: Array[Vector2] = [
 		fort_rect.position,
 		Vector2(fort_rect.end.x, fort_rect.position.y),
@@ -954,7 +1180,7 @@ func _draw_towers() -> void:
 	for corner in corners:
 		var rect := Rect2(corner - Vector2(19.0, 19.0), Vector2(38.0, 38.0))
 		DrawKit.slab(
-			self,
+			canvas,
 			rect,
 			ThemePalette.WALL_TOP.lightened(0.08),
 			ThemePalette.WALL_SIDE,
@@ -964,16 +1190,16 @@ func _draw_towers() -> void:
 			Vector2(6.0, 8.0)
 		)
 		var inner := rect.grow(-8.0)
-		draw_rect(inner, ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.25))
-		draw_rect(inner, ThemePalette.ink_alpha(0.4), false, 1.0)
-		draw_line(inner.position, inner.end, ThemePalette.ink_alpha(0.3), 1.0)
-		draw_line(Vector2(inner.end.x, inner.position.y), Vector2(inner.position.x, inner.end.y), ThemePalette.ink_alpha(0.3), 1.0)
+		canvas.draw_rect(inner, ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.25))
+		canvas.draw_rect(inner, ThemePalette.ink_alpha(0.4), false, 1.0)
+		canvas.draw_line(inner.position, inner.end, ThemePalette.ink_alpha(0.3), 1.0)
+		canvas.draw_line(Vector2(inner.end.x, inner.position.y), Vector2(inner.position.x, inner.end.y), ThemePalette.ink_alpha(0.3), 1.0)
 		var lamp := corner + Vector2(0.0, -6.0)
-		draw_circle(lamp, 5.0, ThemePalette.with_alpha(ThemePalette.AMBER, 0.2))
-		draw_circle(lamp, 2.0, ThemePalette.AMBER)
+		canvas.draw_circle(lamp, 5.0, ThemePalette.with_alpha(ThemePalette.AMBER, 0.2))
+		canvas.draw_circle(lamp, 2.0, ThemePalette.AMBER)
 
 
-func _draw_transfers() -> void:
+func _draw_transfers(canvas: CanvasItem) -> void:
 	var transfers := network.get_transfers()
 	for transfer_value in transfers:
 		var transfer: WaterNetwork.Transfer = transfer_value
@@ -983,42 +1209,31 @@ func _draw_transfers() -> void:
 			if trail_p < 0.0:
 				break
 			var trail_point := DrawKit.sample_polyline(transfer.path, trail_p)
-			draw_circle(
+			canvas.draw_circle(
 				trail_point,
 				5.5 - float(i) * 0.9,
 				ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.26 - float(i) * 0.045)
 			)
-		DrawKit.glow_circle(self, point, 22.0, ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.46), 4)
-		draw_circle(point, 4.6, ThemePalette.WATER_FOAM)
-		draw_circle(point, 2.2, Color.WHITE)
-		draw_arc(point, 10.0 + sin(_time * 18.0) * 1.5, 0.0, TAU, 20, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.7), 1.4, true)
+		DrawKit.glow_circle(canvas, point, 22.0, ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.46), 4)
+		canvas.draw_circle(point, 4.6, ThemePalette.WATER_FOAM)
+		canvas.draw_circle(point, 2.2, Color.WHITE)
+		canvas.draw_arc(point, 10.0 + sin(_time * 18.0) * 1.5, 0.0, TAU, 20, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.7), 1.4, true)
 
 
-func _draw_reeds() -> void:
+func _draw_reeds(canvas: CanvasItem) -> void:
 	var clusters: Array[Vector2] = [
 		Vector2(292.0, 640.0),
 		Vector2(1006.0, 646.0),
 		Vector2(282.0, 92.0),
 	]
+	var reed_lines := PackedVector2Array()
 	for cluster in clusters:
 		for i in range(4):
 			var base := cluster + Vector2(float(i) * 5.0 - 7.0, 0.0)
 			var sway: float = sin(_time * 2.2 + float(i) * 1.7) * 2.2
-			draw_line(base, base + Vector2(sway, -14.0 - float(i % 2) * 5.0), ThemePalette.with_alpha(ThemePalette.JADE, 0.4), 1.2, true)
-
-
-func _draw_scene_stamp() -> void:
-	var seal_rect := Rect2(1104.0, 620.0, 40.0, 40.0)
-	DrawKit.seal(self, _font_serif, seal_rect, "永", ThemePalette.CRIMSON, 20)
-	DrawKit.vertical_text(
-		self,
-		_font_serif,
-		Vector2(1164.0, 612.0),
-		"永昌堡",
-		14,
-		ThemePalette.ink_alpha(0.55),
-		1.0
-	)
+			reed_lines.append(base)
+			reed_lines.append(base + Vector2(sway, -14.0 - float(i % 2) * 5.0))
+	canvas.draw_multiline(reed_lines, ThemePalette.with_alpha(ThemePalette.JADE, 0.4), 1.2, true)
 
 
 func _find_horizontal_gate(direction: float) -> WaterNetwork.Gate:

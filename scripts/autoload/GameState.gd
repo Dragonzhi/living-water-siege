@@ -13,6 +13,7 @@ var settings: Dictionary = {
 	"muted": false,
 	"reduced_motion": false,
 	"fullscreen": false,
+	"key_hint_mode": "auto",
 }
 var last_error: String = ""
 
@@ -133,10 +134,18 @@ func next_level_id(level_id: String) -> String:
 
 
 func ensure_unlocks() -> void:
-	## 旧存档或手工修改存档后，按通关记录补齐后续关卡解锁。
+	## 评委友好：主菜单默认开放全部 6 关与无尽守望，通关记录只用于盖「已守」印。
 	var changed := false
 	if not unlocked_levels.has("level_01"):
 		unlocked_levels.push_front("level_01")
+		changed = true
+	for entry in LevelCatalog.story_levels():
+		var level_id := str(entry.get("id", ""))
+		if level_id != "" and not unlocked_levels.has(level_id):
+			unlocked_levels.append(level_id)
+			changed = true
+	if not unlocked_levels.has("endless"):
+		unlocked_levels.append("endless")
 		changed = true
 	for completed in completed_levels.duplicate():
 		var next_id := LevelCatalog.next_id(str(completed))

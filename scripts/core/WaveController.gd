@@ -5,19 +5,24 @@ extends Node
 
 signal spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: bool)
 signal tide_changed(phase: Dictionary)
+signal tide_warning(next_phase: Dictionary, seconds_left: float)
 signal wave_changed(wave_number: int)
+
+const TIDE_DURATION_MIN: float = 14.0
+const TIDE_DURATION_MAX: float = 16.0
+const TIDE_WARNING_TIME: float = 3.0
 
 const DEFAULT_TIDE_PHASES := [
 	{
-		"id": "normal", "name": "平潮", "tag": "水势均衡", "duration": 22.0,
+		"id": "normal", "name": "平潮", "tag": "水势均衡", "duration": 15.0,
 		"pressure_mult": 1.0, "pour_mult": 1.0, "evap_mult": 1.0, "moat_offset": 0.0,
 	},
 	{
-		"id": "high", "name": "涨潮", "tag": "蓄压×1.6 · 防涝", "duration": 20.0,
+		"id": "high", "name": "涨潮", "tag": "蓄压×1.6 · 防涝", "duration": 14.0,
 		"pressure_mult": 1.6, "pour_mult": 1.55, "evap_mult": 0.72, "moat_offset": 7.0,
 	},
 	{
-		"id": "low", "name": "落潮", "tag": "蓄压慢 · 易干", "duration": 20.0,
+		"id": "low", "name": "落潮", "tag": "蓄压慢 · 易干", "duration": 15.0,
 		"pressure_mult": 0.68, "pour_mult": 0.72, "evap_mult": 1.48, "moat_offset": -6.0,
 	},
 ]
@@ -49,6 +54,8 @@ var tide_phases: Array = []
 var tide_index: int = 0
 var tide_timer: float = 0.0
 var current_phase: Dictionary = {}
+var _next_phase: Dictionary = {}
+var _tide_warned: bool = false
 
 var _rng := RandomNumberGenerator.new()
 
@@ -82,8 +89,10 @@ func setup(p_network: WaterNetwork, level_data: Dictionary) -> void:
 	if tide_phases.is_empty():
 		tide_phases = DEFAULT_TIDE_PHASES.duplicate(true)
 	tide_index = 0
+	_tide_warned = false
 	current_phase = _parse_phase(tide_phases[0])
-	tide_timer = float(current_phase.get("duration", 22.0))
+	_next_phase = _parse_phase(tide_phases[1 % maxi(1, tide_phases.size())]) if tide_phases.size() > 1 else current_phase.duplicate(true)
+	tide_timer = float(current_phase.get("duration", 15.0))
 	if tide_enabled and network != null:
 		network.set_tide(
 			float(current_phase.get("pressure_mult", 1.0)),
@@ -145,9 +154,13 @@ func _step_tide(delta: float) -> void:
 	if not tide_enabled and not tide_debug:
 		return
 	tide_timer -= delta
+	if tide_timer <= TIDE_WARNING_TIME and not _tide_warned:
+		_tide_warned = true
+		tide_warning.emit(_peek_next_phase(), maxf(0.0, tide_timer))
 	if tide_timer > 0.0:
 		return
 	tide_index = (tide_index + 1) % maxi(1, tide_phases.size())
+	_tide_warned = false
 	_apply_current_phase()
 	tide_changed.emit(current_phase)
 
@@ -156,13 +169,24 @@ func _apply_current_phase() -> void:
 	if tide_phases.is_empty():
 		return
 	current_phase = _parse_phase(tide_phases[tide_index])
-	tide_timer = float(current_phase.get("duration", 22.0))
+	var next_index: int = (tide_index + 1) % tide_phases.size()
+	_next_phase = _parse_phase(tide_phases[next_index]) if tide_phases.size() > 1 else current_phase.duplicate(true)
+	tide_timer = float(current_phase.get("duration", 15.0))
 	if network != null:
 		network.set_tide(
 			float(current_phase.get("pressure_mult", 1.0)),
 			float(current_phase.get("pour_mult", 1.0)),
 			float(current_phase.get("evap_mult", 1.0))
 		)
+
+
+func _peek_next_phase() -> Dictionary:
+	if not _next_phase.is_empty():
+		return _next_phase
+	if tide_phases.is_empty():
+		return DEFAULT_TIDE_PHASES[1].duplicate(true)
+	var next_index: int = (tide_index + 1) % tide_phases.size()
+	return _parse_phase(tide_phases[next_index])
 
 
 func request_raid(gate_id: StringName) -> void:
@@ -186,7 +210,8 @@ func get_wave_number() -> int:
 
 func get_tide_snapshot() -> Dictionary:
 	var enabled := tide_enabled or tide_debug
-	var duration: float = maxf(0.1, float(current_phase.get("duration", 22.0)))
+	var duration: float = maxf(0.1, float(current_phase.get("duration", 15.0)))
+	var next_phase := _peek_next_phase()
 	return {
 		"enabled": enabled,
 		"debug": tide_debug,
@@ -197,12 +222,17 @@ func get_tide_snapshot() -> Dictionary:
 		"duration": duration,
 		"ratio": clampf(tide_timer / duration, 0.0, 1.0) if enabled else 0.0,
 		"moat_offset": float(current_phase.get("moat_offset", 0.0)) if enabled else 0.0,
+		"warning": enabled and tide_timer <= TIDE_WARNING_TIME,
+		"next_id": StringName(str(next_phase.get("id", "high"))),
+		"next_name": str(next_phase.get("name", "涨潮")),
+		"next_tag": str(next_phase.get("tag", "")),
 	}
 
 
 func debug_advance_tide() -> Dictionary:
 	tide_debug = true
 	tide_index = (tide_index + 1) % maxi(1, tide_phases.size())
+	_tide_warned = false
 	_apply_current_phase()
 	tide_changed.emit(current_phase)
 	return get_tide_snapshot()
@@ -254,7 +284,7 @@ func _parse_phase(value: Variant) -> Dictionary:
 		"id": str(entry.get("id", "normal")),
 		"name": str(entry.get("name", "平潮")),
 		"tag": str(entry.get("tag", "水势均衡")),
-		"duration": maxf(0.1, float(entry.get("duration", 22.0))),
+		"duration": clampf(float(entry.get("duration", 15.0)), TIDE_DURATION_MIN, TIDE_DURATION_MAX),
 		"pressure_mult": float(entry.get("pressure_mult", 1.0)),
 		"pour_mult": float(entry.get("pour_mult", 1.0)),
 		"evap_mult": float(entry.get("evap_mult", 1.0)),

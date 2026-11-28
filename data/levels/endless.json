@@ -23,7 +23,7 @@
 		"enabled": true,
 		"phases": [
 			{
-				"id": "normal", "name": "平潮", "tag": "水势均衡", "duration": 18,
+				"id": "normal", "name": "平潮", "tag": "水势均衡", "duration": 16,
 				"pressure_mult": 1.0, "pour_mult": 1.0, "evap_mult": 1.0, "moat_offset": 0
 			},
 			{

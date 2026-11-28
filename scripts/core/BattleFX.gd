@@ -59,10 +59,18 @@ var _time: float = 0.0
 var _font_sans: Font
 var _font_serif: Font
 var _particle_texture: ImageTexture = null
+var _vfx_root: Node2D = null
 
 
 func _ready() -> void:
 	z_index = 60
+	# 战场粒子统一挂在这个世界空间容器下，绝不进 HUD CanvasLayer。
+	_vfx_root = Node2D.new()
+	_vfx_root.name = "WorldVFX"
+	_vfx_root.z_index = 0
+	# 运行时新增的粒子必须退出物理插值，避免首帧用 (0,0) 重置换算。
+	_vfx_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_vfx_root)
 	_font_sans = ThemePalette.sans_font()
 	_font_serif = ThemePalette.serif_font()
 	_build_particle_texture()
@@ -285,7 +293,10 @@ func _emit_cpu_particles(
 	particles.lifetime = maxf(0.05, lifetime)
 	particles.explosiveness = 1.0
 	particles.randomness = 0.45
-	particles.local_coords = false
+	particles.local_coords = true
+	# 运行时挂载的粒子必须退出物理插值：否则首帧会用 (0,0) 的重置变换采样，
+	# 一次性爆发全部落在屏幕左上角。位置在 add_child 之后显式写入。
+	particles.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	particles.texture = _particle_texture
 	particles.direction = Vector2.UP
 	particles.spread = spread
@@ -306,8 +317,12 @@ func _emit_cpu_particles(
 	])
 	particles.color_ramp = gradient
 	particles.z_index = 0
-	add_child(particles)
+	# 先入世界容器，再显式写 global_position；父节点始终是 GamePlay 下的
+	# 世界空间 Node2D，不会把 CanvasLayer 的屏幕坐标混进来。
+	var vfx_parent: Node = _vfx_root if _vfx_root != null else self
+	vfx_parent.add_child(particles)
 	particles.global_position = position
+	particles.reset_physics_interpolation()
 	particles.emitting = true
 	var cleanup := Timer.new()
 	cleanup.one_shot = true

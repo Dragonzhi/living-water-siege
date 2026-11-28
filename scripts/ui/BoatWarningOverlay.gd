@@ -37,17 +37,32 @@ func _draw() -> void:
 
 
 func _edge_point(direction: StringName) -> Vector2:
+	var view := _visible_world_bounds()
+	var zoom_value: float = maxf(0.001, get_viewport().get_canvas_transform().get_scale().x)
+	var inset: float = 20.0 / zoom_value
 	match direction:
 		&"north":
-			return Vector2(river_center.x, bounds.position.y + 17.0)
+			return Vector2(river_center.x, view.position.y + inset)
 		&"south":
-			return Vector2(river_center.x, bounds.end.y - 17.0)
+			return Vector2(river_center.x, view.end.y - inset)
 		&"west":
-			return Vector2(bounds.position.x + 17.0, river_center.y)
+			return Vector2(view.position.x + inset, river_center.y)
 		&"east":
-			return Vector2(bounds.end.x - 17.0, river_center.y)
+			return Vector2(view.end.x - inset, river_center.y)
 		_:
 			return river_center
+
+
+func _visible_world_bounds() -> Rect2:
+	if not is_inside_tree():
+		return bounds
+	var canvas_transform := get_viewport().get_canvas_transform()
+	var inverse := canvas_transform.affine_inverse()
+	var viewport_size := get_viewport().get_visible_rect().size
+	var first: Vector2 = inverse * Vector2.ZERO
+	var second: Vector2 = inverse * viewport_size
+	var top_left := Vector2(minf(first.x, second.x), minf(first.y, second.y))
+	return Rect2(top_left, (second - first).abs())
 
 
 func _inward(direction: StringName) -> Vector2:

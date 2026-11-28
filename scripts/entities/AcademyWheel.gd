@@ -14,6 +14,39 @@ var _wheel_angle: float = 0.0
 var _wheel_speed: float = 0.0
 var _font_sans: Font
 var _font_serif: Font
+var _static_texture: ImageTexture = null
+var _static_baking: bool = false
+var _glow_texture: ImageTexture = null
+var _wheel_texture: ImageTexture = null
+var _wheel_baking: bool = false
+var _wheel_attempted: bool = false
+var _wheel_sprite: Sprite2D = null
+var _ready_glow: Sprite2D = null
+var _last_charge_key: int = -99999
+
+
+class WheelArt extends Node2D:
+	var bake_academy: AcademyWheel = null
+
+	func _draw() -> void:
+		if bake_academy != null:
+			bake_academy._draw_wheel_static(self, Vector2.ZERO)
+
+	func _exit_tree() -> void:
+		if is_instance_valid(bake_academy):
+			bake_academy.free()
+
+
+class StaticArt extends Node2D:
+	var academy_view: AcademyWheel = null
+
+	func _draw() -> void:
+		if academy_view != null:
+			academy_view._draw_basin(self, 50.0)
+			academy_view._draw_pavilion(self)
+			academy_view._draw_static_label(self)
+			academy_view._draw_basin_shadow(self)
+			academy_view._draw_charge_ring_static(self)
 
 
 func setup(p_academy: WaterNetwork.Academy, p_network: WaterNetwork) -> void:
@@ -24,6 +57,72 @@ func setup(p_academy: WaterNetwork.Academy, p_network: WaterNetwork) -> void:
 	z_index = 18
 	_font_sans = ThemePalette.sans_font()
 	_font_serif = ThemePalette.serif_font()
+	_build_glow_texture()
+	_ready_glow = Sprite2D.new()
+	_ready_glow.name = "ReadyGlow"
+	_ready_glow.texture = _glow_texture
+	_ready_glow.centered = true
+	_ready_glow.scale = Vector2(164.0 / 64.0, 164.0 / 64.0)
+	_ready_glow.z_index = -1
+	_ready_glow.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	add_child(_ready_glow)
+	_wheel_sprite = Sprite2D.new()
+	_wheel_sprite.name = "WheelSprite"
+	_wheel_sprite.centered = true
+	_wheel_sprite.position = Vector2(13.0, 8.0)
+	_wheel_sprite.z_index = 1
+	_wheel_sprite.visible = false
+	add_child(_wheel_sprite)
+	call_deferred("_start_static_bake")
+	call_deferred("_start_wheel_bake")
+	queue_redraw()
+
+
+func _start_wheel_bake() -> void:
+	if _wheel_baking or _wheel_texture != null or not is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_wheel_baking = true
+	_wheel_attempted = true
+	var fake_academy := WaterNetwork.Academy.new()
+	fake_academy.id = academy.id
+	fake_academy.position = academy.position
+	fake_academy.charge = 0.0
+	fake_academy.enabled = true
+	var baker := AcademyWheel.new()
+	baker.academy = fake_academy
+	baker.network = network
+	baker._wheel_angle = 0.0
+	var viewport := SubViewport.new()
+	viewport.name = "AcademyWheelViewport"
+	viewport.size = Vector2i(96, 96)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.disable_3d = true
+	add_child(viewport)
+	var art := WheelArt.new()
+	art.name = "WheelArt"
+	art.bake_academy = baker
+	art.position = Vector2(48.0, 48.0)
+	viewport.add_child(art)
+	RenderingServer.frame_post_draw.connect(
+		_on_wheel_bake_done.bind(viewport),
+		CONNECT_ONE_SHOT
+	)
+
+
+func _on_wheel_bake_done(viewport: SubViewport) -> void:
+	_wheel_baking = false
+	if not is_instance_valid(viewport):
+		return
+	var image := viewport.get_texture().get_image()
+	if image != null and not image.is_empty():
+		_wheel_texture = ImageTexture.create_from_image(image)
+	viewport.queue_free()
+	if _wheel_sprite != null and _wheel_texture != null:
+		_wheel_sprite.texture = _wheel_texture
+		_wheel_sprite.visible = true
 	queue_redraw()
 
 
@@ -39,18 +138,66 @@ func _process(delta: float) -> void:
 	var target_speed: float = 0.28 + float(healthy) * 0.95 + avg_pressure / 100.0 * 0.55
 	_wheel_speed = lerpf(_wheel_speed, target_speed, minf(1.0, delta * 2.2))
 	_wheel_angle += delta * _wheel_speed
-	queue_redraw()
+	# 水轮由预烘 Sprite 旋转变换驱动；底座与蓄能环只在数值变化时重绘。
+	if _wheel_sprite != null:
+		_wheel_sprite.rotation = _wheel_angle
+	var ready: bool = academy.charge >= 100.0
+	if _ready_glow != null:
+		var glow_target: float = 0.0
+		if ready:
+			glow_target = 0.24 + 0.08 * sin(_time * 5.0)
+		var glow_alpha: float = lerpf(_ready_glow.modulate.a, glow_target, minf(1.0, delta * 4.0))
+		_ready_glow.modulate = Color(1.0, 1.0, 1.0, glow_alpha)
+		_ready_glow.visible = glow_alpha > 0.005
+	var charge_key: int = int(academy.charge * 2.0) * 2 + (1 if ready else 0)
+	if charge_key != _last_charge_key:
+		_last_charge_key = charge_key
+		queue_redraw()
 
 
 func set_hovered(value: bool) -> void:
 	if hovered == value:
 		return
 	hovered = value
+	if academy != null:
+		academy.hovered = value
 	queue_redraw()
 
 
 func get_hit_radius() -> float:
 	return HIT_RADIUS
+
+
+func _start_static_bake() -> void:
+	if _static_texture != null or _static_baking or not is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_static_baking = true
+	var viewport := SubViewport.new()
+	viewport.name = "AcademyBakeViewport"
+	viewport.size = Vector2i(160, 160)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.disable_3d = true
+	add_child(viewport)
+	var art := StaticArt.new()
+	art.name = "StaticArt"
+	art.academy_view = self
+	art.position = Vector2(80.0, 80.0)
+	viewport.add_child(art)
+	RenderingServer.frame_post_draw.connect(_on_static_bake_done.bind(viewport), CONNECT_ONE_SHOT)
+
+
+func _on_static_bake_done(viewport: SubViewport) -> void:
+	_static_baking = false
+	if not is_instance_valid(viewport):
+		return
+	var image := viewport.get_texture().get_image()
+	if image != null and not image.is_empty():
+		_static_texture = ImageTexture.create_from_image(image)
+	viewport.queue_free()
+	queue_redraw()
 
 
 func _draw() -> void:
@@ -61,14 +208,18 @@ func _draw() -> void:
 		avg_pressure = network.get_average_pressure()
 	var ready := academy.charge >= 100.0
 
-	if ready:
-		var halo: float = 0.14 + 0.06 * sin(_time * 5.0)
-		DrawKit.glow_circle(self, Vector2.ZERO, 82.0, ThemePalette.with_alpha(ThemePalette.AMBER, halo), 4)
-
-	_draw_basin(avg_pressure)
+	if _static_texture != null:
+		draw_texture_rect(_static_texture, Rect2(-80.0, -80.0, 160.0, 160.0), false)
+	else:
+		_draw_basin(self, avg_pressure)
+		_draw_pavilion(self)
+		_draw_static_label(self)
+	# 水轮投影与蓄能环底槽已烘进静态贴图。
 	_draw_charge_ring(ready)
-	_draw_pavilion()
-	_draw_wheel()
+	if _wheel_sprite == null or not _wheel_sprite.visible:
+		_draw_wheel()
+	if ready:
+		_draw_ready_dot()
 
 	if hovered:
 		draw_arc(Vector2.ZERO, HIT_RADIUS - 4.0, 0.0, TAU, 48, ThemePalette.AMBER, 2.2, true)
@@ -77,38 +228,64 @@ func _draw() -> void:
 		DrawKit.fill(self, box, ThemePalette.with_alpha(ThemePalette.INK, 0.92), 5.0, ThemePalette.AMBER, 1.2)
 		DrawKit.label_center(self, _font_sans, box.get_center(), hint, 10, ThemePalette.PAPER_LIGHT, 116.0)
 
-	_draw_label(ready)
+
+func _build_glow_texture() -> void:
+	if _glow_texture != null:
+		return
+	var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in range(64):
+		for x in range(64):
+			var uv := Vector2((float(x) + 0.5) / 64.0 * 2.0 - 1.0, (float(y) + 0.5) / 64.0 * 2.0 - 1.0)
+			var distance := clampf(uv.length(), 0.0, 1.0)
+			var alpha := pow(1.0 - distance, 1.6)
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+	_glow_texture = ImageTexture.create_from_image(image)
 
 
-func _draw_basin(avg_pressure: float) -> void:
-	draw_circle(Vector2(6.0, 9.0), 53.0, ThemePalette.SHADOW)
-	draw_circle(Vector2(0.0, 5.0), 52.0, ThemePalette.WALL_SIDE)
-	draw_circle(Vector2.ZERO, 52.0, ThemePalette.WALL_TOP)
-	draw_arc(Vector2.ZERO, 52.0, 0.0, TAU, 48, ThemePalette.INK, 2.0, true)
+func _draw_basin(canvas: CanvasItem, avg_pressure: float) -> void:
+	canvas.draw_circle(Vector2(6.0, 9.0), 53.0, ThemePalette.SHADOW)
+	canvas.draw_circle(Vector2(0.0, 5.0), 52.0, ThemePalette.WALL_SIDE)
+	canvas.draw_circle(Vector2.ZERO, 52.0, ThemePalette.WALL_TOP)
+	canvas.draw_arc(Vector2.ZERO, 52.0, 0.0, TAU, 48, ThemePalette.INK, 2.0, true)
 
 	var water_color := ThemePalette.water_color(avg_pressure)
-	draw_circle(Vector2.ZERO, 45.0, water_color)
-	draw_circle(Vector2.ZERO, 45.0, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.06))
-	draw_arc(Vector2.ZERO, 45.0, 0.0, TAU, 48, ThemePalette.with_alpha(ThemePalette.INK, 0.62), 1.6, true)
+	canvas.draw_circle(Vector2.ZERO, 45.0, water_color)
+	canvas.draw_circle(Vector2.ZERO, 45.0, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.06))
+	canvas.draw_arc(Vector2.ZERO, 45.0, 0.0, TAU, 48, ThemePalette.with_alpha(ThemePalette.INK, 0.62), 1.6, true)
 
-	# 石砌水枢边缘刻度
+	# 石砌水枢边缘刻度（合并为一次 draw_multiline）
+	var ticks := PackedVector2Array()
 	for i in range(16):
 		var a: float = TAU * float(i) / 16.0
-		var inner := Vector2(cos(a), sin(a)) * 46.0
-		var outer := Vector2(cos(a), sin(a)) * 51.0
-		draw_line(inner, outer, ThemePalette.with_alpha(ThemePalette.INK, 0.32), 1.2, true)
+		ticks.append(Vector2(cos(a), sin(a)) * 46.0)
+		ticks.append(Vector2(cos(a), sin(a)) * 51.0)
+	canvas.draw_multiline(ticks, ThemePalette.with_alpha(ThemePalette.INK, 0.32), 1.2, false)
 
 	# 水面涟漪
 	for i in range(2):
 		var phase: float = fposmod(_time * 0.4 + float(i) * 0.5, 1.0)
 		var radius: float = 8.0 + phase * 34.0
 		var alpha: float = (1.0 - phase) * 0.16
-		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, alpha), 1.2, true)
+		canvas.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, alpha), 1.2, true)
+
+
+func _draw_basin_shadow(canvas: CanvasItem) -> void:
+	canvas.draw_circle(Vector2(15.0, 11.0), 30.5, ThemePalette.with_alpha(ThemePalette.INK, 0.2))
+
+
+func _draw_charge_ring_static(canvas: CanvasItem) -> void:
+	var radius := 59.0
+	canvas.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 56, ThemePalette.with_alpha(ThemePalette.INK, 0.22), 4.2, true)
+	var ring_ticks := PackedVector2Array()
+	for i in range(4):
+		var angle: float = -PI * 0.5 + TAU * float(i) / 4.0
+		ring_ticks.append(Vector2(cos(angle), sin(angle)) * (radius - 3.0))
+		ring_ticks.append(Vector2(cos(angle), sin(angle)) * (radius + 3.0))
+	canvas.draw_multiline(ring_ticks, ThemePalette.with_alpha(ThemePalette.INK, 0.34), 1.0, false)
 
 
 func _draw_charge_ring(ready: bool) -> void:
 	var radius := 59.0
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 56, ThemePalette.with_alpha(ThemePalette.INK, 0.22), 4.2, true)
 	var ratio: float = clampf(academy.charge / 100.0, 0.0, 1.0)
 	var color := ThemePalette.WATER_LOW.lerp(ThemePalette.AMBER, ratio)
 	if ready:
@@ -123,12 +300,7 @@ func _draw_charge_ring(ready: bool) -> void:
 		4.2,
 		true
 	)
-	# 四处石青刻度，读环不读数字
-	for i in range(4):
-		var angle: float = -PI * 0.5 + TAU * float(i) / 4.0
-		var inner := Vector2(cos(angle), sin(angle)) * (radius - 3.0)
-		var outer := Vector2(cos(angle), sin(angle)) * (radius + 3.0)
-		draw_line(inner, outer, ThemePalette.with_alpha(ThemePalette.INK, 0.34), 1.0, true)
+	# 石青刻度已烘进静态底图。
 	if ratio > 0.01:
 		var head_angle: float = -PI * 0.5 + TAU * ratio
 		draw_circle(Vector2(cos(head_angle), sin(head_angle)) * radius, 2.4, color)
@@ -136,18 +308,15 @@ func _draw_charge_ring(ready: bool) -> void:
 		draw_arc(Vector2.ZERO, radius + 3.0, 0.0, TAU, 56, ThemePalette.with_alpha(ThemePalette.AMBER_LIGHT, 0.4), 1.2, true)
 
 
-func _draw_pavilion() -> void:
+func _draw_pavilion(canvas: CanvasItem) -> void:
 	var base := Rect2(-31.0, -35.0, 24.0, 20.0)
-	DrawKit.slab(self, base, ThemePalette.PAPER_SHADE, ThemePalette.WALL_SIDE, ThemePalette.INK, 4.0, 2.0, Vector2(3.0, 4.0))
+	DrawKit.slab(canvas, base, ThemePalette.PAPER_SHADE, ThemePalette.WALL_SIDE, ThemePalette.INK, 4.0, 2.0, Vector2(3.0, 4.0))
 
+	var posts := PackedVector2Array()
 	for x in [-9.0, 9.0]:
-		draw_line(
-			Vector2(-19.0 + x, -17.0),
-			Vector2(-19.0 + x, -29.0),
-			ThemePalette.WOOD_DARK,
-			2.0,
-			true
-		)
+		posts.append(Vector2(-19.0 + x, -17.0))
+		posts.append(Vector2(-19.0 + x, -29.0))
+	canvas.draw_multiline(posts, ThemePalette.WOOD_DARK, 2.0, false)
 
 	var roof_center := Vector2(-19.0, -32.0)
 	var roof := PackedVector2Array([
@@ -160,86 +329,67 @@ func _draw_pavilion() -> void:
 		roof_center + Vector2(0.0, 2.5),
 		roof_center + Vector2(-7.0, 1.0),
 	])
-	draw_colored_polygon(roof, ThemePalette.WALL_SIDE)
+	canvas.draw_colored_polygon(roof, ThemePalette.WALL_SIDE)
 	roof.append(roof[0])
-	draw_polyline(roof, ThemePalette.INK, 1.8, true)
+	canvas.draw_polyline(roof, ThemePalette.INK, 1.8, true)
+	var roof_lines := PackedVector2Array()
 	for i in range(1, 4):
 		var t: float = float(i) / 4.0
-		draw_line(
-			roof_center + Vector2(-16.0 * t, 2.0),
-			roof_center + Vector2(16.0 * t, 2.0),
-			ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.4),
-			1.0,
-			true
-		)
-	draw_circle(roof_center + Vector2(0.0, -8.0), 1.8, ThemePalette.AMBER_LIGHT)
+		roof_lines.append(roof_center + Vector2(-16.0 * t, 2.0))
+		roof_lines.append(roof_center + Vector2(16.0 * t, 2.0))
+	canvas.draw_multiline(roof_lines, ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.4), 1.0, false)
+	canvas.draw_circle(roof_center + Vector2(0.0, -8.0), 1.8, ThemePalette.AMBER_LIGHT)
 
 	# 檐下暖灯
 	var lamp_alpha: float = 0.55 + 0.2 * sin(_time * 3.6)
-	draw_circle(Vector2(-19.0, -18.0), 5.5, ThemePalette.with_alpha(ThemePalette.AMBER, lamp_alpha * 0.35))
-	draw_circle(Vector2(-19.0, -18.0), 2.2, ThemePalette.with_alpha(ThemePalette.AMBER_LIGHT, lamp_alpha))
+	canvas.draw_circle(Vector2(-19.0, -18.0), 5.5, ThemePalette.with_alpha(ThemePalette.AMBER, lamp_alpha * 0.35))
+	canvas.draw_circle(Vector2(-19.0, -18.0), 2.2, ThemePalette.with_alpha(ThemePalette.AMBER_LIGHT, lamp_alpha))
 
 
 func _draw_wheel() -> void:
-	var center := Vector2(13.0, 8.0)
-	var radius := 29.0
-	draw_circle(center + Vector2(2.0, 3.0), radius + 1.5, ThemePalette.with_alpha(ThemePalette.INK, 0.2))
+	_draw_wheel_static(self, Vector2(13.0, 8.0))
 
+
+func _draw_wheel_static(canvas: CanvasItem, center: Vector2) -> void:
+	var radius := 29.0
 	var rim_color := ThemePalette.WOOD
 	if academy.charge >= 100.0:
 		rim_color = ThemePalette.WOOD_LIGHT
+	var spokes := PackedVector2Array()
+	var paddles := PackedVector2Array()
 	for i in range(8):
 		var a: float = _wheel_angle + TAU * float(i) / 8.0
 		var spoke_end := center + Vector2(cos(a), sin(a)) * radius
-		draw_line(center, spoke_end, ThemePalette.WOOD_DARK, 2.2, true)
+		spokes.append(center)
+		spokes.append(spoke_end)
 		var paddle_dir := Vector2(-sin(a), cos(a))
-		draw_line(spoke_end - paddle_dir * 4.0, spoke_end + paddle_dir * 4.0, rim_color, 2.4, true)
+		paddles.append(spoke_end - paddle_dir * 4.0)
+		paddles.append(spoke_end + paddle_dir * 4.0)
+	canvas.draw_multiline(spokes, ThemePalette.WOOD_DARK, 2.2, true)
+	canvas.draw_multiline(paddles, rim_color, 2.4, false)
 
-	draw_arc(center, radius, 0.0, TAU, 40, ThemePalette.WOOD_DARK, 2.0, true)
-	draw_circle(center, 5.0, ThemePalette.WOOD_LIGHT)
-	draw_arc(center, 5.0, 0.0, TAU, 18, ThemePalette.INK, 1.4, true)
-	draw_circle(center, 1.8, ThemePalette.INK)
+	canvas.draw_arc(center, radius, 0.0, TAU, 40, ThemePalette.WOOD_DARK, 2.0, true)
+	canvas.draw_circle(center, 5.0, ThemePalette.WOOD_LIGHT)
+	canvas.draw_arc(center, 5.0, 0.0, TAU, 18, ThemePalette.INK, 1.4, true)
+	canvas.draw_circle(center, 1.8, ThemePalette.INK)
 
 
-func _draw_label(ready: bool) -> void:
+func _draw_static_label(canvas: CanvasItem) -> void:
 	var crowded := _central_valve_nearby()
 	if crowded:
 		# 四阀关卡里南北引水闸贴近水车，改用左侧小印，避免与闸门名牌互叠。
-		DrawKit.seal(self, _font_serif, Rect2(-80.0, -68.0, 24.0, 24.0), "书", ThemePalette.CRIMSON, 13)
-		if ready:
-			draw_circle(Vector2(-68.0, -80.0), 2.4, ThemePalette.AMBER_LIGHT)
+		DrawKit.seal(canvas, _font_serif, Rect2(-80.0, -68.0, 24.0, 24.0), "书", ThemePalette.CRIMSON, 13)
 	else:
 		var tag_rect := Rect2(-48.0, -76.0, 96.0, 21.0)
-		DrawKit.fill(self, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.SHADOW_SOFT, 4.0)
-		DrawKit.fill(self, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
-		DrawKit.label_center(self, _font_serif, tag_rect.get_center(), "十三进士书院", 10, ThemePalette.INK, 90.0)
+		DrawKit.fill(canvas, Rect2(tag_rect.position + Vector2(2.0, 3.0), tag_rect.size), ThemePalette.SHADOW_SOFT, 4.0)
+		DrawKit.fill(canvas, tag_rect, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95), 4.0, ThemePalette.with_alpha(ThemePalette.INK, 0.6), 1.0)
+		DrawKit.label_center(canvas, _font_serif, tag_rect.get_center(), "十三进士书院", 10, ThemePalette.INK, 90.0)
 
-	# 未满时只保留环槽；满 100% 才浮现印章式 [Space] 提示。
-	if not ready:
+
+func _draw_ready_dot() -> void:
+	if not _central_valve_nearby():
 		return
-	var prompt := Rect2(-62.0, 56.0, 124.0, 21.0)
-	if crowded:
-		# 四阀关卡：提示移到水车左下，避开南引水闸。
-		prompt = Rect2(-158.0, 60.0, 124.0, 21.0)
-	DrawKit.fill(self, Rect2(prompt.position + Vector2(2.0, 3.0), prompt.size), ThemePalette.with_alpha(ThemePalette.INK, 0.22), 4.0)
-	DrawKit.fill(
-		self,
-		prompt,
-		ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.94),
-		4.0,
-		ThemePalette.AMBER,
-		1.4
-	)
-	draw_rect(Rect2(prompt.position.x + 4.0, prompt.position.y + 5.0, 3.0, prompt.size.y - 10.0), ThemePalette.CRIMSON)
-	DrawKit.label_center(
-		self,
-		_font_serif,
-		prompt.get_center() + Vector2(2.0, 0.0),
-		"[Space] 守望令",
-		10,
-		ThemePalette.CRIMSON_DEEP,
-		112.0
-	)
+	draw_circle(Vector2(-68.0, -80.0), 2.4, ThemePalette.AMBER_LIGHT)
 
 
 func _central_valve_nearby() -> bool:

@@ -7,31 +7,53 @@
 	"night_fog": false,
 	"objective": "潮、火、撞角、楼船齐至。四门四闸八渠俱开；闭门蓄压逾五成五，可缓缓修补门体。守住最后一夜。",
 	"quote": "东海尽起风雷，永昌堡四门同闭；百亩稻浪，是此城最后的底气。",
-
 	"world": {
 		"width": 1280,
 		"height": 720
 	},
 	"fort": {
-		"center": [640, 372],
-		"half_size": [256, 178],
+		"center": [
+			640,
+			372
+		],
+		"half_size": [
+			256,
+			178
+		],
 		"wall_thickness": 22
 	},
-
 	"tide": {
 		"enabled": true,
 		"phases": [
 			{
-				"id": "normal", "name": "平潮", "tag": "水势均衡 · 18s", "duration": 18,
-				"pressure_mult": 1.0, "pour_mult": 1.0, "evap_mult": 1.0, "moat_offset": 0
+				"id": "normal",
+				"name": "平潮",
+				"tag": "水势均衡",
+				"duration": 16,
+				"pressure_mult": 1.0,
+				"pour_mult": 1.0,
+				"evap_mult": 1.0,
+				"moat_offset": 0
 			},
 			{
-				"id": "high", "name": "涨潮", "tag": "蓄压×1.6 · 防涝", "duration": 17,
-				"pressure_mult": 1.6, "pour_mult": 1.5, "evap_mult": 0.76, "moat_offset": 8
+				"id": "high",
+				"name": "涨潮",
+				"tag": "蓄压×1.6 · 防涝",
+				"duration": 15,
+				"pressure_mult": 1.6,
+				"pour_mult": 1.5,
+				"evap_mult": 0.76,
+				"moat_offset": 8
 			},
 			{
-				"id": "low", "name": "落潮", "tag": "蓄压×0.66 · 易干", "duration": 17,
-				"pressure_mult": 0.66, "pour_mult": 0.72, "evap_mult": 1.45, "moat_offset": -7
+				"id": "low",
+				"name": "落潮",
+				"tag": "蓄压×0.66 · 易干",
+				"duration": 15,
+				"pressure_mult": 0.66,
+				"pour_mult": 0.72,
+				"evap_mult": 1.45,
+				"moat_offset": -7
 			}
 		]
 	},
@@ -51,106 +73,311 @@
 		"opening_delay": 1.4,
 		"opening_gate": "gate_east",
 		"opening_type": "skiff",
-		"base_interval": 2.9,
+		"base_interval": 2.8,
 		"min_interval": 1.4,
 		"interval_decay": 0.017,
 		"max_ships": 7,
 		"composition": [
-			{ "type": "skiff", "weight": 1.0, "unlock_at": 0 },
-			{ "type": "ram", "weight": 0.75, "unlock_at": 4 },
-			{ "type": "fire", "weight": 0.65, "unlock_at": 14 },
-			{ "type": "heavy", "weight": 0.38, "unlock_at": 24 }
+			{
+				"type": "skiff",
+				"weight": 1.0,
+				"unlock_at": 0
+			},
+			{
+				"type": "ram",
+				"weight": 0.8,
+				"unlock_at": 4
+			},
+			{
+				"type": "fire",
+				"weight": 0.65,
+				"unlock_at": 14
+			},
+			{
+				"type": "heavy",
+				"weight": 0.42,
+				"unlock_at": 22
+			}
 		]
 	},
-
 	"morale_max": 120,
 	"repair": {
 		"enabled": true,
 		"pressure_threshold": 55.0,
 		"rate": 2.2
 	},
-
 	"nodes": [
 		{
-			"id": "gate_north", "type": "gate", "name": "镇山", "full_name": "镇山门",
-			"shortcut": "W", "x": 640, "y": 194, "facing": [0, -1],
-			"enabled": true, "open": false, "pressure": 42, "durability": 110
+			"id": "gate_north",
+			"type": "gate",
+			"name": "镇山",
+			"full_name": "镇山门",
+			"shortcut": "W",
+			"x": 640,
+			"y": 194,
+			"facing": [
+				0,
+				-1
+			],
+			"enabled": true,
+			"open": false,
+			"pressure": 42,
+			"durability": 110
 		},
 		{
-			"id": "gate_east", "type": "gate", "name": "环海", "full_name": "环海门",
-			"shortcut": "D", "x": 896, "y": 372, "facing": [1, 0],
-			"enabled": true, "open": false, "pressure": 60, "durability": 120
+			"id": "gate_east",
+			"type": "gate",
+			"name": "环海",
+			"full_name": "环海门",
+			"shortcut": "D",
+			"x": 896,
+			"y": 372,
+			"facing": [
+				1,
+				0
+			],
+			"enabled": true,
+			"open": false,
+			"pressure": 60,
+			"durability": 120
 		},
 		{
-			"id": "gate_south", "type": "gate", "name": "通市", "full_name": "通市门",
-			"shortcut": "S", "x": 640, "y": 550, "facing": [0, 1],
-			"enabled": true, "open": false, "pressure": 40, "durability": 110
+			"id": "gate_south",
+			"type": "gate",
+			"name": "通市",
+			"full_name": "通市门",
+			"shortcut": "S",
+			"x": 640,
+			"y": 550,
+			"facing": [
+				0,
+				1
+			],
+			"enabled": true,
+			"open": false,
+			"pressure": 40,
+			"durability": 110
 		},
 		{
-			"id": "gate_west", "type": "gate", "name": "迎川", "full_name": "迎川门",
-			"shortcut": "A", "x": 384, "y": 372, "facing": [-1, 0],
-			"enabled": true, "open": false, "pressure": 55, "durability": 120
-		},
-
-		{
-			"id": "valve_west", "type": "valve", "name": "西引水闸", "shortcut": "Q",
-			"x": 500, "y": 360, "open": false
-		},
-		{
-			"id": "valve_east", "type": "valve", "name": "东引水闸", "shortcut": "E",
-			"x": 780, "y": 360, "open": false
-		},
-		{
-			"id": "valve_north", "type": "valve", "name": "北引水闸", "shortcut": "T",
-			"x": 640, "y": 300, "open": false
-		},
-		{
-			"id": "valve_south", "type": "valve", "name": "南引水闸", "shortcut": "F",
-			"x": 640, "y": 444, "open": false
-		},
-
-		{
-			"id": "field_nw", "type": "field", "name": "西北畴", "rect": [400, 212, 148, 86],
-			"moisture": 50, "maturity": 12, "fire": 0
+			"id": "gate_west",
+			"type": "gate",
+			"name": "迎川",
+			"full_name": "迎川门",
+			"shortcut": "A",
+			"x": 384,
+			"y": 372,
+			"facing": [
+				-1,
+				0
+			],
+			"enabled": true,
+			"open": false,
+			"pressure": 55,
+			"durability": 120
 		},
 		{
-			"id": "field_ne", "type": "field", "name": "东北畴", "rect": [732, 212, 148, 86],
-			"moisture": 52, "maturity": 14, "fire": 0
+			"id": "valve_west",
+			"type": "valve",
+			"name": "西引水闸",
+			"shortcut": "Q",
+			"x": 500,
+			"y": 360,
+			"open": false
 		},
 		{
-			"id": "field_sw", "type": "field", "name": "西南畴", "rect": [400, 444, 148, 86],
-			"moisture": 54, "maturity": 10, "fire": 0
+			"id": "valve_east",
+			"type": "valve",
+			"name": "东引水闸",
+			"shortcut": "E",
+			"x": 780,
+			"y": 360,
+			"open": false
 		},
 		{
-			"id": "field_se", "type": "field", "name": "东南畴", "rect": [732, 444, 148, 86],
-			"moisture": 48, "maturity": 13, "fire": 0
+			"id": "valve_north",
+			"type": "valve",
+			"name": "北引水闸",
+			"shortcut": "T",
+			"x": 640,
+			"y": 300,
+			"open": false
 		},
-
 		{
-			"id": "academy", "type": "academy", "name": "十三进士书院",
-			"x": 640, "y": 372, "charge": 20
+			"id": "valve_south",
+			"type": "valve",
+			"name": "南引水闸",
+			"shortcut": "F",
+			"x": 640,
+			"y": 444,
+			"open": false
+		},
+		{
+			"id": "field_nw",
+			"type": "field",
+			"name": "西北畴",
+			"rect": [
+				400,
+				212,
+				148,
+				86
+			],
+			"moisture": 50,
+			"maturity": 14,
+			"fire": 0
+		},
+		{
+			"id": "field_ne",
+			"type": "field",
+			"name": "东北畴",
+			"rect": [
+				732,
+				212,
+				148,
+				86
+			],
+			"moisture": 52,
+			"maturity": 16,
+			"fire": 0
+		},
+		{
+			"id": "field_sw",
+			"type": "field",
+			"name": "西南畴",
+			"rect": [
+				400,
+				444,
+				148,
+				86
+			],
+			"moisture": 54,
+			"maturity": 12,
+			"fire": 0
+		},
+		{
+			"id": "field_se",
+			"type": "field",
+			"name": "东南畴",
+			"rect": [
+				732,
+				444,
+				148,
+				86
+			],
+			"moisture": 48,
+			"maturity": 15,
+			"fire": 0
+		},
+		{
+			"id": "academy",
+			"type": "academy",
+			"name": "十三进士书院",
+			"x": 640,
+			"y": 372,
+			"charge": 20
 		}
 	],
-
 	"edges": [
-		{ "type": "culvert", "from": "gate_east", "to": "gate_north", "weight": 1.0, "bidirectional": true },
-		{ "type": "culvert", "from": "gate_north", "to": "gate_west", "weight": 1.0, "bidirectional": true },
-		{ "type": "culvert", "from": "gate_west", "to": "gate_south", "weight": 1.0, "bidirectional": true },
-		{ "type": "culvert", "from": "gate_south", "to": "gate_east", "weight": 1.0, "bidirectional": true },
-		{ "type": "feeder", "from": "gate_west", "to": "valve_west", "weight": 1.0 },
-		{ "type": "feeder", "from": "gate_east", "to": "valve_east", "weight": 1.0 },
-		{ "type": "feeder", "from": "gate_north", "to": "valve_north", "weight": 1.0 },
-		{ "type": "feeder", "from": "gate_south", "to": "valve_south", "weight": 1.0 },
-		{ "type": "canal", "from": "valve_west", "to": "field_nw", "weight": 1.0 },
-		{ "type": "canal", "from": "valve_west", "to": "field_sw", "weight": 1.0 },
-		{ "type": "canal", "from": "valve_east", "to": "field_ne", "weight": 1.0 },
-		{ "type": "canal", "from": "valve_east", "to": "field_se", "weight": 1.0 },
-		{ "type": "canal", "from": "valve_north", "to": "field_nw", "weight": 1.0 },
-		{ "type": "canal", "from": "valve_north", "to": "field_ne", "weight": 1.0 },
-		{ "type": "canal", "from": "valve_south", "to": "field_sw", "weight": 1.0 },
-		{ "type": "canal", "from": "valve_south", "to": "field_se", "weight": 1.0 }
+		{
+			"type": "culvert",
+			"from": "gate_east",
+			"to": "gate_north",
+			"weight": 1.0,
+			"bidirectional": true
+		},
+		{
+			"type": "culvert",
+			"from": "gate_north",
+			"to": "gate_west",
+			"weight": 1.0,
+			"bidirectional": true
+		},
+		{
+			"type": "culvert",
+			"from": "gate_west",
+			"to": "gate_south",
+			"weight": 1.0,
+			"bidirectional": true
+		},
+		{
+			"type": "culvert",
+			"from": "gate_south",
+			"to": "gate_east",
+			"weight": 1.0,
+			"bidirectional": true
+		},
+		{
+			"type": "feeder",
+			"from": "gate_west",
+			"to": "valve_west",
+			"weight": 1.0
+		},
+		{
+			"type": "feeder",
+			"from": "gate_east",
+			"to": "valve_east",
+			"weight": 1.0
+		},
+		{
+			"type": "feeder",
+			"from": "gate_north",
+			"to": "valve_north",
+			"weight": 1.0
+		},
+		{
+			"type": "feeder",
+			"from": "gate_south",
+			"to": "valve_south",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_west",
+			"to": "field_nw",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_west",
+			"to": "field_sw",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_east",
+			"to": "field_ne",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_east",
+			"to": "field_se",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_north",
+			"to": "field_nw",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_north",
+			"to": "field_ne",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_south",
+			"to": "field_sw",
+			"weight": 1.0
+		},
+		{
+			"type": "canal",
+			"from": "valve_south",
+			"to": "field_se",
+			"weight": 1.0
+		}
 	],
-
 	"guide": {
 		"intro": "终局四门皆险。闭门且水压高于 55% 时，门体耐久会缓慢修补；但闭门也会招来撞船。",
 		"steps": [

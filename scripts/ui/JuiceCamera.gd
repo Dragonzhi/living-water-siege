@@ -19,12 +19,19 @@ var _bounds_padding: float = 8.0
 var _safe_top: float = 58.0
 var _safe_bottom: float = 28.0
 var _safe_side: float = 10.0
+var _portrait: bool = false
 
 var _trauma: float = 0.0
 var _trauma_decay: float = 0.0
 var _last_event_ms: Dictionary = {}
 
 var _hitstop_token: int = 0
+var _hitstop_until_ms: int = 0
+
+
+func _init() -> void:
+	## 在入树前声明镜头不参与物理插值，避免 Camera2D 被强制切到 physics callback。
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
 func _ready() -> void:
@@ -46,6 +53,13 @@ func configure_bounds(
 	_recalculate()
 
 
+func set_portrait(value: bool) -> void:
+	if _portrait == value:
+		return
+	_portrait = value
+	_recalculate()
+
+
 func request_shake(event: StringName, amount: float, duration: float = 0.16) -> bool:
 	if not ALLOWED_EVENTS.has(event):
 		return false
@@ -61,15 +75,23 @@ func request_shake(event: StringName, amount: float, duration: float = 0.16) -> 
 
 
 func hitstop(duration: float = 0.045) -> void:
+	## 不使用 await/Tween：旧场景重载后协程恢复会踩到已释放节点。
+	## 以墙钟时间记录结束点，由 _process 统一恢复，退出场景时也能干净复位。
 	_hitstop_token += 1
-	var token := _hitstop_token
+	_hitstop_until_ms = maxi(_hitstop_until_ms, Time.get_ticks_msec() + int(maxf(0.0, duration) * 1000.0))
 	Engine.time_scale = 0.05
-	await get_tree().create_timer(duration, true, false, true).timeout
-	if token == _hitstop_token:
-		Engine.time_scale = 1.0
+
+
+func cancel_hitstop() -> void:
+	_hitstop_token += 1
+	_hitstop_until_ms = 0
+	Engine.time_scale = 1.0
 
 
 func _process(delta: float) -> void:
+	if _hitstop_until_ms > 0 and Time.get_ticks_msec() >= _hitstop_until_ms:
+		_hitstop_until_ms = 0
+		Engine.time_scale = 1.0
 	if _trauma > 0.0:
 		_trauma = maxf(0.0, _trauma - _trauma_decay * delta)
 		var zoom_scale: float = maxf(0.05, zoom.x)
@@ -90,13 +112,22 @@ func _recalculate() -> void:
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	if viewport_size.x <= 1.0 or viewport_size.y <= 1.0:
 		return
+	var safe_top := _safe_top
+	var safe_bottom := _safe_bottom
+	var safe_side := _safe_side
+	if _portrait:
+		# 顶部双行顶栏 + 底部拇指施法区各占一段安全边距，
+		# 让东西来船河道、永昌堡与望楼完整落在中间可视区。
+		safe_top = viewport_size.y * 0.155
+		safe_bottom = viewport_size.y * 0.215
+		safe_side = 8.0
 	var safe_size := Vector2(
-		maxf(1.0, viewport_size.x - _safe_side * 2.0),
-		maxf(1.0, viewport_size.y - _safe_top - _safe_bottom)
+		maxf(1.0, viewport_size.x - safe_side * 2.0),
+		maxf(1.0, viewport_size.y - safe_top - safe_bottom)
 	)
 	var safe_center := Vector2(
-		_safe_side + safe_size.x * 0.5,
-		_safe_top + safe_size.y * 0.5
+		safe_side + safe_size.x * 0.5,
+		safe_top + safe_size.y * 0.5
 	)
 	var padded := _bounds.grow(_bounds_padding)
 	var fit: float = minf(safe_size.x / padded.size.x, safe_size.y / padded.size.y)
@@ -106,5 +137,6 @@ func _recalculate() -> void:
 
 
 func _exit_tree() -> void:
-	if _hitstop_token >= 0:
-		Engine.time_scale = 1.0
+	_hitstop_token += 1
+	_hitstop_until_ms = 0
+	Engine.time_scale = 1.0

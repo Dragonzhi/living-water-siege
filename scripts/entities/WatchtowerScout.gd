@@ -25,7 +25,7 @@ class TowerArtView extends Node2D:
 
 	func _draw() -> void:
 		if scout != null:
-			scout._draw_tower(self)
+			scout._draw_tower_static(self)
 
 
 var network: WaterNetwork = null
@@ -57,6 +57,41 @@ var _time: float = 0.0
 var _font_sans: Font
 var _font_serif: Font
 var _tower_art: TowerArtView = null
+var _motion_art: TowerMotionArt = null
+var _body_texture: ImageTexture = null
+var _body_baking: bool = false
+var _flag_pivot: Node2D = null
+var _flag_sprite: Sprite2D = null
+var _flag_texture: ImageTexture = null
+var _flag_baking: bool = false
+var _last_warning: bool = false
+
+
+class BodyArt extends Node2D:
+	var scout: WatchtowerScout = null
+
+	func _draw() -> void:
+		if scout != null:
+			scout._draw_tower_body(self)
+
+
+class FlagArt extends Node2D:
+	var scout: WatchtowerScout = null
+
+	func _draw() -> void:
+		if scout != null:
+			scout._draw_flag_static(self)
+
+
+class TowerMotionArt extends Node2D:
+	## 旗面飘动与窥望倒计时环逐帧重绘，塔身静态贴图不被高频带动。
+	var scout: WatchtowerScout = null
+
+	func _draw() -> void:
+		if scout == null:
+			return
+		scout._draw_tower_flag(self)
+		scout._draw_tower_ring(self)
 
 
 func setup(p_network: WaterNetwork, config: Dictionary) -> void:
@@ -84,15 +119,125 @@ func setup(p_network: WaterNetwork, config: Dictionary) -> void:
 	_tower_art.z_index = 18
 	add_child(_tower_art)
 
+	_motion_art = TowerMotionArt.new()
+	_motion_art.name = "TowerMotionArt"
+	_motion_art.scout = self
+	_motion_art.z_index = 19
+	add_child(_motion_art)
+
+	_flag_pivot = Node2D.new()
+	_flag_pivot.name = "FlagPivot"
+	_flag_pivot.position = Vector2(24.0, 2.0)
+	_flag_pivot.z_index = 19
+	add_child(_flag_pivot)
+	_flag_sprite = Sprite2D.new()
+	_flag_sprite.name = "FlagSprite"
+	_flag_sprite.centered = false
+	_flag_sprite.position = Vector2(-16.0, -48.0)
+	_flag_sprite.scale = Vector2(0.5, 0.5)
+	_flag_sprite.visible = false
+	_flag_pivot.add_child(_flag_sprite)
+
+	call_deferred("_start_body_bake")
+	call_deferred("_start_flag_bake")
+
 	queue_redraw()
+
+
+func _start_body_bake() -> void:
+	if _body_texture != null or _body_baking or not is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_body_baking = true
+	var viewport := SubViewport.new()
+	viewport.name = "TowerBakeViewport"
+	viewport.size = Vector2i(160, 160)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.disable_3d = true
+	add_child(viewport)
+	var art := BodyArt.new()
+	art.name = "BodyArt"
+	art.scout = self
+	art.position = Vector2(80.0, 80.0)
+	viewport.add_child(art)
+	RenderingServer.frame_post_draw.connect(_on_body_bake_done.bind(viewport), CONNECT_ONE_SHOT)
+
+
+func _on_body_bake_done(viewport: SubViewport) -> void:
+	_body_baking = false
+	if not is_instance_valid(viewport):
+		return
+	var image := viewport.get_texture().get_image()
+	if image != null and not image.is_empty():
+		_body_texture = ImageTexture.create_from_image(image)
+	viewport.queue_free()
+	if _tower_art != null:
+		_tower_art.queue_redraw()
+
+
+func _start_flag_bake() -> void:
+	if _flag_texture != null or _flag_baking or not is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_flag_baking = true
+	var viewport := SubViewport.new()
+	viewport.name = "FlagBakeViewport"
+	viewport.size = Vector2i(128, 128)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.disable_3d = true
+	add_child(viewport)
+	var art := FlagArt.new()
+	art.name = "FlagArt"
+	art.scout = self
+	art.position = Vector2(32.0, 96.0)
+	art.scale = Vector2(2.0, 2.0)
+	viewport.add_child(art)
+	RenderingServer.frame_post_draw.connect(_on_flag_bake_done.bind(viewport), CONNECT_ONE_SHOT)
+
+
+func _on_flag_bake_done(viewport: SubViewport) -> void:
+	_flag_baking = false
+	if not is_instance_valid(viewport):
+		return
+	var image := viewport.get_texture().get_image()
+	if image != null and not image.is_empty():
+		_flag_texture = ImageTexture.create_from_image(image)
+		if _flag_sprite != null:
+			_flag_sprite.texture = _flag_texture
+			_flag_sprite.visible = true
+	viewport.queue_free()
+	if _motion_art != null:
+		_motion_art.queue_redraw()
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	# 扇面角度、旗面飘动与倒计时环全部逐帧更新；写 Shader uniform 的开销极低，不降频。
 	_update_beam_overlay()
 	queue_redraw()
-	if _tower_art != null:
-		_tower_art.queue_redraw()
+	if _motion_art != null:
+		_motion_art.queue_redraw()
+	if _flag_sprite != null and _flag_texture != null:
+		var max_morale: float = network.morale_max if network != null else 100.0
+		var droop: float = (1.0 - enemy_morale / maxf(1.0, max_morale)) * 0.45
+		_flag_pivot.rotation = droop
+		_flag_pivot.scale = Vector2(1.0 + sin(_time * 7.5) * 0.014, 1.0)
+		_flag_sprite.modulate = Color(1.0, 1.0, 1.0, 1.0) if enemy_morale > max_morale * 0.30 else Color(0.86, 0.88, 0.86, 1.0)
+	var warning: bool = phase != PHASE_COOLDOWN
+	if warning != _last_warning:
+		_last_warning = warning
+		if _tower_art != null:
+			_tower_art.queue_redraw()
+
+
+func set_world_baked(value: bool) -> void:
+	## 塔身与倒计时环底槽已烘进静态世界层，运行时只留旗帜与进度弧。
+	if value and _tower_art != null:
+		_tower_art.visible = false
 
 
 func bind_beam_overlay(overlay: ScoutBeamOverlay) -> void:
@@ -162,17 +307,20 @@ func stop_scouting() -> void:
 	queue_redraw()
 	if _tower_art != null:
 		_tower_art.queue_redraw()
+	if _motion_art != null:
+		_motion_art.queue_redraw()
 
 
 func _update_beam_overlay() -> void:
 	if beam_overlay == null:
 		return
-	if phase == PHASE_COOLDOWN:
-		beam_overlay.update_vignette(0.0)
-	elif phase == PHASE_WARNING:
-		beam_overlay.update_vignette(0.55)
-	else:
-		beam_overlay.update_vignette(1.0)
+	var strength := 0.0
+	if phase == PHASE_WARNING:
+		strength = 0.55
+	elif phase == PHASE_SWEEPING:
+		strength = 1.0
+	# 每帧写入扇面角度与强度；WebGL2 下 set_shader_parameter 只是 uniform 更新。
+	beam_overlay.update_beam(strength, beam_angle, position)
 
 
 func _compute_sweep_angles() -> void:
@@ -402,11 +550,17 @@ func _target_field_for_angle(angle: float) -> WaterNetwork.Field:
 # ---------------------------------------------------------------------------
 # 望楼本体：拆到 z=32 的子层，避免被扇面或水门铭牌压住
 # ---------------------------------------------------------------------------
-func _draw_tower(canvas: CanvasItem) -> void:
+func _draw_tower_static(canvas: CanvasItem) -> void:
 	var warning: bool = phase != PHASE_COOLDOWN
 	if warning:
 		DrawKit.glow_circle(canvas, Vector2(0.0, 4.0), 68.0, ThemePalette.with_alpha(ThemePalette.AMBER, 0.18), 4)
+	if _body_texture != null:
+		canvas.draw_texture_rect(_body_texture, Rect2(-80.0, -80.0, 160.0, 160.0), false)
+	else:
+		_draw_tower_body(canvas)
 
+
+func _draw_tower_body(canvas: CanvasItem) -> void:
 	# 台基
 	var shadow := DrawKit.ellipse_points(Vector2(5.0, 9.0), 48.0, 26.0, 0.0, 36)
 	canvas.draw_colored_polygon(shadow, ThemePalette.SHADOW)
@@ -443,28 +597,100 @@ func _draw_tower(canvas: CanvasItem) -> void:
 	roof.append(roof[0])
 	canvas.draw_polyline(roof, ThemePalette.INK, 1.8, true)
 	canvas.draw_line(Vector2(0.0, -57.0), Vector2(0.0, -64.0), ThemePalette.INK, 1.4, true)
-	canvas.draw_circle(Vector2(0.0, -64.0), 2.2, ThemePalette.CRIMSON)
+	canvas.draw_circle(Vector2(0.0, -64.0), 2.2, Color("#A99B82"))
 
-	# 敌军旌旗随士气低垂
+func _draw_flag_static(canvas: CanvasItem) -> void:
+	## 烘焙用静态旗面：轮廓、孤月、浪刃纹一次画好，运行时只转 Sprite。
+	var max_morale: float = network.morale_max if network != null else 100.0
+	var flag_color := Color("#1D2A31") if enemy_morale > max_morale * 0.30 else Color("#2D312E")
+	canvas.draw_line(Vector2.ZERO, Vector2(0.0, -39.0), Color("#4A4038"), 2.2, true)
+	canvas.draw_line(Vector2(0.0, -39.0), Vector2(0.0, -33.0), Color("#776B5B"), 0.8, true)
+	var flag := PackedVector2Array([
+		Vector2(0.0, -38.0),
+		Vector2(30.0, -33.5),
+		Vector2(25.0, -29.0),
+		Vector2(31.5, -24.5),
+		Vector2(22.0, -21.0),
+		Vector2(24.5, -16.5),
+		Vector2(0.0, -18.0),
+	])
+	canvas.draw_colored_polygon(flag, flag_color)
+	flag.append(flag[0])
+	canvas.draw_polyline(flag, Color("#0B1115"), 1.2, true)
+	canvas.draw_circle(Vector2(18.2, -29.0), 6.2, Color("#C9C2B0"))
+	canvas.draw_circle(Vector2(20.2, -30.2), 5.5, flag_color)
+	canvas.draw_polyline(
+		PackedVector2Array([
+			Vector2(5.0, -34.0),
+			Vector2(10.0, -32.0),
+			Vector2(8.0, -28.0),
+			Vector2(14.0, -25.0),
+		]),
+		Color(0.82, 0.80, 0.72, 0.62),
+		1.0,
+		true
+	)
+	canvas.draw_line(Vector2(5.0, -22.0), Vector2(13.0, -20.0), Color(0.82, 0.80, 0.72, 0.42), 0.9, true)
+
+
+func _draw_tower_flag(canvas: CanvasItem) -> void:
+	if _flag_texture != null:
+		return
+	# 敌酋长旗：明代沿海倭寇意象的玄青残旗，缀惨白浪刃与孤月。
+	# 不使用朱砂，避免与我方印泥撞色。
 	var max_morale: float = network.morale_max if network != null else 100.0
 	var droop: float = (1.0 - enemy_morale / maxf(1.0, max_morale)) * 0.45
 	canvas.draw_set_transform(Vector2(24.0, 2.0), droop, Vector2.ONE)
-	canvas.draw_line(Vector2.ZERO, Vector2(0.0, -36.0), ThemePalette.PAPER_SHADE, 2.0, true)
+	canvas.draw_line(Vector2.ZERO, Vector2(0.0, -39.0), Color("#4A4038"), 2.2, true)
+	canvas.draw_line(Vector2(0.0, -39.0), Vector2(0.0, -33.0), Color("#776B5B"), 0.8, true)
 	var flutter: float = sin(_time * 7.5) * 2.5
 	var flag := PackedVector2Array([
-		Vector2(0.0, -36.0),
-		Vector2(24.0, -31.0 + flutter),
-		Vector2(19.0, -21.0 + flutter * 0.6),
-		Vector2(0.0, -19.0),
+		Vector2(0.0, -38.0),
+		Vector2(30.0, -33.5 + flutter),
+		Vector2(25.0, -29.0 + flutter * 0.5),
+		Vector2(31.5, -24.5 + flutter * 0.8),
+		Vector2(22.0, -21.0 + flutter * 0.4),
+		Vector2(24.5, -16.5 + flutter * 0.7),
+		Vector2(0.0, -18.0),
 	])
-	canvas.draw_colored_polygon(flag, ThemePalette.CRIMSON if enemy_morale > max_morale * 0.3 else ThemePalette.CRIMSON_DEEP)
+	var flag_color := Color("#1D2A31") if enemy_morale > max_morale * 0.30 else Color("#2D312E")
+	canvas.draw_colored_polygon(flag, flag_color)
 	flag.append(flag[0])
-	canvas.draw_polyline(flag, ThemePalette.INK, 1.2, true)
+	canvas.draw_polyline(flag, Color("#0B1115"), 1.2, true)
+	# 孤月
+	canvas.draw_circle(Vector2(18.2, -29.0), 6.2, Color("#C9C2B0"))
+	canvas.draw_circle(Vector2(20.2, -30.2), 5.5, flag_color)
+	# 浪刃纹
+	canvas.draw_polyline(
+		PackedVector2Array([
+			Vector2(5.0, -34.0),
+			Vector2(10.0, -32.0),
+			Vector2(8.0, -28.0),
+			Vector2(14.0, -25.0),
+		]),
+		Color(0.82, 0.80, 0.72, 0.62),
+		1.0,
+		true
+	)
+	canvas.draw_line(Vector2(5.0, -22.0), Vector2(13.0, -20.0), Color(0.82, 0.80, 0.72, 0.42), 0.9, true)
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 窥望倒计时环
+func _draw_tower_ring_static(canvas: CanvasItem) -> void:
+	canvas.draw_arc(
+		Vector2.ZERO,
+		43.0,
+		0.0,
+		TAU,
+		48,
+		ThemePalette.with_alpha(ThemePalette.INK, 0.22),
+		4.5,
+		true
+	)
+
+
+func _draw_tower_ring(canvas: CanvasItem) -> void:
+	# 窥望倒计时环底槽已烘入静态世界贴图。
 	var ring_radius := 43.0
-	canvas.draw_arc(Vector2.ZERO, ring_radius, 0.0, TAU, 48, ThemePalette.with_alpha(ThemePalette.INK, 0.22), 4.5, true)
 	var ratio := 1.0
 	var ring_color := ThemePalette.AMBER
 	if phase == PHASE_COOLDOWN:
@@ -485,23 +711,4 @@ func _draw_tower(canvas: CanvasItem) -> void:
 		4.5,
 		true
 	)
-
-	var label := "敌酋望楼"
-	var label_color := ThemePalette.CRIMSON_DEEP
-	if phase == PHASE_WARNING:
-		label = "登高号角!"
-		label_color = ThemePalette.CRIMSON
-	elif phase == PHASE_SWEEPING:
-		label = "正在窥望!"
-		label_color = ThemePalette.CRIMSON
-	DrawKit.label_center(
-		canvas,
-		_font_serif,
-		Vector2(0.0, 61.0),
-		label,
-		12,
-		label_color,
-		110.0,
-		ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.7),
-		3
-	)
+	# 望楼文字统一由 HUD 世界状态层绘制，昼夜都不会被后处理压暗。

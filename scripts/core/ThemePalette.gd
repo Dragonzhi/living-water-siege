@@ -57,8 +57,16 @@ const NIGHT_INK := Color("#0A1018")
 const NIGHT_WALL_TOP := Color("#233040")
 const NIGHT_WALL_SIDE := Color("#141C26")
 const NIGHT_WATER := Color("#0E2538")
-const NIGHT_LANTERN := Color("#FFB84D")
-const NIGHT_EMBER := Color("#FF7B33")
+const NIGHT_LANTERN := Color("#FFBD59")
+const NIGHT_EMBER := Color("#FF8C38")
+
+# 潮汐印章：平潮石青、涨潮澄青、落潮枯土褐。
+const TIDE_NORMAL := Color("#5B7C8A")
+const TIDE_HIGH := Color("#3EB5C4")
+const TIDE_LOW := Color("#9C7A57")
+const TIDE_NORMAL_NIGHT := Color("#7FA3AD")
+const TIDE_HIGH_NIGHT := Color("#8FE7EA")
+const TIDE_LOW_NIGHT := Color("#C9A06B")
 
 # ---------------------------------------------------------------------------
 # 字体：随包分发的 Noto CJK 子集，保证 Web 端不依赖浏览器中文字体。

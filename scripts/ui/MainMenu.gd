@@ -24,6 +24,11 @@ var _selected_best: Label
 var _custom_row: HBoxContainer
 var _custom_hint: Label
 var _forge: LevelForge
+var _menu_margin: MarginContainer
+var _menu_body: HBoxContainer
+var _menu_side: VBoxContainer
+var _menu_grid: GridContainer
+var _menu_portrait: bool = false
 
 
 func _ready() -> void:
@@ -132,6 +137,7 @@ func _build_ui() -> void:
 	margin.offset_top = 20.0
 	margin.offset_bottom = -18.0
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_margin = margin
 	add_child(margin)
 
 	var root := VBoxContainer.new()
@@ -145,10 +151,16 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 18)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_body = body
 	root.add_child(body)
 
-	body.add_child(_build_side_panel())
-	body.add_child(_build_level_grid())
+	_menu_side = _build_side_panel()
+	body.add_child(_menu_side)
+	var grid_panel := _build_level_grid()
+	body.add_child(grid_panel)
+	for child in grid_panel.get_children():
+		if child is GridContainer:
+			_menu_grid = child
 
 	root.add_child(_build_footer())
 
@@ -157,6 +169,39 @@ func _build_ui() -> void:
 	_forge.play_requested.connect(_on_forge_play)
 	_forge.saved.connect(_on_forge_saved)
 	add_child(_forge)
+	resized.connect(_apply_menu_layout)
+	call_deferred("_apply_menu_layout")
+
+
+func _apply_menu_layout() -> void:
+	if _menu_margin == null or _menu_side == null or _menu_grid == null:
+		return
+	var portrait: bool = size.y > size.x * 1.05
+	if portrait == _menu_portrait and _menu_grid.columns > 0:
+		return
+	_menu_portrait = portrait
+	if portrait:
+		_menu_margin.offset_left = 14.0
+		_menu_margin.offset_right = -14.0
+		_menu_margin.offset_top = 12.0
+		_menu_margin.offset_bottom = -12.0
+		_menu_side.custom_minimum_size = Vector2(196.0, 0.0)
+		_menu_grid.columns = 1
+		_menu_grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		for card in _cards.values():
+			var button: Button = card
+			button.custom_minimum_size = Vector2(0.0, 112.0)
+	else:
+		_menu_margin.offset_left = 40.0
+		_menu_margin.offset_right = -40.0
+		_menu_margin.offset_top = 20.0
+		_menu_margin.offset_bottom = -18.0
+		_menu_side.custom_minimum_size = Vector2(318.0, 0.0)
+		_menu_grid.columns = 2
+		_menu_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		for card in _cards.values():
+			var button: Button = card
+			button.custom_minimum_size = Vector2(0.0, 142.0)
 
 
 func _build_header() -> Control:
@@ -264,7 +309,7 @@ func _build_side_panel() -> Control:
 	row.add_child(_endless_button)
 
 	var hint := _label(
-		"闭闸蓄压，开闸泄洪。\n45% 成激流，75% 掀狂澜；\n暗渠会自动把高压水送往危门。\n\n水门 W/A/S/D · 引水闸按关卡标注\nSpace 守望令 · P 暂歇 · R 重开",
+		"闭闸蓄压，开闸泄洪。\n30% 涌流、55% 急流、80% 狂澜；\n暗渠会自动把高压水送往危门。\n\n水门 W/A/S/D · 引水闸按关卡标注\nSpace 守望令 · P 暂歇 · R 重开",
 		10,
 		ThemePalette.INK_MIST
 	)
@@ -363,8 +408,29 @@ func _make_level_card(entry: Dictionary) -> Button:
 	var chapter := _label(str(entry.get("chapter", "")), 9, ThemePalette.INK_MIST, false, true)
 	chapter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(chapter)
+	if level_id == "level_01":
+		var recommend := _label("推荐启程", 9, ThemePalette.CRIMSON_DEEP, false, true)
+		top.add_child(recommend)
 	var theme_badge := _label(_theme_badge(entry), 9, _theme_color(entry), false, true)
 	top.add_child(theme_badge)
+	if GameState.is_completed(level_id):
+		# 右上角朱砂「已守」小印，记录该关已实际通关。
+		var seal_panel := PanelContainer.new()
+		seal_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var seal_style := StyleBoxFlat.new()
+		seal_style.bg_color = ThemePalette.CRIMSON_DEEP
+		seal_style.border_color = ThemePalette.CRIMSON_LIGHT
+		seal_style.set_border_width_all(1)
+		seal_style.set_corner_radius_all(3)
+		seal_style.content_margin_left = 5.0
+		seal_style.content_margin_right = 5.0
+		seal_style.content_margin_top = 0.0
+		seal_style.content_margin_bottom = 0.0
+		seal_panel.add_theme_stylebox_override("panel", seal_style)
+		var seal := _label("已守", 9, ThemePalette.PAPER_LIGHT, true)
+		seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		seal_panel.add_child(seal)
+		top.add_child(seal_panel)
 
 	var name_label := _label(str(entry.get("name", "未命名")), 22, ThemePalette.INK, true)
 	col.add_child(name_label)

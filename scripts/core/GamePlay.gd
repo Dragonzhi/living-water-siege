@@ -10,6 +10,7 @@ enum RunMode { PLAYING, VICTORY_CINEMATIC, VICTORY, DEFEAT }
 @onready var level_loader: LevelLoader = $LevelLoader
 @onready var camera: JuiceCamera = $Camera2D
 @onready var hud: HudController = $HUD/Root
+@onready var debug_overlay: DebugOverlay = $HUD/DebugOverlay
 @onready var fx: BattleFX = $FX
 @onready var wave_controller: WaveController = $WaveController
 @onready var scout_beam: ScoutBeamOverlay = $AmbientFX/ScoutBeam
@@ -20,17 +21,18 @@ var watchtower: WatchtowerScout = null
 var mode: RunMode = RunMode.PLAYING
 var elapsed: float = 0.0
 var paused: bool = false
-var debug_visible: bool = false
 var morale: float = 100.0
 var wave_number: int = 1
 var endless: bool = false
 var level_path: String = ""
+var is_portrait: bool = false
 
 var _boats: Array[EnemyBoat] = []
 var _surges: Array[WaterSurge] = []
 var _arrows: Array[FireArrow] = []
 var _lantern_night: LanternNight = null
 var _boat_warning: BoatWarningOverlay = null
+var _night_fog: NightFogOverlay = null
 var _culvert_toast_cooldown: float = 0.0
 var _victory_timer: float = 0.0
 var _tide_moat_offset: float = 0.0
@@ -44,6 +46,7 @@ var _morale_break_cooldown: float = 0.0
 var _next_level_id: String = ""
 var _next_level_path: String = ""
 var _next_level_label: String = ""
+var _scene_change_pending: bool = false
 
 
 func _ready() -> void:
@@ -52,6 +55,7 @@ func _ready() -> void:
 	hud.restart_requested.connect(restart_level)
 	hud.next_level_requested.connect(_on_next_level_requested)
 	hud.menu_requested.connect(_on_menu_requested)
+	hud.skill_requested.connect(_cast_academy_order)
 
 	var selection := GameState.take_pending_level()
 	level_path = str(selection.get("path", ""))
@@ -68,8 +72,11 @@ func _ready() -> void:
 	_lantern_night = level_loader.get_night_layer()
 	endless = network.is_endless() or bool(selection.get("endless", false))
 	morale = network.morale_max
+	debug_overlay.bind(self, network)
 
 	camera.configure_bounds(level_loader.get_playfield_bounds())
+	_update_layout_mode(true)
+	get_viewport().size_changed.connect(_update_layout_mode)
 	_boat_warning = BoatWarningOverlay.new()
 	_boat_warning.name = "BoatWarnings"
 	add_child(_boat_warning)
@@ -78,6 +85,7 @@ func _ready() -> void:
 	hud.set_night_mode(network.theme_mode == &"lantern_night")
 	hud.set_level_info(network.chapter, network.level_name, network.objective, endless)
 	hud.set_control_hints(network)
+	hud.set_watchtower(watchtower)
 	GameState.set_current_level(String(network.level_id), level_path)
 
 	var next_id := "" if endless else GameState.next_level_id(String(network.level_id))
@@ -106,10 +114,12 @@ func _ready() -> void:
 	if _lantern_night != null:
 		_lantern_night.blessing_triggered.connect(_on_lantern_blessing)
 	paper_post.set_night_mix(_night_mix_for_theme(network.theme_mode))
+	_build_night_fog()
 
 	wave_controller.setup(network, level_loader.level_data)
 	wave_controller.spawn_requested.connect(_on_spawn_requested)
 	wave_controller.tide_changed.connect(_on_tide_changed)
+	wave_controller.tide_warning.connect(_on_tide_warning)
 	wave_controller.wave_changed.connect(_on_wave_changed)
 
 	var initial_tide := wave_controller.get_tide_snapshot()
@@ -124,8 +134,25 @@ func _ready() -> void:
 	hud.show_intro_title(network.chapter, network.level_name, endless)
 
 
+func _update_layout_mode(force: bool = false) -> void:
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	if viewport_size.x <= 1.0 or viewport_size.y <= 1.0:
+		return
+	var portrait: bool = viewport_size.y > viewport_size.x * 1.05
+	if not force and portrait == is_portrait:
+		return
+	is_portrait = portrait
+	if hud != null:
+		hud.set_portrait(portrait)
+	if camera != null:
+		camera.set_portrait(portrait)
+	if level_loader != null:
+		var touch_scale: float = 1.35 if (portrait or DisplayServer.is_touchscreen_available()) else 1.0
+		level_loader.set_touch_hit_scale(touch_scale)
+
+
 func _process(delta: float) -> void:
-	if network == null:
+	if network == null or _scene_change_pending:
 		return
 
 	if mode == RunMode.PLAYING and not paused:
@@ -188,6 +215,11 @@ func _process(delta: float) -> void:
 # 输入
 # ---------------------------------------------------------------------------
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+		# 任意首次触摸都立即解锁 Web Audio。
+		_audio_unlocked = true
+		AudioManager.unlock()
+		return
 	if _audio_unlocked:
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
@@ -199,6 +231,19 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _scene_change_pending:
+		return
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if not touch.pressed:
+			return
+		if paused or network == null or mode != RunMode.PLAYING:
+			return
+		var world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * touch.position
+		_activate_at(world, true)
+		get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventMouseMotion:
 		if paused or network == null or mode != RunMode.PLAYING:
 			Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -266,10 +311,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 
-func _activate_at(world_position: Vector2) -> void:
+func _activate_at(world_position: Vector2, from_touch: bool = false) -> void:
 	var hit := level_loader.hit_test(world_position)
 	if hit.is_empty():
 		return
+	if from_touch:
+		# 触屏确认：落点一圈极轻的石青水墨扩散。
+		fx.spawn_ripple(
+			world_position,
+			ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.52),
+			48.0,
+			0.55,
+			1.8
+		)
 	var hit_type := str(hit.get("type", ""))
 	var hit_id := StringName(str(hit.get("id", "")))
 	match hit_type:
@@ -300,19 +354,24 @@ func _toggle_gate(gate_id: StringName) -> void:
 
 	var gate_name := str(result.get("gate_name", "水门"))
 	AudioManager.play_gate_toggle(action == "open")
+	hud.mark_tutorial_step("gate")
 	if action == "open":
 		if bool(result.get("surge", false)):
-			var fury := bool(result.get("fury", false))
-			AudioManager.play_surge(fury)
-			if fury:
+			var tier := int(result.get("tier", 1))
+			AudioManager.play_surge(tier)
+			if tier >= 3:
 				camera.request_shake(&"fury", 0.95, 0.16)
-				camera.hitstop(0.035)
-			hud.show_toast(
-				"澜" if fury else "流",
-				"狂澜泄洪" if fury else "高压激流",
-				"%s门开闸，积压水势倾泻而出" % gate_name,
-				false
-			)
+				camera.hitstop(0.045)
+			elif tier == 2:
+				camera.request_shake(&"fury", 0.38, 0.11)
+			var seal := "澜" if tier == 3 else ("流" if tier == 2 else "涌")
+			var title := "狂澜泄洪" if tier == 3 else ("急流泄洪" if tier == 2 else "涌流开闸")
+			var subtitle := "%s门开闸，积压水势倾泻而出" % gate_name
+			if tier == 1:
+				subtitle = "%s门浅浪轻推，可伤轻舟；重甲难破" % gate_name
+			elif tier == 2:
+				subtitle = "%s门双层澄浪，可碎重甲并大幅击退" % gate_name
+			hud.show_toast(seal, title, subtitle, false)
 		else:
 			hud.show_toast("闸", "缓流开闸", "%s门水压尚浅，闭闸可继续蓄势" % gate_name, false)
 	else:
@@ -328,6 +387,7 @@ func _toggle_valve(valve_id: StringName) -> void:
 	var valve_name := str(result.get("valve_name", "引水闸"))
 	var action := str(result.get("action", ""))
 	AudioManager.play_gate_toggle(action == "open")
+	hud.mark_tutorial_step("valve")
 	if action == "open":
 		if int(result.get("extinguished", 0)) > 0:
 			hud.show_toast("灭", "活水灭火", "%s门引水成浪，田火尽熄" % valve_name, false)
@@ -340,6 +400,8 @@ func _toggle_valve(valve_id: StringName) -> void:
 func _cast_academy_order() -> void:
 	if network == null or network.academy == null:
 		return
+	# 无论是否蓄满，按下 Space 都让书院键位印亮闪一次。
+	network.academy.shortcut_pulse = 0.6
 	if network.academy.charge < 100.0:
 		hud.show_toast("书", "水车缓转", "润田与冲沉敌船可为守望令蓄能", false)
 		return
@@ -376,18 +438,20 @@ func _on_spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: b
 		return
 	var boat := EnemyBoat.new()
 	level_loader.add_dynamic_actor(boat)
-	boat.setup(enemy_type, gate, network, is_raid, randf_range(-26.0, 26.0))
+	var visible_edge := _visible_edge_distance_for_gate(gate)
+	var entry_edge := maxf(1.0, visible_edge - EnemyBoat.ENTRY_REVEAL_INSET)
+	boat.setup(enemy_type, gate, network, is_raid, randf_range(-26.0, 26.0), visible_edge + EnemyBoat.ENTRY_SPAWN_MARGIN)
+	boat.configure_entry(entry_edge, EnemyBoat.ENTRY_FADE_DURATION, visible_edge)
 	boat.gate_attacked.connect(_on_boat_gate_attacked)
 	boat.breach_occurred.connect(_on_boat_breach)
 	boat.fire_arrow_requested.connect(_on_fire_arrow_requested)
+	boat.entry_warning.connect(_on_boat_entry_warning)
 	_boats.append(boat)
-	fx.spawn_ripple(boat.position, ThemePalette.WATER_HIGH, 32.0, 0.45, 1.6)
-	fx.spawn_water_splash(boat.position)
 	if is_raid:
 		hud.show_toast("袭", "突袭艇来袭", "%s门外浪头急响，速闭水门御敌" % gate.display_name, true)
 	elif enemy_type == &"heavy" and not _heavy_warned:
 		_heavy_warned = true
-		hud.show_toast("楼", "楼船压境", "楼船门体厚重，需 75% 狂澜方能冲沉", true)
+		hud.show_toast("楼", "楼船压境", "楼船重甲，需 80% 狂澜一击冲沉；55% 急流可破撞船护甲", true)
 	elif not _first_spawn_seen:
 		_first_spawn_seen = true
 		hud.show_toast("敌", "敌船来袭", "%s门外有敌船逼近，蓄压开闸可冲沉敌船" % gate.display_name, true)
@@ -399,6 +463,20 @@ func _step_arrows(delta: float) -> void:
 		if arrow.step(delta):
 			_arrows.remove_at(i)
 			arrow.queue_free()
+
+
+func _on_boat_entry_warning(gate_id: StringName, world_position: Vector2) -> void:
+	if network == null or mode != RunMode.PLAYING:
+		return
+	var gate := network.get_gate(gate_id)
+	if gate == null:
+		return
+	var inward := -gate.facing
+	var ripple_center := world_position + inward * 28.0
+	fx.spawn_ripple(ripple_center + inward * 10.0, ThemePalette.with_alpha(ThemePalette.CRIMSON_LIGHT, 0.52), 24.0, 1.45, 1.5)
+	fx.spawn_ripple(ripple_center, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.28), 38.0, 1.75, 1.0)
+	fx.spawn_ripple(ripple_center - inward * 8.0, ThemePalette.with_alpha(ThemePalette.CRIMSON_LIGHT, 0.34), 14.0, 1.15, 1.2)
+	AudioManager.play_oar_warning()
 
 
 func _on_fire_arrow_requested(from: Vector2, target: Vector2, field_id: StringName) -> void:
@@ -444,7 +522,7 @@ func _step_boat_warnings() -> void:
 		var direction := _gate_warning_direction(boat.gate)
 		if direction == &"" or directions.has(direction):
 			continue
-		var edge_distance := _edge_distance_for_gate(boat.gate)
+		var edge_distance := _visible_edge_distance_for_gate(boat.gate)
 		var distance_out: float = (boat.position - boat.gate.position).dot(boat.gate.facing)
 		var remain: float = distance_out - edge_distance
 		if remain <= 0.0:
@@ -461,17 +539,20 @@ func _gate_warning_direction(gate: WaterNetwork.Gate) -> StringName:
 	return &"south" if gate.facing.y >= 0.0 else &"north"
 
 
-func _edge_distance_for_gate(gate: WaterNetwork.Gate) -> float:
-	if level_loader == null:
-		return 228.0
-	var bounds := level_loader.get_playfield_bounds()
+func _visible_edge_distance_for_gate(gate: WaterNetwork.Gate) -> float:
+	## 以当前相机可见视口为“河道尽头”，让淡入与预警都在画面边缘发生。
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	var zoom_value: float = maxf(0.001, camera.zoom.x)
+	var half_width: float = viewport_size.x * 0.5 / zoom_value
+	var half_height: float = viewport_size.y * 0.5 / zoom_value
+	var camera_center := camera.position
 	if absf(gate.facing.x) >= absf(gate.facing.y):
 		if gate.facing.x >= 0.0:
-			return maxf(1.0, bounds.end.x - gate.position.x)
-		return maxf(1.0, gate.position.x - bounds.position.x)
+			return maxf(1.0, camera_center.x + half_width - gate.position.x)
+		return maxf(1.0, gate.position.x - (camera_center.x - half_width))
 	if gate.facing.y >= 0.0:
-		return maxf(1.0, bounds.end.y - gate.position.y)
-	return maxf(1.0, gate.position.y - bounds.position.y)
+		return maxf(1.0, camera_center.y + half_height - gate.position.y)
+	return maxf(1.0, gate.position.y - (camera_center.y - half_height))
 
 
 func _on_academy_charge_pulse(origin: Vector2, _amount: float, kind: StringName) -> void:
@@ -541,7 +622,7 @@ func _on_boat_breach(gate_id: StringName, damage: float, world_position: Vector2
 	hud.show_toast("破", "敌船突入", "%s未闭，敌船撞入城防" % gate_name, true)
 
 
-func _on_surge_requested(gate_id: StringName, power: float, is_fury: bool, _pressure: float) -> void:
+func _on_surge_requested(gate_id: StringName, power: float, tier: int, _pressure: float) -> void:
 	if network == null:
 		return
 	var gate := network.get_gate(gate_id)
@@ -549,7 +630,7 @@ func _on_surge_requested(gate_id: StringName, power: float, is_fury: bool, _pres
 		return
 	var surge := WaterSurge.new()
 	level_loader.add_dynamic_actor(surge)
-	surge.setup(gate, power, is_fury)
+	surge.setup(gate, power, tier)
 	_surges.append(surge)
 
 
@@ -563,18 +644,37 @@ func _step_surges(delta: float) -> void:
 			if not surge.can_hit(boat):
 				continue
 			surge.register_hit(boat)
-			var sunk := boat.apply_surge(surge.damage, surge.knockback)
-			fx.spawn_water_splash(boat.position, surge.is_fury)
-			fx.spawn_wood_chips(boat.position)
-			if sunk:
+			var result := boat.resolve_surge(surge.tier, surge.knockback)
+			fx.spawn_water_splash(boat.position, surge.tier >= 3)
+			if result.sunk:
+				fx.spawn_wood_chips(boat.position)
+				if surge.tier >= 3:
+					fx.spawn_burst(boat.position, ThemePalette.WOOD_LIGHT, 20, 260.0, 4.2)
+					fx.spawn_burst(boat.position, ThemePalette.WATER_FOAM, 14, 200.0, 3.0)
 				network.register_surge_sink(surge.gate_id)
 				AudioManager.play_ship_sink()
-				camera.request_shake(&"sink", 0.5, 0.10)
+				if surge.tier >= 2:
+					camera.request_shake(&"sink", 0.5, 0.10)
 				fx.spawn_ripple(boat.position, ThemePalette.WATER_HIGH, 58.0, 0.6, 2.4)
-				var sink_text := ("狂澜碎%s" % boat.display_name) if surge.is_fury else ("冲沉%s" % boat.display_name)
+				var sink_text := "冲沉%s" % boat.display_name
+				if surge.tier >= 3:
+					sink_text = "狂澜碎%s" % boat.display_name
+				elif surge.tier == 1:
+					sink_text = "涌流覆%s" % boat.display_name
 				fx.spawn_text(boat.position + Vector2(0.0, -26.0), sink_text, ThemePalette.WATER_FOAM, 14)
+			elif bool(result.blocked):
+				# 1 级浅浪拍在重甲上：闷响 + “浪弱难破甲”，不产生木屑与破甲。
+				AudioManager.play_surge_weak()
+				fx.spawn_ripple(boat.position, ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.42), 24.0, 0.45, 1.5)
+				fx.spawn_text(boat.position + Vector2(0.0, -24.0), "浪弱难破甲", ThemePalette.AMBER_LIGHT, 11)
+			elif bool(result.armor_broken):
+				AudioManager.play_gate_ram()
+				fx.spawn_wood_chips(boat.position)
+				fx.spawn_sparks(boat.position, ThemePalette.PAPER_LIGHT)
+				fx.spawn_text(boat.position + Vector2(0.0, -25.0), "重甲碎裂 -%d" % int(round(float(result.damage))), ThemePalette.AMBER_LIGHT, 12)
 			else:
-				fx.spawn_text(boat.position + Vector2(0.0, -24.0), "激流重创 -%d" % int(surge.damage), ThemePalette.AMBER_LIGHT, 12)
+				var hurt_text := "涌流轻伤 -%d" if surge.tier == 1 else "急流重创 -%d"
+				fx.spawn_text(boat.position + Vector2(0.0, -24.0), hurt_text % int(round(float(result.damage))), ThemePalette.AMBER_LIGHT, 12)
 		if surge.finished:
 			_surges.remove_at(i)
 			surge.queue_free()
@@ -627,6 +727,7 @@ func _on_field_inspected(
 func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonus_damage: float) -> void:
 	if mode != RunMode.PLAYING:
 		return
+	hud.mark_tutorial_step("scout")
 	if all_passed:
 		_change_morale(-bonus_damage)
 		AudioManager.play_chime(true)
@@ -703,9 +804,19 @@ func _on_tide_changed(phase: Dictionary) -> void:
 	hud.update_tide(snapshot)
 	var phase_id := StringName(str(phase.get("id", "normal")))
 	AudioManager.play_tide(phase_id == &"high")
-	var name := str(phase.get("name", "潮信"))
-	var tag := str(phase.get("tag", "水势变幻"))
-	hud.show_toast("潮", "东海%s至" % name, tag, false)
+	if phase_id == &"high":
+		hud.show_tide_banner("东海涨潮", "蓄压倍增，谨防淹田", ThemePalette.TIDE_HIGH_NIGHT)
+	elif phase_id == &"low":
+		hud.show_tide_banner("东海落潮", "水脉趋缓，及时闭闸", ThemePalette.TIDE_LOW_NIGHT)
+
+
+func _on_tide_warning(next_phase: Dictionary, seconds_left: float) -> void:
+	# 印章本身在最后 3 秒脉动；这里仅用轻提示音强化节奏，不抢占画面。
+	if network == null or mode != RunMode.PLAYING:
+		return
+	var next_id := StringName(str(next_phase.get("id", "high")))
+	if seconds_left <= 3.05:
+		AudioManager.play_tide(next_id == &"high")
 
 
 func _on_wave_changed(wave_number_value: int) -> void:
@@ -833,27 +944,77 @@ func _toggle_pause() -> void:
 
 
 func _toggle_debug() -> void:
-	debug_visible = not debug_visible
-	hud.set_debug_visible(debug_visible)
+	if debug_overlay != null:
+		debug_overlay.toggle()
+
+
+func get_debug_counts() -> Dictionary:
+	return {
+		"boats": _boats.size(),
+		"surges": _surges.size(),
+		"arrows": _arrows.size(),
+	}
 
 
 func restart_level() -> void:
+	## R 键与 HUD 按钮共用此入口。
+	## 旧实现从 _unhandled_input / Button.pressed 同步 reload_current_scene，
+	## 会在信号分发过程中释放当前场景，随后同一帧内的 HUD、输入和 await 协程
+	## 仍访问旧节点，触发 "previously freed" / "Invalid call"。
+	## 现在统一复位运行时状态，并把场景切换延后到消息队列空闲时执行。
+	if _scene_change_pending:
+		return
+	_scene_change_pending = true
+	_reset_runtime_before_scene_change()
+	get_tree().call_deferred(&"reload_current_scene")
+
+
+func _reset_runtime_before_scene_change() -> void:
 	Engine.time_scale = 1.0
-	get_tree().reload_current_scene()
+	get_tree().paused = false
+	paused = false
+	if camera != null and is_instance_valid(camera):
+		camera.cancel_hitstop()
+	if hud != null and is_instance_valid(hud):
+		hud.prepare_scene_exit()
+	if level_loader != null and is_instance_valid(level_loader):
+		level_loader.update_hover(Vector2(-10000.0, -10000.0))
+	if _boat_warning != null and is_instance_valid(_boat_warning):
+		_boat_warning.set_directions([])
+	if fx != null and is_instance_valid(fx):
+		fx.clear_all()
+	for boat in _boats:
+		if is_instance_valid(boat):
+			boat.queue_free()
+	_boats.clear()
+	for surge in _surges:
+		if is_instance_valid(surge):
+			surge.queue_free()
+	_surges.clear()
+	for arrow in _arrows:
+		if is_instance_valid(arrow):
+			arrow.queue_free()
+	_arrows.clear()
 
 
 func _on_menu_requested() -> void:
-	Engine.time_scale = 1.0
+	if _scene_change_pending:
+		return
+	_scene_change_pending = true
+	_reset_runtime_before_scene_change()
 	GameState.clear_pending_level()
-	get_tree().change_scene_to_file(MENU_SCENE)
+	get_tree().call_deferred(&"change_scene_to_file", MENU_SCENE)
 
 
 func _on_next_level_requested() -> void:
+	if _scene_change_pending:
+		return
 	if _next_level_path == "" or not FileAccess.file_exists(_next_level_path):
 		return
-	Engine.time_scale = 1.0
+	_scene_change_pending = true
+	_reset_runtime_before_scene_change()
 	GameState.queue_level(_next_level_path, _next_level_id, LevelCatalog.is_endless(_next_level_id))
-	get_tree().change_scene_to_file(GAMEPLAY_SCENE)
+	get_tree().call_deferred(&"change_scene_to_file", GAMEPLAY_SCENE)
 
 
 func _night_mix_for_theme(theme_mode: StringName) -> float:
@@ -862,6 +1023,18 @@ func _night_mix_for_theme(theme_mode: StringName) -> float:
 	if theme_mode == &"dusk":
 		return 0.30
 	return 0.0
+
+
+func _build_night_fog() -> void:
+	_night_fog = NightFogOverlay.new()
+	_night_fog.name = "NightFog"
+	paper_post.get_parent().add_child(_night_fog)
+	var density := 0.0
+	if network != null and network.theme_mode == &"lantern_night":
+		var night_value: Variant = level_loader.level_data.get("night", {})
+		var night_config: Dictionary = night_value if night_value is Dictionary else {}
+		density = clampf(float(night_config.get("fog_density", 0.66)) * 1.25, 0.0, 1.2)
+	_night_fog.set_strength(density)
 
 
 func _on_culvert_started(_donor_id: StringName, _target_id: StringName, _path: PackedVector2Array) -> void:

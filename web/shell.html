@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+	<title>$GODOT_PROJECT_NAME</title>
+	<meta name="theme-color" content="#EDE6D6">
+	<style>
+		:root {
+			--paper: #EDE6D6;
+			--paper-deep: #DED3BF;
+			--ink: #1A2026;
+			--ink-soft: #3D4852;
+			--teal: #3EB5C4;
+			--teal-deep: #1D6673;
+			--crimson: #8E241B;
+			--gold: #F2A93B;
+		}
+		html, body, #canvas {
+			margin: 0;
+			padding: 0;
+			border: 0;
+			width: 100%;
+			height: 100%;
+		}
+		html, body {
+			background: var(--paper);
+			overflow: hidden;
+			touch-action: none;
+			user-select: none;
+			-webkit-user-select: none;
+			-webkit-touch-callout: none;
+			-webkit-tap-highlight-color: transparent;
+			overscroll-behavior: none;
+			position: fixed;
+			inset: 0;
+		}
+		body {
+			color: var(--ink);
+			font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+		}
+		#canvas {
+			display: block;
+			outline: none;
+		}
+		#canvas:focus { outline: none; }
+		#status {
+			position: fixed;
+			inset: 0;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			background: var(--paper);
+			transition: opacity 0.35s ease;
+			z-index: 10;
+		}
+		#status.is-hidden {
+			opacity: 0;
+			pointer-events: none;
+		}
+		#status::before {
+			content: "";
+			position: absolute;
+			inset: 0;
+			background:
+				radial-gradient(circle at 18% 20%, rgba(29, 102, 115, 0.08), transparent 34%),
+				radial-gradient(circle at 84% 78%, rgba(142, 36, 27, 0.06), transparent 36%);
+			pointer-events: none;
+		}
+		#status-seal {
+			width: 58px;
+			height: 58px;
+			display: grid;
+			place-items: center;
+			background: var(--crimson);
+			color: #F7F1E4;
+			font-size: 30px;
+			font-weight: 700;
+			border: 2px solid #D13B2E;
+			border-radius: 8px;
+			box-shadow: 0 6px 18px rgba(26, 32, 38, 0.18);
+			position: relative;
+		}
+		#status-title {
+			margin-top: 18px;
+			font-size: clamp(22px, 4.6vw, 38px);
+			letter-spacing: 0.16em;
+			font-weight: 700;
+			color: var(--ink);
+		}
+		#status-sub {
+			margin-top: 6px;
+			font-size: clamp(11px, 2vw, 15px);
+			letter-spacing: 0.24em;
+			color: var(--ink-soft);
+		}
+		#status-track {
+			margin-top: 26px;
+			width: min(52vw, 360px);
+			height: 10px;
+			border: 1.5px solid var(--ink);
+			border-radius: 6px;
+			background: var(--paper-deep);
+			overflow: hidden;
+			position: relative;
+		}
+		#status-progress {
+			display: block;
+			width: 0%;
+			height: 100%;
+			background: linear-gradient(90deg, var(--teal-deep), var(--teal));
+			transition: width 0.18s ease;
+		}
+		#status-percent {
+			margin-top: 10px;
+			font-size: 12px;
+			letter-spacing: 0.12em;
+			color: var(--ink-soft);
+		}
+		#status-notice {
+			display: none;
+			max-width: min(78vw, 560px);
+			margin-top: 18px;
+			padding: 12px 16px;
+			background: #F7F1E4;
+			border: 1.5px solid var(--crimson);
+			border-radius: 6px;
+			color: var(--crimson);
+			font-size: 12px;
+			line-height: 1.5;
+			text-align: center;
+			white-space: pre-line;
+		}
+		#status-foot {
+			position: absolute;
+			bottom: 22px;
+			left: 0;
+			right: 0;
+			text-align: center;
+			font-size: 10px;
+			letter-spacing: 0.16em;
+			color: rgba(61, 72, 82, 0.62);
+		}
+		@media (orientation: portrait) {
+			#status-title { letter-spacing: 0.1em; }
+			#status-track { width: min(72vw, 360px); }
+			#status-foot { bottom: max(22px, env(safe-area-inset-bottom)); }
+		}
+	</style>
+	$GODOT_HEAD_INCLUDE
+	<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png">
+	<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+</head>
+<body>
+	<canvas id="canvas">你的浏览器不支持 canvas。</canvas>
+	<noscript>需要启用 JavaScript 才能运行《活水围城》。</noscript>
+
+	<div id="status">
+		<div id="status-seal">望</div>
+		<div id="status-title">活水围城 · 望田退敌</div>
+		<div id="status-sub">永昌堡水网 · 宣纸沙盘守望</div>
+		<div id="status-track"><div id="status-progress"></div></div>
+		<div id="status-percent">正在引水入城 0%</div>
+		<div id="status-notice"></div>
+		<div id="status-foot">WEBGL2 · 单线程静态托管 · GODOT 4.7</div>
+	</div>
+
+	<script src="$GODOT_URL"></script>
+	<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const status = document.getElementById('status');
+	const bar = document.getElementById('status-progress');
+	const percent = document.getElementById('status-percent');
+	const notice = document.getElementById('status-notice');
+	let started = false;
+
+	function fail(err) {
+		console.error(err);
+		status.classList.remove('is-hidden');
+		bar.style.width = '0%';
+		percent.style.display = 'none';
+		notice.style.display = 'block';
+		notice.textContent = (err instanceof Error ? err.message : String(err || '未知错误'))
+			+ '\n请刷新页面，或确认服务器已开启 COOP/COEP 响应头。';
+	}
+
+	function start() {
+		if (started) return;
+		started = true;
+		engine.startGame({
+			onProgress: function (current, total) {
+				if (current > 0 && total > 0) {
+					const value = Math.min(100, Math.round(current / total * 100));
+					bar.style.width = value + '%';
+					percent.textContent = '正在引水入城 ' + value + '%';
+				} else {
+					bar.style.width = '100%';
+					percent.textContent = '正在引水入城 …';
+				}
+			},
+		}).then(function () {
+			status.classList.add('is-hidden');
+			setTimeout(function () { status.remove(); }, 420);
+		}, fail);
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length !== 0) {
+		fail('当前浏览器缺少运行所需特性：\n' + missing.join('\n'));
+	} else {
+		start();
+	}
+}());
+	</script>
+</body>
+</html>

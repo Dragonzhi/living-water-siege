@@ -98,6 +98,7 @@ static func dashed_polyline(
 	else:
 		remaining = dash - carry
 
+	var segments := PackedVector2Array()
 	for i in range(points.size() - 1):
 		var a: Vector2 = points[i]
 		var b: Vector2 = points[i + 1]
@@ -109,12 +110,16 @@ static func dashed_polyline(
 		while traveled < length - 0.001:
 			var step: float = minf(remaining, length - traveled)
 			if drawing:
-				ci.draw_line(a + dir * traveled, a + dir * (traveled + step), color, width, true)
+				segments.append(a + dir * traveled)
+				segments.append(a + dir * (traveled + step))
 			traveled += step
 			remaining -= step
 			if remaining <= 0.001:
 				drawing = not drawing
 				remaining = dash if drawing else gap
+	if not segments.is_empty():
+		# 一次 draw_multiline 取代上百次 draw_line，显著降低兼容渲染器 draw call。
+		ci.draw_multiline(segments, color, width, true)
 
 
 static func sample_polyline(points: PackedVector2Array, progress: float) -> Vector2:

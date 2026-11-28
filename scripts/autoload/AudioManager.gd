@@ -79,8 +79,17 @@ func play_gate_toggle(open: bool) -> void:
 	play(&"gate_open" if open else &"gate_close", -6.0, 1.0)
 
 
-func play_surge(fury: bool) -> void:
-	play(&"surge_fury" if fury else &"surge", -2.0, 1.0)
+func play_surge(tier: int = 3) -> void:
+	if tier >= 3:
+		play(&"surge_fury", -2.0, 1.0)
+	elif tier == 2:
+		play(&"surge", -4.5, 1.04)
+	else:
+		play(&"surge", -8.5, 1.18)
+
+
+func play_surge_weak() -> void:
+	play(&"surge_weak", -6.0, 1.0)
 
 
 func play_ship_sink() -> void:
@@ -109,6 +118,10 @@ func play_fire() -> void:
 
 func play_fire_arrow() -> void:
 	play(&"fire_arrow", -7.0, 1.0)
+
+
+func play_oar_warning() -> void:
+	play(&"oar_warning", -11.5, 1.0)
 
 
 func play_gate_ram() -> void:
@@ -145,6 +158,7 @@ func _build_streams() -> void:
 	_streams[&"gate_close"] = _synth_gate(false)
 	_streams[&"surge"] = _synth_surge(false)
 	_streams[&"surge_fury"] = _synth_surge(true)
+	_streams[&"surge_weak"] = _synth_surge_weak()
 	_streams[&"ship_sink"] = _synth_ship_sink()
 	_streams[&"culvert"] = _synth_culvert()
 	_streams[&"horn"] = _synth_horn()
@@ -153,6 +167,7 @@ func _build_streams() -> void:
 	_streams[&"steam"] = _synth_steam()
 	_streams[&"fire"] = _synth_fire()
 	_streams[&"fire_arrow"] = _synth_fire_arrow()
+	_streams[&"oar_warning"] = _synth_oar_warning()
 	_streams[&"gate_ram"] = _synth_gate_ram()
 	_streams[&"skill"] = _synth_skill()
 	_streams[&"victory"] = _synth_victory()
@@ -220,6 +235,23 @@ func _synth_surge(fury: bool) -> AudioStreamWAV:
 		var tone: float = sin(TAU * sweep_frequency * t) * 0.26
 		var roar: float = rumble * (2.6 if fury else 1.8) + lowpass * 0.55
 		samples[i] = (roar + tone) * env * (0.52 if fury else 0.4)
+	return _make_wav(samples)
+
+
+func _synth_surge_weak() -> AudioStreamWAV:
+	## 1 级涌流拍在重甲上的闷响：低频水锤，短促、不刺耳。
+	var duration := 0.26
+	var count := int(duration * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var lowpass := 0.0
+	for i in range(count):
+		var t := float(i) / float(SAMPLE_RATE)
+		var env: float = exp(-t * 15.0) * (1.0 - exp(-t * 90.0))
+		var noise := _rng.randf_range(-1.0, 1.0)
+		lowpass = lerpf(lowpass, noise, 0.09)
+		var thud: float = sin(TAU * (72.0 - t * 70.0) * t) * 0.42
+		samples[i] = (lowpass * 1.45 + thud) * env * 0.52
 	return _make_wav(samples)
 
 
@@ -364,6 +396,25 @@ func _synth_fire_arrow() -> AudioStreamWAV:
 		if _rng.randf() < 0.02:
 			crackle = _rng.randf_range(0.2, 0.6)
 		samples[i] = (highpass * 0.22 + lowpass * 0.18 + whistle + crackle * noise) * env * 0.55
+	return _make_wav(samples)
+
+
+func _synth_oar_warning() -> AudioStreamWAV:
+	var duration := 0.95
+	var count := int(duration * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var lowpass := 0.0
+	for i in range(count):
+		var t := float(i) / float(SAMPLE_RATE)
+		var p: float = clampf(t / duration, 0.0, 1.0)
+		var env: float = sin(p * PI) * (0.55 + 0.45 * (1.0 - p))
+		var noise := _rng.randf_range(-1.0, 1.0)
+		lowpass = lerpf(lowpass, noise, 0.045)
+		var water: float = lowpass * 0.72 + (noise - lowpass) * 0.10
+		var creak_frequency: float = 132.0 + 16.0 * sin(TAU * 1.7 * t) + 6.0 * sin(TAU * 4.3 * t)
+		var creak: float = sin(TAU * creak_frequency * t) * (0.35 + 0.65 * absf(sin(TAU * 2.9 * t))) * 0.11
+		samples[i] = (water * 0.62 + creak) * env * 0.42
 	return _make_wav(samples)
 
 

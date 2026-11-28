@@ -7,7 +7,7 @@ extends RefCounted
 
 signal gate_toggled(gate_id: StringName, is_open: bool, pressure: float)
 signal valve_toggled(valve_id: StringName, is_open: bool)
-signal surge_requested(gate_id: StringName, power: float, is_fury: bool, pressure: float)
+signal surge_requested(gate_id: StringName, power: float, tier: int, pressure: float)
 signal culvert_started(donor_id: StringName, target_id: StringName, path: PackedVector2Array)
 signal culvert_arrived(target_id: StringName, amount: float, path: PackedVector2Array)
 signal field_state_changed(field_id: StringName, previous_state: StringName, new_state: StringName)
@@ -28,8 +28,9 @@ const CULVERT_MIN_DONOR: float = 58.0
 const PRESSURE_FILL_RATE: float = 10.8
 const PRESSURE_DRAIN_BASE: float = 14.5
 const PRESSURE_DRAIN_RATIO: float = 0.14
-const SURGE_READY: float = 45.0
-const FURY_READY: float = 75.0
+const SURGE_READY: float = 30.0
+const TIER2_READY: float = 55.0
+const FURY_READY: float = 80.0
 
 const FIELD_EVAP_RATE: float = 3.6
 const FIELD_POUR_BASE: float = 4.2
@@ -71,6 +72,9 @@ class Gate:
 	var surge_anim: float = 0.0
 	var culvert_glow: float = 0.0
 	var repairing: bool = false
+	var hovered: bool = false
+	## 按下 W/A/S/D 后 0.6 秒的键位印确认闪光。
+	var shortcut_pulse: float = 0.0
 
 
 class Valve:
@@ -81,6 +85,8 @@ class Valve:
 	var is_open: bool = true
 	var open_anim: float = 1.0
 	var glow: float = 0.0
+	var hovered: bool = false
+	var shortcut_pulse: float = 0.0
 
 
 class Field:
@@ -106,6 +112,8 @@ class Academy:
 	var position: Vector2 = Vector2.ZERO
 	var charge: float = 36.0
 	var enabled: bool = true
+	var hovered: bool = false
+	var shortcut_pulse: float = 0.0
 
 
 class Edge:
@@ -619,6 +627,7 @@ func cast_living_water_order() -> bool:
 	if academy == null or not academy.enabled or academy.charge < 100.0:
 		return false
 	academy.charge = 0.0
+	academy.shortcut_pulse = 0.6
 	rice_shield_timer = GUARDIAN_SHIELD_DURATION
 	for gate_id in gate_order:
 		var gate := get_gate(gate_id)
@@ -702,10 +711,14 @@ func _decay_glow(delta: float) -> void:
 		gate.culvert_glow = maxf(0.0, gate.culvert_glow - delta * 1.8)
 		gate.hit_flash = maxf(0.0, gate.hit_flash - delta * 3.0)
 		gate.surge_anim = maxf(0.0, gate.surge_anim - delta * 2.2)
+		gate.shortcut_pulse = maxf(0.0, gate.shortcut_pulse - delta)
 	for valve_id in valve_order:
 		var valve := get_valve(valve_id)
 		if valve != null:
 			valve.glow = maxf(0.0, valve.glow - delta * 2.0)
+			valve.shortcut_pulse = maxf(0.0, valve.shortcut_pulse - delta)
+	if academy != null:
+		academy.shortcut_pulse = maxf(0.0, academy.shortcut_pulse - delta)
 
 
 # ---------------------------------------------------------------------------
@@ -722,6 +735,7 @@ func toggle_gate(gate_id: StringName) -> Dictionary:
 
 	var before := gate.pressure
 	gate.is_open = not gate.is_open
+	gate.shortcut_pulse = 0.6
 	stats[KEY_GATE_TOGGLES] = int(stats.get(KEY_GATE_TOGGLES, 0)) + 1
 
 	var result: Dictionary = {
@@ -731,24 +745,29 @@ func toggle_gate(gate_id: StringName) -> Dictionary:
 		"pressure_after": gate.pressure,
 		"surge": false,
 		"fury": false,
+		"tier": 0,
 		"power": 0.0,
 	}
 
 	if gate.is_open and before >= SURGE_READY:
-		var is_fury: bool = before >= FURY_READY
-		var power: float = clampf((before - 40.0) / 60.0, 0.0, 1.0)
+		var tier: int = 3 if before >= FURY_READY else (2 if before >= TIER2_READY else 1)
+		var is_fury: bool = tier == 3
+		var power: float = clampf((before - 24.0) / 76.0, 0.0, 1.0)
 		var drain: float = 0.0
-		if is_fury:
+		if tier == 3:
 			drain = before * 0.78
+		elif tier == 2:
+			drain = minf(before, 30.0 + power * 20.0)
 		else:
-			drain = minf(before, 36.0 + power * 24.0)
+			drain = minf(before, 14.0 + power * 14.0)
 		gate.pressure = maxf(4.0, before - drain)
 		gate.surge_anim = 1.0
 		result["surge"] = true
 		result["fury"] = is_fury
+		result["tier"] = tier
 		result["power"] = power
 		result["pressure_after"] = gate.pressure
-		surge_requested.emit(gate_id, power, is_fury, before)
+		surge_requested.emit(gate_id, power, tier, before)
 
 	gate_toggled.emit(gate_id, gate.is_open, gate.pressure)
 	return result
@@ -759,6 +778,7 @@ func toggle_valve(valve_id: StringName) -> Dictionary:
 	if valve == null:
 		return {}
 	valve.is_open = not valve.is_open
+	valve.shortcut_pulse = 0.6
 	var supply := get_valve_supply(valve_id)
 	var extinguished: Array[StringName] = []
 
