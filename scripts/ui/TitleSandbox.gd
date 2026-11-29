@@ -110,22 +110,22 @@ func apply_layout(viewport_size: Vector2) -> void:
 	var offset := Vector2.ZERO
 	if portrait:
 		scale_value = clampf(
-			minf(viewport_size.x * 0.98 / WORLD_SIZE.x, viewport_size.y * 0.50 / WORLD_SIZE.y),
-			0.38,
+			minf(viewport_size.x * 0.94 / WORLD_SIZE.x, viewport_size.y * 0.42 / WORLD_SIZE.y),
+			0.40,
 			1.0
 		)
 		offset.x = (viewport_size.x - WORLD_SIZE.x * scale_value) * 0.5
-		offset.y = viewport_size.y * 0.40
+		offset.y = viewport_size.y * 0.44
 	else:
-		# 左侧至少留 20% 宣纸给卷轴标题；地图余下宽度铺满，整屏纸底连续。
-		var left_zone := viewport_size.x * 0.20
-		var available_width := maxf(360.0, viewport_size.x - left_zone - 20.0)
+		# 横屏：整张沙盘按屏高铺满并略微右移，让城体落在左侧卷轴栏之外；
+		# 西河一直延伸到屏幕外，再由 MainMenu 的 0–34% 全高渐变遮罩隐入纸面。
 		scale_value = clampf(
-			minf(viewport_size.y * 0.88 / WORLD_SIZE.y, available_width / WORLD_SIZE.x),
-			0.50,
-			1.15
+			minf(viewport_size.y * 0.98 / WORLD_SIZE.y, viewport_size.x * 0.94 / WORLD_SIZE.x),
+			0.72,
+			1.12
 		)
-		offset.x = viewport_size.x - WORLD_SIZE.x * scale_value - 20.0
+		var min_offset_x := 500.0 - 384.0 * scale_value
+		offset.x = maxf(min_offset_x, viewport_size.x - WORLD_SIZE.x * scale_value - 40.0)
 		offset.y = (viewport_size.y - WORLD_SIZE.y * scale_value) * 0.5
 	_sandbox_scale = scale_value
 	_sandbox_offset = offset

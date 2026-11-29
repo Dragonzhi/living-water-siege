@@ -65,6 +65,8 @@ var _flag_sprite: Sprite2D = null
 var _flag_texture: ImageTexture = null
 var _flag_baking: bool = false
 var _last_warning: bool = false
+## 主界面预览：保留望楼本体与旗帜，隐藏窥望倒计时环、扫田扇面与准星。
+var preview_mode: bool = false
 
 
 class BodyArt extends Node2D:
@@ -217,7 +219,8 @@ func _on_flag_bake_done(viewport: SubViewport) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	# 扇面角度、旗面飘动与倒计时环全部逐帧更新；写 Shader uniform 的开销极低，不降频。
-	_update_beam_overlay()
+	if not preview_mode:
+		_update_beam_overlay()
 	queue_redraw()
 	if _motion_art != null:
 		_motion_art.queue_redraw()
@@ -232,6 +235,15 @@ func _process(delta: float) -> void:
 		_last_warning = warning
 		if _tower_art != null:
 			_tower_art.queue_redraw()
+
+
+func set_preview_mode(value: bool) -> void:
+	preview_mode = value
+	queue_redraw()
+	if _tower_art != null:
+		_tower_art.queue_redraw()
+	if _motion_art != null:
+		_motion_art.queue_redraw()
 
 
 func set_world_baked(value: bool) -> void:
@@ -421,7 +433,7 @@ func _nearest_gate(world_position: Vector2) -> StringName:
 # 望气扇面与朱砂准星
 # ---------------------------------------------------------------------------
 func _draw() -> void:
-	if network == null:
+	if network == null or preview_mode:
 		return
 	_draw_sight()
 
@@ -680,6 +692,8 @@ func _draw_tower_flag(canvas: CanvasItem) -> void:
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_tower_ring_static(canvas: CanvasItem) -> void:
+	if preview_mode:
+		return
 	canvas.draw_arc(
 		Vector2.ZERO,
 		43.0,
@@ -693,7 +707,9 @@ func _draw_tower_ring_static(canvas: CanvasItem) -> void:
 
 
 func _draw_tower_ring(canvas: CanvasItem) -> void:
-	# 窥望倒计时环底槽已烘入静态世界贴图。
+	# 窥望倒计时环底槽已烘入静态世界贴图；主界面预览连进度弧一并隐藏。
+	if preview_mode:
+		return
 	var ring_radius := 43.0
 	var ratio := 1.0
 	var ring_color := ThemePalette.AMBER

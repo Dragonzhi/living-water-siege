@@ -19,12 +19,14 @@ void fragment() {
 	vec2 v = (UV - 0.5) * 2.0;
 	float vignette = smoothstep(0.36, 1.28, length(v));
 
-	vec3 paper_tint = mix(vec3(0.94, 0.91, 0.85), vec3(0.070, 0.100, 0.150), night_mix);
+	// 昼纸 #EDE6D6 / 夜墨 #101A28：与 MainMenu 全屏底色严格同色，
+	// 避免后处理把夜色洗成灰褐。
+	vec3 paper_tint = mix(vec3(0.929, 0.902, 0.839), vec3(0.063, 0.102, 0.157), night_mix);
 	vec3 ink_tint = mix(vec3(0.075, 0.095, 0.115), vec3(0.008, 0.016, 0.030), night_mix);
 
-	float grain_alpha = grain_strength * (0.35 + fiber * 0.65) * mix(1.0, 0.42, night_mix);
-	float vignette_alpha = vignette * vignette_strength * (0.62 + night_mix * 0.75);
-	float night_wash = night_mix * (0.58 + vignette * 0.16);
+	float grain_alpha = grain_strength * (0.35 + fiber * 0.65) * mix(1.0, 0.40, night_mix);
+	float vignette_alpha = vignette * vignette_strength * (0.62 + night_mix * 0.60);
+	float night_wash = night_mix * (0.50 + vignette * 0.14);
 	float alpha = grain_alpha + vignette_alpha + night_wash;
 
 	vec3 color = mix(paper_tint, ink_tint, clamp(vignette * 0.72 + 0.06, 0.0, 1.0));

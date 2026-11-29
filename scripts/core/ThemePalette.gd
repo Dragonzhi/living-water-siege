@@ -30,8 +30,8 @@ const WATER_DEEP := Color("#123F4A")
 # 宋画水图专用矿彩石青底（昼间 / 夜关）。HUD 高亮仍沿用上面的澄青。
 const WATER_SURFACE_LOW := Color("#195461")
 const WATER_SURFACE_HIGH := Color("#1F6875")
-const WATER_SURFACE_NIGHT := Color("#0D2537")
-const WATER_SURFACE_NIGHT_HIGH := Color("#173B4C")
+const WATER_SURFACE_NIGHT := Color("#0B2032")
+const WATER_SURFACE_NIGHT_HIGH := Color("#123246")
 
 const SOIL := Color("#8C7254")
 const SOIL_DARK := Color("#5E4933")

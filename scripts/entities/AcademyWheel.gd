@@ -24,6 +24,8 @@ var _ready_glow: Sprite2D = null
 var _seal_art: Node2D = null
 var _last_charge_key: int = -99999
 var _hover_alpha: float = 0.0
+## 主界面预览：只画水枢石沿、桥亭与旋转水轮，不画蓄能环/满能印/悬停卡。
+var preview_mode: bool = false
 
 
 class WheelArt extends Node2D:
@@ -46,7 +48,8 @@ class StaticArt extends Node2D:
 			academy_view._draw_basin(self, 50.0)
 			academy_view._draw_pavilion(self)
 			academy_view._draw_basin_shadow(self)
-			academy_view._draw_charge_ring_static(self)
+			if not academy_view.preview_mode:
+				academy_view._draw_charge_ring_static(self)
 
 
 class SealArt extends Node2D:
@@ -54,7 +57,7 @@ class SealArt extends Node2D:
 	var academy_view: AcademyWheel = null
 
 	func _draw() -> void:
-		if academy_view != null:
+		if academy_view != null and not academy_view.preview_mode:
 			academy_view._draw_space_seal_overlay(self)
 
 
@@ -88,6 +91,15 @@ func setup(p_academy: WaterNetwork.Academy, p_network: WaterNetwork) -> void:
 	add_child(_seal_art)
 	call_deferred("_start_static_bake")
 	call_deferred("_start_wheel_bake")
+	queue_redraw()
+
+
+func set_preview_mode(value: bool) -> void:
+	preview_mode = value
+	if _ready_glow != null:
+		_ready_glow.visible = false
+	if _seal_art != null:
+		_seal_art.queue_redraw()
 	queue_redraw()
 
 
@@ -157,7 +169,7 @@ func _process(delta: float) -> void:
 	var ready: bool = academy.charge >= 100.0
 	if _ready_glow != null:
 		var glow_target: float = 0.0
-		if ready:
+		if ready and not preview_mode:
 			glow_target = 0.24 + 0.08 * sin(_time * 5.0)
 		var glow_alpha: float = lerpf(_ready_glow.modulate.a, glow_target, minf(1.0, delta * 4.0))
 		_ready_glow.modulate = Color(1.0, 1.0, 1.0, glow_alpha)
@@ -240,13 +252,14 @@ func _draw() -> void:
 		_draw_basin(self, avg_pressure)
 		_draw_pavilion(self)
 	# 水轮投影与蓄能环底槽已烘进静态贴图。
-	_draw_charge_ring(ready)
+	if not preview_mode:
+		_draw_charge_ring(ready)
 	if _wheel_sprite == null or not _wheel_sprite.visible:
 		_draw_wheel()
 
 	# 平时不挂任何常驻文字/书印；悬停时只保留唯一一张信息卡。
 	# 满能 Space 印由 z=2 的 SealArt 子节点绘制，确保盖在旋转水轮之上。
-	if _hover_alpha > 0.01:
+	if not preview_mode and _hover_alpha > 0.01:
 		_draw_hover_card(_hover_alpha, ready)
 
 

@@ -423,6 +423,9 @@ func _build_views() -> void:
 		var view := AcademyWheel.new()
 		_actors.add_child(view)
 		view.setup(network.academy, network)
+		if preview_mode:
+			# 主界面只保留水车本体：隐藏蓄能环、满能辉光与悬停卡。
+			view.set_preview_mode(true)
 		academy_view = view
 
 	var tower_value: Variant = level_data.get("watchtower", {})
@@ -432,6 +435,9 @@ func _build_views() -> void:
 			var tower := WatchtowerScout.new()
 			_actors.add_child(tower)
 			tower.setup(network, tower_config)
+			if preview_mode:
+				# 保留望楼剪影与旗帜，隐藏窥望倒计时环与扫田扇面。
+				tower.set_preview_mode(true)
 			watchtower_view = tower
 
 
@@ -453,13 +459,13 @@ func _rebuild_playfield_bounds() -> void:
 			bounds = bounds.merge(Rect2(tower_position - Vector2(76.0, 82.0), Vector2(152.0, 164.0)))
 	playfield_bounds = bounds
 	if preview_mode:
-		# 主界面沙盘：外河收成带端头淡出的短水口。
-		# 西侧最短，避免水带钻到左侧竖排标题下方；东/南/北略长，保留入纸的呼吸感。
+		# 主界面沙盘：四条外河一直延伸到超宽屏之外，再由左侧全高渐变遮罩
+		# 把西河隐入宣纸留白；不再用短水口产生可见的硬截断。
 		river_bounds = Rect2(
-			fort_rect.position.x - 190.0,
-			fort_rect.position.y - 280.0,
-			fort_rect.size.x + 190.0 + 520.0,
-			fort_rect.size.y + 560.0
+			fort_rect.position.x - 700.0,
+			fort_rect.position.y - 500.0,
+			fort_rect.size.x + 1400.0,
+			fort_rect.size.y + 1000.0
 		)
 		return
 	# 外河道再向外延展 900px，常规 16:9 / 21:9 屏幕内不会看到硬切末端。
@@ -543,6 +549,13 @@ func _build_water_surfaces() -> void:
 		_add_water_edge(Vector2(west.position.x, center.y - 19.0), Vector2(east.position.x, center.y - 19.0))
 		_add_water_edge(Vector2(west.position.x, center.y + 19.0), Vector2(east.position.x, center.y + 19.0))
 
+	if preview_mode:
+		# 主界面：环城护城河与四条外河合并成一张「十字水席」。
+		# 五个水域在同一 Shader Pass 内按区域取局部坐标，河口不再有
+		# 两层 ColorRect 的 alpha 叠加缝、贴岸白沫断线或矩形压边。
+		_add_preview_cross_surface()
+		return
+
 	# 护城河合并为一张环形水席：城内矩形在 Shader 内 discard，
 	# 保留完整环形水面与动态波光，同时减少 3 个 Shader 断点。
 	var moat_rect := Rect2(
@@ -565,37 +578,56 @@ func _build_water_surfaces() -> void:
 		)
 	)
 
-	_add_water_edge(
+	# 护城河墨边在四座水门处断开：河口由上层水席连续穿过，
+	# 若墨线横跨水面，会再次形成一条生硬的“闸线”。
+	var mouth_gap := 35.0
+	_add_water_edge_gapped(
 		Vector2(fort_rect.position.x + 22.0, fort_rect.position.y - gap),
-		Vector2(fort_rect.end.x - 22.0, fort_rect.position.y - gap)
+		Vector2(fort_rect.end.x - 22.0, fort_rect.position.y - gap),
+		center.x,
+		mouth_gap
 	)
-	_add_water_edge(
+	_add_water_edge_gapped(
 		Vector2(fort_rect.position.x + 22.0, fort_rect.position.y - half_wall),
-		Vector2(fort_rect.end.x - 22.0, fort_rect.position.y - half_wall)
+		Vector2(fort_rect.end.x - 22.0, fort_rect.position.y - half_wall),
+		center.x,
+		mouth_gap
 	)
-	_add_water_edge(
+	_add_water_edge_gapped(
 		Vector2(fort_rect.position.x + 22.0, fort_rect.end.y + half_wall),
-		Vector2(fort_rect.end.x - 22.0, fort_rect.end.y + half_wall)
+		Vector2(fort_rect.end.x - 22.0, fort_rect.end.y + half_wall),
+		center.x,
+		mouth_gap
 	)
-	_add_water_edge(
+	_add_water_edge_gapped(
 		Vector2(fort_rect.position.x + 22.0, fort_rect.end.y + gap),
-		Vector2(fort_rect.end.x - 22.0, fort_rect.end.y + gap)
+		Vector2(fort_rect.end.x - 22.0, fort_rect.end.y + gap),
+		center.x,
+		mouth_gap
 	)
-	_add_water_edge(
+	_add_water_edge_gapped(
 		Vector2(fort_rect.position.x - gap, fort_rect.position.y + 22.0),
-		Vector2(fort_rect.position.x - gap, fort_rect.end.y - 22.0)
+		Vector2(fort_rect.position.x - gap, fort_rect.end.y - 22.0),
+		center.y,
+		mouth_gap
 	)
-	_add_water_edge(
+	_add_water_edge_gapped(
 		Vector2(fort_rect.position.x - half_wall, fort_rect.position.y + 22.0),
-		Vector2(fort_rect.position.x - half_wall, fort_rect.end.y - 22.0)
+		Vector2(fort_rect.position.x - half_wall, fort_rect.end.y - 22.0),
+		center.y,
+		mouth_gap
 	)
-	_add_water_edge(
+	_add_water_edge_gapped(
 		Vector2(fort_rect.end.x + half_wall, fort_rect.position.y + 22.0),
-		Vector2(fort_rect.end.x + half_wall, fort_rect.end.y - 22.0)
+		Vector2(fort_rect.end.x + half_wall, fort_rect.end.y - 22.0),
+		center.y,
+		mouth_gap
 	)
-	_add_water_edge(
+	_add_water_edge_gapped(
 		Vector2(fort_rect.end.x + gap, fort_rect.position.y + 22.0),
-		Vector2(fort_rect.end.x + gap, fort_rect.end.y - 22.0)
+		Vector2(fort_rect.end.x + gap, fort_rect.end.y - 22.0),
+		center.y,
+		mouth_gap
 	)
 
 	# 四条外河严格自水门向远雾流：西/北河用负向，东/南河用正向。
@@ -627,6 +659,53 @@ func _build_water_surfaces() -> void:
 		Vector4(0.0, 1.0, 0.0, 0.0),
 		1.0
 	)
+
+
+func _add_preview_cross_surface() -> void:
+	var rect := river_bounds
+	if rect.size.x <= 4.0 or rect.size.y <= 4.0:
+		return
+	var node := ColorRect.new()
+	node.name = "PreviewCrossWater"
+	node.position = rect.position
+	node.size = rect.size
+	node.color = Color.WHITE
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.z_index = 5
+	var shader_material := ShaderMaterial.new()
+	shader_material.shader = WATER_SHADER
+	shader_material.set_shader_parameter("rect_size", rect.size)
+	shader_material.set_shader_parameter("flow_mode", 0)
+	shader_material.set_shader_parameter("cross_mode", 1)
+	var fort_local := fort_rect.position - rect.position
+	shader_material.set_shader_parameter("cross_fort", Vector4(
+		fort_local.x,
+		fort_local.y,
+		fort_rect.size.x,
+		fort_rect.size.y
+	))
+	shader_material.set_shader_parameter("cross_moat_pad", 64.0)
+	shader_material.set_shader_parameter("cross_half_wall", network.wall_thickness * 0.5)
+	shader_material.set_shader_parameter("cross_river_half", 34.0)
+	shader_material.set_shader_parameter("low_color", ThemePalette.WATER_SURFACE_LOW)
+	shader_material.set_shader_parameter("high_color", ThemePalette.WATER_SURFACE_HIGH)
+	shader_material.set_shader_parameter("foam_color", ThemePalette.WATER_FOAM)
+	shader_material.set_shader_parameter(
+		"night_amount",
+		1.0 if network != null and network.theme_mode == &"lantern_night" else 0.0
+	)
+	# 四个方向都向屏幕外延伸，只让最外缘淡出；左侧另有 UI 渐变遮罩。
+	shader_material.set_shader_parameter("fade_mask", Vector4(1.0, 1.0, 1.0, 1.0))
+	shader_material.set_shader_parameter("end_fade_length", 0.20)
+	shader_material.set_shader_parameter("shore_strength", 0.9)
+	shader_material.set_shader_parameter("bank_foam_strength", 0.9)
+	node.material = shader_material
+	add_child(node)
+	_water_layers.append({
+		"rect": node,
+		"material": shader_material,
+		"kind": &"cross",
+	})
 
 
 func _add_water_surface(
@@ -680,6 +759,35 @@ func _add_water_edge(from_point: Vector2, to_point: Vector2) -> void:
 	_water_edge_points.append(to_point)
 
 
+func _add_water_edge_gapped(
+	from_point: Vector2,
+	to_point: Vector2,
+	gap_center: float,
+	gap_half: float
+) -> void:
+	## 轴对齐墨边在水门处留出缺口，避免墨线横穿连续水面。
+	if absf(from_point.y - to_point.y) < 0.5:
+		var y := from_point.y
+		var x0 := minf(from_point.x, to_point.x)
+		var x1 := maxf(from_point.x, to_point.x)
+		var gap0 := gap_center - gap_half
+		var gap1 := gap_center + gap_half
+		if gap0 > x0:
+			_add_water_edge(Vector2(x0, y), Vector2(minf(gap0, x1), y))
+		if gap1 < x1:
+			_add_water_edge(Vector2(maxf(gap1, x0), y), Vector2(x1, y))
+	elif absf(from_point.x - to_point.x) < 0.5:
+		var x := from_point.x
+		var y0 := minf(from_point.y, to_point.y)
+		var y1 := maxf(from_point.y, to_point.y)
+		var gap0 := gap_center - gap_half
+		var gap1 := gap_center + gap_half
+		if gap0 > y0:
+			_add_water_edge(Vector2(x, y0), Vector2(x, minf(gap0, y1)))
+		if gap1 < y1:
+			_add_water_edge(Vector2(x, maxf(gap1, y0)), Vector2(x, y1))
+
+
 func _clear_water_surfaces() -> void:
 	for layer in _water_layers:
 		var node: ColorRect = layer.get("rect")
@@ -704,19 +812,29 @@ func _update_water_surfaces() -> void:
 			tide_speed = 1.0
 		elif _tide_phase == &"low":
 			tide_speed = -0.42
+	# 外河与护城河河口段必须共用同一套流速/压力，Shader 里的水纹相位才能对齐；
+	# 否则两条水席的 flow_t 会随时间错开，汇合口仍会出现缓慢移动的接缝。
+	var river_pressure := clampf(0.20 + tide_speed * 0.30, 0.0, 1.0)
+	var river_speed := 0.26 + maxf(tide_speed, 0.0) * 1.05
 	for layer in _water_layers:
 		var shader_material: ShaderMaterial = layer.get("material")
 		var kind: StringName = layer.get("kind", &"moat")
 		var pressure := average_pressure
 		var speed := 0.55 + average_pressure * 1.4
-		if kind == &"moat":
+		if kind == &"cross":
+			# 主界面十字水席：不跑战局，保持稳定缓流即可。
+			pressure = clampf(0.34 + average_pressure * 0.16, 0.0, 1.0)
+			speed = 0.58
+		elif kind == &"moat":
 			# 护城河顺时针缓流：即便涨潮也保持慢速环流，只让水色与浪沫更亮。
 			pressure = clampf(0.22 + tide_speed * 0.30 + average_pressure * 0.18, 0.0, 1.0)
-			speed = 0.34 + maxf(tide_speed, 0.0) * 0.72
+			speed = river_speed
+			if shader_material != null:
+				shader_material.set_shader_parameter("mouth_pressure", river_pressure)
 		elif kind != &"canal":
 			# 潮位直接驱动水色、流速与贴岸浪沫宽度，涨落要一眼可辨。
-			pressure = clampf(0.20 + tide_speed * 0.30, 0.0, 1.0)
-			speed = 0.26 + maxf(tide_speed, 0.0) * 1.05
+			pressure = river_pressure
+			speed = river_speed
 		if shader_material != null:
 			shader_material.set_shader_parameter("pressure", pressure)
 			shader_material.set_shader_parameter("flow_speed", speed)
@@ -859,18 +977,17 @@ func _draw_base_layer(canvas: CanvasItem) -> void:
 		# 烘焙完成前的过渡帧：先按旧分层绘制，避免地面短暂空缺。
 		_draw_ink_wash(canvas)
 		_draw_contours(canvas)
-		_draw_fort_ground(canvas)
-		if network.theme_mode == &"lantern_night":
-			canvas.draw_rect(fort_rect.grow(-1.0), Color(0.055, 0.094, 0.149, 0.82))
+		_draw_fort_ground(canvas, night)
 
 
 func _draw_static_ground(canvas: CanvasItem) -> void:
-	## 静态世界烘焙顺序：纸面墨晕 → 等高线 → 城内地坪 → 夜靛罩层。
+	## 静态世界烘焙顺序：纸面墨晕 → 等高线 → 城内地坪。
+	## 夜色地坪直接使用靛青石色，而不是在米色地坪上盖半透明黑罩：
+	## 后者会透出 18% 的暖米底，混合成发脏的灰褐色。
+	var night: bool = network != null and network.theme_mode == &"lantern_night"
 	_draw_ink_wash(canvas)
 	_draw_contours(canvas)
-	_draw_fort_ground(canvas)
-	if network != null and network.theme_mode == &"lantern_night":
-		canvas.draw_rect(fort_rect.grow(-1.0), Color(0.055, 0.094, 0.149, 0.82))
+	_draw_fort_ground(canvas, night)
 
 
 func _draw_static_moat(canvas: CanvasItem) -> void:
@@ -882,13 +999,20 @@ func _draw_static_moat(canvas: CanvasItem) -> void:
 	)
 	var bank := moat.grow(9.0)
 
-	# 水面由合并后的环形 Shader 水席绘制；静态层只留纸色外岸与内岸压边。
-	# 外岸颜色与全局宣纸/夜色一致，避免主界面出现一圈矩形浅色画框；
-	# 岸线仍由 ink 描边和 Shader 贴岸暗部定义。
-	var bank_color := ThemePalette.PAPER
-	if network != null and network.theme_mode == &"lantern_night":
-		bank_color = Color("#101A28")
-	DrawKit.fill(canvas, bank, bank_color, 26.0, ThemePalette.ink_alpha(0.22), 1.4)
+	# 水面由合并后的 Shader 水席绘制；静态层只留纸色外岸与内岸压边。
+	# 局内保留原纸色岸沿；主界面不再铺整块圆角纸色底（那会形成一圈发白的画框），
+	# 只画一条 1.6px 的贴水石沿，河口处被上层水席自然盖住。
+	var night: bool = network != null and network.theme_mode == &"lantern_night"
+	if preview_mode:
+		var rim_color := ThemePalette.with_alpha(ThemePalette.INK, 0.26)
+		if night:
+			rim_color = Color(0.55, 0.67, 0.78, 0.30)
+		DrawKit.fill(canvas, moat.grow(2.0), Color.TRANSPARENT, 26.0, rim_color, 1.6)
+	else:
+		var bank_color := ThemePalette.PAPER
+		if night:
+			bank_color = Color("#101A28")
+		DrawKit.fill(canvas, bank, bank_color, 26.0, ThemePalette.ink_alpha(0.22), 1.4)
 	DrawKit.fill(canvas, fort_rect.grow(4.0), Color.TRANSPARENT, 10.0, ThemePalette.with_alpha(ThemePalette.WALL_SIDE, 0.65), 2.0)
 
 
@@ -933,7 +1057,10 @@ func _draw_world_layer(canvas: CanvasItem) -> void:
 
 
 func _draw_ink_wash(canvas: CanvasItem) -> void:
+	var night: bool = network != null and network.theme_mode == &"lantern_night"
 	var wash_color := ThemePalette.ink_alpha(0.017)
+	if night:
+		wash_color = ThemePalette.with_alpha(Color("#B8C6D6"), 0.020)
 	var washes := [
 		{"center": Vector2(90.0, 90.0), "radius": 240.0},
 		{"center": Vector2(1210.0, 120.0), "radius": 220.0},
@@ -949,6 +1076,10 @@ func _draw_ink_wash(canvas: CanvasItem) -> void:
 
 
 func _draw_contours(canvas: CanvasItem) -> void:
+	var night: bool = network != null and network.theme_mode == &"lantern_night"
+	var contour_color := ThemePalette.ink_alpha(0.052)
+	if night:
+		contour_color = ThemePalette.with_alpha(Color("#8FA3B8"), 0.040)
 	var groups := [
 		{"center": Vector2(92.0, 602.0), "rx": 156.0, "ry": 96.0, "rot": -0.18},
 		{"center": Vector2(1194.0, 626.0), "rx": 150.0, "ry": 90.0, "rot": 0.2},
@@ -969,11 +1100,13 @@ func _draw_contours(canvas: CanvasItem) -> void:
 			for i in range(points.size() - 1):
 				contour_segments.append(points[i])
 				contour_segments.append(points[i + 1])
-	canvas.draw_multiline(contour_segments, ThemePalette.ink_alpha(0.052), 1.2, true)
+	canvas.draw_multiline(contour_segments, contour_color, 1.2, true)
 
 	# 远山塔影：仅作宣纸留白里的景深，不参与玩法
 	var pagoda := Vector2(1078.0, 156.0)
 	var tower_color := ThemePalette.ink_alpha(0.085)
+	if night:
+		tower_color = ThemePalette.with_alpha(Color("#8FA3B8"), 0.065)
 	canvas.draw_rect(Rect2(pagoda.x - 11.0, pagoda.y, 22.0, 3.0), tower_color)
 	canvas.draw_line(Vector2(pagoda.x, pagoda.y - 22.0), Vector2(pagoda.x, pagoda.y), tower_color, 1.4, true)
 	for i in range(3):
@@ -999,6 +1132,14 @@ func _draw_moat_and_waves(canvas: CanvasItem) -> void:
 	# 渠床、岸线、内岸压边已并入静态世界贴图；这里只画动态波光与潮痕。
 	if _static_world_texture == null:
 		_draw_static_moat(canvas)
+	if preview_mode:
+		# 主界面水面由十字水席 Shader 统一绘制；本层只补城内横渠墨边。
+		if not _water_edge_points.is_empty():
+			var edge_color := ThemePalette.with_alpha(ThemePalette.INK, 0.72)
+			if network != null and network.theme_mode == &"lantern_night":
+				edge_color = Color(0.55, 0.67, 0.78, 0.34)
+			canvas.draw_multiline(_water_edge_points, edge_color, 1.8, true)
+		return
 	var wave_speed := 18.0
 	var wave_gain := 1.0
 	if _tide_enabled:
@@ -1043,26 +1184,42 @@ func _draw_moat_and_waves(canvas: CanvasItem) -> void:
 		canvas.draw_multiline(_water_edge_points, ThemePalette.INK, 1.8, true)
 
 
-func _draw_fort_ground(canvas: CanvasItem) -> void:
+func _draw_fort_ground(canvas: CanvasItem, night: bool = false) -> void:
+	var top_color := ThemePalette.PAPER_DEEP
+	var side_color := ThemePalette.PAPER_SHADE
+	var outline_color := ThemePalette.INK
+	var inner_color := ThemePalette.with_alpha(ThemePalette.PAPER_SHADE, 0.8)
+	var grid_color := ThemePalette.ink_alpha(0.045)
+	var stain_color := ThemePalette.with_alpha(ThemePalette.PAPER_SHADE, 0.12)
+	var shadow_color := ThemePalette.SHADOW
+	if night:
+		# 夜色石坪：基色落在 #101A28–#162336 区间，保持通透靛青，不掺暖米底。
+		top_color = Color("#132030")
+		side_color = Color("#0C1622")
+		outline_color = Color("#2C3E52")
+		inner_color = Color(0.72, 0.80, 0.90, 0.16)
+		grid_color = Color(0.72, 0.80, 0.90, 0.045)
+		stain_color = Color(0.09, 0.14, 0.21, 0.55)
+		shadow_color = Color(0.0, 0.0, 0.0, 0.34)
 	DrawKit.fill(
 		canvas,
 		Rect2(fort_rect.position + Vector2(13.0, 17.0), fort_rect.size),
-		ThemePalette.SHADOW,
+		shadow_color,
 		10.0
 	)
 	DrawKit.slab(
 		canvas,
 		fort_rect,
-		ThemePalette.PAPER_DEEP,
-		ThemePalette.PAPER_SHADE,
-		ThemePalette.INK,
+		top_color,
+		side_color,
+		outline_color,
 		9.0,
 		9.0,
 		Vector2.ZERO,
 		Color(0.0, 0.0, 0.0, 0.0)
 	)
-	DrawKit.fill(canvas, fort_rect, Color.TRANSPARENT, 9.0, ThemePalette.INK, 2.0)
-	DrawKit.fill(canvas, fort_rect.grow(-17.0), Color.TRANSPARENT, 6.0, ThemePalette.with_alpha(ThemePalette.PAPER_SHADE, 0.8), 1.4)
+	DrawKit.fill(canvas, fort_rect, Color.TRANSPARENT, 9.0, outline_color, 2.0)
+	DrawKit.fill(canvas, fort_rect.grow(-17.0), Color.TRANSPARENT, 6.0, inner_color, 1.4)
 
 	# 青石板缝合并为一次 draw_multiline
 	var grid := PackedVector2Array()
@@ -1073,13 +1230,13 @@ func _draw_fort_ground(canvas: CanvasItem) -> void:
 		grid.append(Vector2(fort_rect.position.x + 8.0, float(gy)))
 		grid.append(Vector2(fort_rect.end.x - 8.0, float(gy)))
 	if not grid.is_empty():
-		canvas.draw_multiline(grid, ThemePalette.ink_alpha(0.045), 1.0, false)
+		canvas.draw_multiline(grid, grid_color, 1.0, false)
 
 	# 旧石渍
 	for i in range(6):
 		var px: float = fort_rect.position.x + 70.0 + float((i * 97) % 420)
 		var py: float = fort_rect.position.y + 56.0 + float((i * 61) % 250)
-		canvas.draw_circle(Vector2(px, py), 12.0 + float(i % 3) * 7.0, ThemePalette.with_alpha(ThemePalette.PAPER_SHADE, 0.12))
+		canvas.draw_circle(Vector2(px, py), 12.0 + float(i % 3) * 7.0, stain_color)
 
 
 func _draw_canals(canvas: CanvasItem) -> void:
@@ -1125,7 +1282,9 @@ func _draw_canal_flow(canvas: CanvasItem, x0: float, x1: float, canal_y: float, 
 	var night: bool = network != null and network.theme_mode == &"lantern_night"
 	var p: float = clampf(avg_pressure / 100.0, 0.0, 1.0)
 	var speed: float = 10.0 + p * 30.0
-	var alpha: float = (0.22 + p * 0.24) * (0.78 if night else 1.0)
+	# 与护城河/外河同一条宋画水纹的观感：略提高线亮度与夜间保留率，
+	# 避免城内干渠在缩略视距下退化成一条纯色带。
+	var alpha: float = (0.30 + p * 0.24) * (0.86 if night else 1.0)
 	var light := PackedVector2Array()
 	var light_colors := PackedColorArray()
 	var under := PackedVector2Array()

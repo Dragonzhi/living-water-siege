@@ -33,19 +33,30 @@ uniform float bank_foam_strength : hint_range(0.0, 1.0) = 0.8;
 // 护城河合并水席：在城内矩形（局部坐标）内直接 discard，形成环形水面。
 uniform vec4 hole_rect = vec4(-1.0, -1.0, 0.0, 0.0);
 
+// 主界面预览专用：一张「十字水席」同时容纳环城护城河与东西南北四条外河。
+// 五个区域共用同一套水纹函数，只切换区域局部坐标，因此河口不会出现两条
+// ColorRect 的 alpha 叠缝或贴岸白边。
+uniform int cross_mode = 0;
+uniform vec4 cross_fort = vec4(0.0);        // 城体矩形（水席局部像素）
+uniform float cross_moat_pad = 64.0;
+uniform float cross_half_wall = 11.0;
+uniform float cross_river_half = 34.0;
+// 护城河环带内、外河穿越段的水色压力。局内让河口与外侧河道完全同色；
+// 主界面十字水席不需要（保持 -1，沿用 pressure）。
+uniform float mouth_pressure = -1.0;
+
 // 护城河：把像素映射到外缘圆角矩形的顺时针周长坐标。
 // 返回 (沿周长距离 s, 距外岸向内距离 across, 环宽 width)。
-vec3 moat_coords(vec2 px) {
-	vec2 half_size = rect_size * 0.5;
-	vec2 p = px - half_size;
+vec3 moat_coords_rect(vec2 p, vec2 size, vec4 hole) {
+	vec2 half_size = size * 0.5;
 	float corner = clamp(min(half_size.x, half_size.y) * 0.075, 10.0, 30.0);
 	float ax = max(1.0, half_size.x - corner);
 	float ay = max(1.0, half_size.y - corner);
 	float ring_w = 56.0;
-	if (hole_rect.z > 0.5) {
+	if (hole.z > 0.5) {
 		ring_w = min(
-			min(hole_rect.x, rect_size.x - hole_rect.x - hole_rect.z),
-			min(hole_rect.y, rect_size.y - hole_rect.y - hole_rect.w)
+			min(hole.x, size.x - hole.x - hole.z),
+			min(hole.y, size.y - hole.y - hole.w)
 		);
 	}
 	ring_w = max(8.0, ring_w);
@@ -100,6 +111,10 @@ vec3 moat_coords(vec2 px) {
 	return vec3(s, across, ring_w);
 }
 
+vec3 moat_coords(vec2 px) {
+	return moat_coords_rect(px - rect_size * 0.5, rect_size, hole_rect);
+}
+
 float pressure_value(vec2 uv) {
 	if (pressure_b < 0.0) {
 		return pressure;
@@ -136,7 +151,83 @@ vec2 song_stroke(
 
 void fragment() {
 	vec2 px = UV * rect_size;
-	if (hole_rect.z > 0.5) {
+	bool cross = cross_mode == 1;
+	int region = 0; // 0 普通水席；1 护城河；2 西河；3 东河；4 北河；5 南河
+	float mouth = 0.0;
+	// 外河穿过护城河环带的延长水道：0 无，1 西，2 东，3 北，4 南。
+	int corridor_side = 0;
+	vec2 moat_origin = vec2(0.0);
+	vec2 moat_size = vec2(0.0);
+	vec2 moat_end = vec2(0.0);
+	vec2 cross_center = vec2(0.0);
+
+	if (cross) {
+		cross_center = cross_fort.xy + cross_fort.zw * 0.5;
+		moat_origin = cross_fort.xy - vec2(cross_moat_pad);
+		moat_size = cross_fort.zw + vec2(cross_moat_pad * 2.0);
+		moat_end = moat_origin + moat_size;
+		vec2 hole_origin = cross_fort.xy - vec2(cross_half_wall);
+		vec2 hole_end = cross_fort.xy + cross_fort.zw + vec2(cross_half_wall);
+		bool in_moat = px.x >= moat_origin.x && px.x <= moat_end.x
+			&& px.y >= moat_origin.y && px.y <= moat_end.y;
+		bool in_hole = px.x > hole_origin.x && px.x < hole_end.x
+			&& px.y > hole_origin.y && px.y < hole_end.y;
+		// 外岸圆角：与静态石沿的 26px 圆角对齐，避免水面仍然是尖角矩形。
+		vec2 moat_half = moat_size * 0.5;
+		vec2 moat_local = px - (moat_origin + moat_half);
+		float corner = clamp(min(moat_half.x, moat_half.y) * 0.075, 10.0, 30.0);
+		vec2 corner_q = abs(moat_local) - (moat_half - vec2(corner));
+		bool in_round = !(corner_q.x > 0.0 && corner_q.y > 0.0 && length(corner_q) > corner);
+		bool west = px.x < moat_origin.x && abs(px.y - cross_center.y) <= cross_river_half;
+		bool east = px.x > moat_end.x && abs(px.y - cross_center.y) <= cross_river_half;
+		bool north = px.y < moat_origin.y && abs(px.x - cross_center.x) <= cross_river_half;
+		bool south = px.y > moat_end.y && abs(px.x - cross_center.x) <= cross_river_half;
+		if (in_moat && in_round && !in_hole) {
+			region = 1;
+		} else if (west) {
+			region = 2;
+		} else if (east) {
+			region = 3;
+		} else if (north) {
+			region = 4;
+		} else if (south) {
+			region = 5;
+		} else {
+			discard;
+		}
+		if (region == 1) {
+			// 河口不是一条贴岸线，而是一段真正穿过环带的水道：
+			// 外河水纹以同一相位继续进入护城河，避免在圆角外岸处突然换向。
+			if (px.x >= moat_origin.x && px.x <= hole_origin.x
+					&& abs(px.y - cross_center.y) <= cross_river_half) {
+				corridor_side = 1;
+			} else if (px.x >= hole_end.x && px.x <= moat_end.x
+					&& abs(px.y - cross_center.y) <= cross_river_half) {
+				corridor_side = 2;
+			} else if (px.y >= moat_origin.y && px.y <= hole_origin.y
+					&& abs(px.x - cross_center.x) <= cross_river_half) {
+				corridor_side = 3;
+			} else if (px.y >= hole_end.y && px.y <= moat_end.y
+					&& abs(px.x - cross_center.x) <= cross_river_half) {
+				corridor_side = 4;
+			}
+			if (corridor_side != 0) {
+				// 水道两侧是敞开水席，没有实体河岸：岸影、白沫与岸线全部让位。
+				mouth = 1.0;
+			}
+		}
+		// 河口位置不画贴岸白沫/岸影：让护城河与四条外河真正连成一片水面。
+		if (region == 1) {
+			if (abs(px.y - cross_center.y) <= cross_river_half + 1.5
+					&& (px.x <= moat_origin.x + 1.5 || px.x >= moat_end.x - 1.5)) {
+				mouth = 1.0;
+			}
+			if (abs(px.x - cross_center.x) <= cross_river_half + 1.5
+					&& (px.y <= moat_origin.y + 1.5 || px.y >= moat_end.y - 1.5)) {
+				mouth = 1.0;
+			}
+		}
+	} else if (hole_rect.z > 0.5) {
 		if (px.x > hole_rect.x && px.x < hole_rect.x + hole_rect.z
 				&& px.y > hole_rect.y && px.y < hole_rect.y + hole_rect.w) {
 			discard;
@@ -156,11 +247,116 @@ void fragment() {
 	float across01 = clamp(across / span, 0.0, 1.0);
 	float p = pressure_value(UV);
 
-	if (flow_mode == 1) {
+	if (!cross && flow_mode == 0) {
+		// 让外河的 along=0 落在靠城一端。护城河环带内的河口延长段
+		// 也以 0 起算，于是同一套 TIME/flow_speed 下两岸水纹相位完全对齐。
+		if (dir.x < -0.5) {
+			along += rect_size.x;
+		} else if (dir.y < -0.5) {
+			along += rect_size.y;
+		}
+	}
+
+	if (cross) {
+		// 十字水席：五个区域各自使用局部正交坐标，但共享同一条水纹管线。
+		if (region == 1) {
+			if (corridor_side == 1) {
+				span = cross_river_half * 2.0;
+				along = moat_origin.x - px.x;
+				across = px.y - (cross_center.y - cross_river_half);
+			} else if (corridor_side == 2) {
+				span = cross_river_half * 2.0;
+				along = px.x - moat_end.x;
+				across = px.y - (cross_center.y - cross_river_half);
+			} else if (corridor_side == 3) {
+				span = cross_river_half * 2.0;
+				along = moat_origin.y - px.y;
+				across = px.x - (cross_center.x - cross_river_half);
+			} else if (corridor_side == 4) {
+				span = cross_river_half * 2.0;
+				along = px.y - moat_end.y;
+				across = px.x - (cross_center.x - cross_river_half);
+			} else {
+				vec4 hole_local = vec4(
+					(cross_fort.xy - vec2(cross_half_wall)) - moat_origin,
+					cross_fort.zw + vec2(cross_half_wall * 2.0)
+				);
+				// moat_coords_rect 以矩形中心为原点；此前误传左上角坐标，
+				// 导致 across 落在环宽之外，护城河水纹整段被裁掉。
+				vec3 moat = moat_coords_rect(
+					px - (moat_origin + moat_size * 0.5),
+					moat_size,
+					hole_local
+				);
+				along = moat.x;
+				across = moat.y;
+				span = moat.z;
+			}
+		} else if (region == 2) {
+			span = cross_river_half * 2.0;
+			along = moat_origin.x - px.x;
+			across = px.y - (cross_center.y - cross_river_half);
+		} else if (region == 3) {
+			span = cross_river_half * 2.0;
+			along = px.x - moat_end.x;
+			across = px.y - (cross_center.y - cross_river_half);
+		} else if (region == 4) {
+			span = cross_river_half * 2.0;
+			along = moat_origin.y - px.y;
+			across = px.x - (cross_center.x - cross_river_half);
+		} else if (region == 5) {
+			span = cross_river_half * 2.0;
+			along = px.y - moat_end.y;
+			across = px.x - (cross_center.x - cross_river_half);
+		}
+		across01 = clamp(across / span, 0.0, 1.0);
+		p = pressure;
+		if (corridor_side != 0 && mouth_pressure >= 0.0) {
+			p = mouth_pressure;
+		}
+	} else if (flow_mode == 1) {
 		vec3 moat = moat_coords(px);
 		along = moat.x;
 		across = moat.y;
 		span = moat.z;
+		// 局内护城河是独立水席：同样把四条外河的水纹原样延长穿过环带。
+		// 环带矩形与城体同心，因此中心就是 rect_size * 0.5。
+		vec2 moat_center = rect_size * 0.5;
+		float left_ring = max(1.0, hole_rect.x);
+		float top_ring = max(1.0, hole_rect.y);
+		float right_ring = max(1.0, rect_size.x - hole_rect.x - hole_rect.z);
+		float bottom_ring = max(1.0, rect_size.y - hole_rect.y - hole_rect.w);
+		if (px.x <= left_ring && abs(px.y - moat_center.y) <= cross_river_half) {
+			corridor_side = 1;
+			span = cross_river_half * 2.0;
+			along = -px.x;
+			// 西向水流在通用分支中把 across 翻转到了 68..0，
+			// 这里用同一朝向，河口两侧的水线才能逐笔接上。
+			across = (moat_center.y + cross_river_half) - px.y;
+		} else if (px.x >= rect_size.x - right_ring
+				&& abs(px.y - moat_center.y) <= cross_river_half) {
+			corridor_side = 2;
+			span = cross_river_half * 2.0;
+			along = px.x - rect_size.x;
+			across = px.y - (moat_center.y - cross_river_half);
+		} else if (px.y <= top_ring && abs(px.x - moat_center.x) <= cross_river_half) {
+			corridor_side = 3;
+			span = cross_river_half * 2.0;
+			along = -px.y;
+			across = px.x - (moat_center.x - cross_river_half);
+		} else if (px.y >= rect_size.y - bottom_ring
+				&& abs(px.x - moat_center.x) <= cross_river_half) {
+			corridor_side = 4;
+			span = cross_river_half * 2.0;
+			along = px.y - rect_size.y;
+			across = (moat_center.x + cross_river_half) - px.x;
+		}
+		if (corridor_side != 0) {
+			mouth = 1.0;
+			if (mouth_pressure >= 0.0) {
+				p = mouth_pressure;
+			}
+		}
 		across01 = clamp(across / span, 0.0, 1.0);
 	} else if (flow_mode == 2) {
 		along = abs(px.x - rect_size.x * 0.5);
@@ -173,22 +369,24 @@ void fragment() {
 	float tide_bright = 1.0 + clamp(tide_lift, -1.0, 1.0) * 0.22;
 	float flow_t = TIME * (14.0 + flow_speed * 34.0) * tide_speed;
 
-	// 横向幅面：窄渠只留中央一笔，宽河三笔错落。
-	float wide = step(54.0, span);
-	float narrow = 1.0 - wide;
+	// 横向幅面：窄渠只留中央一笔，护城河环带用三笔，宽河五笔错落。
+	// 环带只有 ~53px，若强行塞五笔，相邻行波会互相咬合成一团乱线。
+	float wide = step(60.0, span);
+	float mid = step(40.0, span);
 
 	float color_pressure = clamp(p * 0.75 + 0.35, 0.0, 1.0);
 	vec3 base = mix(low_color.rgb, high_color.rgb, smoothstep(0.0, 0.80, color_pressure));
-	// 夜关压成靛青墨河，只留月白水线。
-	vec3 night_base = mix(vec3(0.051, 0.145, 0.216), vec3(0.086, 0.220, 0.286), smoothstep(0.0, 0.9, p));
+	// 夜关压成靛青墨河（#0B2032 为底），只留月白水线。
+	vec3 night_base = mix(vec3(0.043, 0.125, 0.196), vec3(0.071, 0.180, 0.243), smoothstep(0.0, 0.9, p));
 	base = mix(base, night_base, night_amount);
 
 	// 中心深水带：极轻的压暗，让石青底有呼吸。
 	float center_band = 1.0 - smoothstep(0.30, 0.62, abs(across01 - 0.5));
 	base = mix(base, base * 0.86, center_band * 0.60);
 
-	// 贴岸深石青岸影。
+	// 贴岸深石青岸影；河口处断开，避免四向河与护城河之间出现暗接缝。
 	float shore_shadow = smoothstep(0.0, 9.0, edge_dist);
+	shore_shadow = mix(shore_shadow, 1.0, mouth);
 	base *= mix(0.70, 1.0, shore_shadow);
 
 	vec3 col = base;
@@ -196,8 +394,8 @@ void fragment() {
 	line_col = mix(line_col, vec3(0.86, 0.95, 0.94), night_amount * 0.35);
 	vec3 under_col = mix(base * 0.35, vec3(0.02, 0.10, 0.13), 0.55);
 
-	float period = mix(58.0, 84.0, wide);
-	float amp = mix(2.6, 5.2, wide);
+	float period = mix(58.0, 84.0, mid);
+	float amp = mix(2.6, 5.2, mid);
 	float line_alpha = (0.38 + p * 0.28) * tide_bright;
 	float foam_alpha = 0.26 + p * 0.22;
 
@@ -207,8 +405,8 @@ void fragment() {
 	vec2 c3 = song_stroke(along, across, span * 0.745, period, flow_t + period * 0.63, 3.1, amp * 0.92, wide);
 	vec2 c4 = song_stroke(along, across, span * 0.145, period, flow_t + period * 0.17, 4.6, amp * 0.66, wide);
 	vec2 c5 = song_stroke(along, across, span * 0.855, period, flow_t + period * 0.79, 5.8, amp * 0.70, wide);
-	float line_mask = c1.x + (c2.x + c3.x + c4.x + c5.x) * wide;
-	float under_mask = c1.y + (c2.y + c3.y + c4.y + c5.y) * wide;
+	float line_mask = c1.x + (c2.x + c3.x) * mid + (c4.x + c5.x) * wide;
+	float under_mask = c1.y + (c2.y + c3.y) * mid + (c4.y + c5.y) * wide;
 
 	col = mix(col, under_col, clamp(under_mask, 0.0, 1.0) * 0.60);
 	col = mix(col, line_col, clamp(line_mask, 0.0, 1.0) * line_alpha);
@@ -232,10 +430,12 @@ void fragment() {
 	float bank_dash = step(0.30, fract((along - flow_t * 1.25) / 27.0 + across01 * 0.7));
 	float bank_wobble = 0.70 + 0.30 * sin(along * 0.083 - flow_t * 0.42);
 	float bank_foam = bank_line * bank_dash * bank_wobble * bank_foam_strength;
+	bank_foam *= (1.0 - mouth);
 	col = mix(col, line_col, bank_foam * foam_alpha);
 
-	// 外河道两岸：极细青灰岸线，随远端一起淡出。
+	// 外河道两岸：极细青灰岸线，随远端一起淡出；河口处同样断开。
 	float shore_line = (1.0 - smoothstep(0.65, 1.85, edge_dist)) * shore_strength;
+	shore_line *= (1.0 - mouth);
 	col = mix(col, shore_color.rgb, shore_line * 0.40);
 
 	// 远端入纸 / 入雾：长渐变 + 解析微扰，替代逐像素噪声采样。

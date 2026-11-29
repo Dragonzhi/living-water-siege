@@ -10,6 +10,7 @@ var _frames_left: int = 90
 var _delay_frames: int = 90
 var _width: int = 1280
 var _height: int = 720
+var _theme: String = ""
 var _game: Node = null
 var _menu: Node = null
 var _done: bool = false
@@ -34,6 +35,8 @@ func _ready() -> void:
 			if parts.size() == 2:
 				_width = int(parts[0])
 				_height = int(parts[1])
+		elif arg.begins_with("--theme="):
+			_theme = arg.substr(8)
 	DisplayServer.window_set_size(Vector2i(_width, _height))
 	if _mode == "game":
 		GameState.set_current_level(_level_id, "res://data/levels/%s.json" % _level_id)
@@ -43,24 +46,30 @@ func _ready() -> void:
 	else:
 		_menu = load("res://scenes/MainMenu.tscn").instantiate()
 		add_child(_menu)
-		print("CAPTURE menu frames=", _frames_left)
+		if _theme == "night":
+			_menu._on_theme_pressed(true)
+		elif _theme == "day":
+			_menu._on_theme_pressed(false)
+		print("CAPTURE menu frames=", _frames_left, " theme=", _theme)
 
 
 func _process(_delta: float) -> void:
 	if _done:
+		return
+	if _action == "cycle_running" or _action == "focus_running":
 		return
 	_frames_left -= 1
 	if _action != "none" and _action != "done" and _frames_left <= 0:
 		print("ACTION begin")
 		_apply_action()
 		print("ACTION end")
-		if _action == "cycle_running":
+		if _action == "cycle_running" or _action == "focus_running":
 			return
 		_action = "done"
 		_frames_left = _delay_frames
 		if _menu != null:
 			print("MENU_SIZE vp=", get_viewport().size, " menu=", _menu.size, " portrait=", _menu._portrait)
-			print("MENU_STATE night=", _menu._night_mode, " t=", _menu._night_t,
+			print("MENU_STATE night=", _menu._night_mode,
 				" post=", _menu.paper_post.get_night_mix(),
 				" sandbox=", _menu._sandbox.get_night_mix(),
 				" theme=", _menu._sandbox._loader.network.theme_mode,
@@ -68,7 +77,8 @@ func _process(_delta: float) -> void:
 				" fields=", _menu._sandbox._loader.field_views.size(),
 				" valves=", _menu._sandbox._loader.valve_views.size(),
 				" gates=", _menu._sandbox._loader.gate_views.size(),
-				" nightfx=", _menu._sandbox._loader.get_night_layer() != null)
+				" nightfx=", _menu._sandbox._loader.get_night_layer() != null,
+				" focus=", get_viewport().gui_get_focus_owner().name if get_viewport().gui_get_focus_owner() != null else "<none>")
 		return
 	if _frames_left > 0:
 		return
@@ -89,13 +99,26 @@ func _process(_delta: float) -> void:
 					clampi(int(640.0 * 1.5), 0, tex_image.get_width() - 1),
 					clampi(int(300.0 * 1.5), 0, tex_image.get_height() - 1)
 				)
-		print("MENU_FINAL night=", _menu._night_mode, " t=", _menu._night_t,
+		var grad: TextureRect = _menu._gradient_rect
+		print("MENU_GRADIENT rect=", grad.size if grad != null else Vector2.ZERO,
+			" pos=", grad.position if grad != null else Vector2.ZERO,
+			" vis=", grad.visible if grad != null else false,
+			" tex=", grad.texture.get_size() if grad != null and grad.texture != null else Vector2.ZERO,
+			" ui_root=", _menu._ui_root.size,
+			" stage=", _menu._stage.size if _menu._stage != null else Vector2.ZERO,
+			" safe=", [_menu._safe_margin.get_theme_constant("margin_left"),
+				_menu._safe_margin.get_theme_constant("margin_top"),
+				_menu._safe_margin.get_theme_constant("margin_right"),
+				_menu._safe_margin.get_theme_constant("margin_bottom")] if _menu._safe_margin != null else [])
+		print("MENU_FINAL night=", _menu._night_mode,
 			" post=", _menu.paper_post.get_night_mix(),
 			" theme=", loader.network.theme_mode,
 			" baking=", loader._static_world_baking,
 			" baked=", loader._static_world_texture != null,
 			" sample=", sample,
 			" nightfx=", loader.get_night_layer() != null,
+			" screen_stack=", _menu._screen_stack.size(),
+			" focus=", get_viewport().gui_get_focus_owner().name if get_viewport().gui_get_focus_owner() != null else "<none>",
 			" gauges_vis=", loader.field_views.values().map(func(v): return v._gauge_rect.visible if v._gauge_rect != null else false))
 	if _game != null:
 		print("CURSOR world=", _game._cursor_world, " touch=", _game._cursor_touch_mode,
@@ -123,6 +146,8 @@ func _apply_action() -> void:
 				_menu._on_chapter_pressed()
 			"endless":
 				_menu._on_endless_pressed()
+			"endless_rules":
+				_menu._on_endless_preview_pressed()
 			"workshop":
 				_menu._on_workshop_pressed()
 			"keys":
@@ -134,6 +159,18 @@ func _apply_action() -> void:
 				_action = "cycle_running"
 				_run_theme_cycle()
 				return
+			"focus_audit":
+				_action = "focus_running"
+				_run_focus_audit()
+				return
+			"hover_entry":
+				if _menu._entry_buttons.size() > 2:
+					_menu._on_entry_hover(_menu._entry_buttons[2], true)
+			"focus_entry":
+				if _menu._entry_buttons.size() > 2:
+					_menu._entry_buttons[2].grab_focus()
+			"focus_theme":
+				_menu._focus_by_id("theme_toggle")
 		return
 	if _game == null:
 		return
@@ -260,6 +297,166 @@ func _run_theme_cycle() -> void:
 	print("CYCLE done")
 	_action = "done"
 	_frames_left = _delay_frames
+
+
+func _run_focus_audit() -> void:
+	var viewport := get_viewport()
+	var fails: Array[String] = []
+	_menu._focus_by_id("entry_0")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for i in range(6):
+		_check_focus(viewport.gui_get_focus_owner(), _menu._stage, "main-down-%d" % i, fails)
+		await _press_action(&"ui_down")
+	for i in range(2):
+		await _press_action(&"ui_up")
+		_check_focus(viewport.gui_get_focus_owner(), _menu._stage, "main-up-%d" % i, fails)
+	# 第一入口向上应进入右上工具区，向下应回到第一入口。
+	_menu._focus_by_id("entry_0")
+	await get_tree().process_frame
+	await _press_action(&"ui_up")
+	var top_owner := viewport.gui_get_focus_owner()
+	if top_owner == null or not String(top_owner.get_meta("focus_id", "")).begins_with("theme_"):
+		fails.append("entry_0 up did not reach theme toggle: %s" % (top_owner.name if top_owner != null else "<none>"))
+	await _press_action(&"ui_down")
+	var back_owner := viewport.gui_get_focus_owner()
+	if back_owner == null or String(back_owner.get_meta("focus_id", "")) != "entry_0":
+		fails.append("theme down did not return to entry_0: %s" % (back_owner.name if back_owner != null else "<none>"))
+	# 圆形主题键：Enter 应翻转昼夜、更新提示与图标，并把焦点留在自身。
+	var before_night: bool = bool(_menu._night_mode)
+	_menu._focus_by_id("theme_toggle")
+	await get_tree().process_frame
+	await _press_action(&"ui_accept")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _menu._night_mode == before_night:
+		fails.append("theme_toggle: Enter did not flip day/night")
+	var theme_owner := viewport.gui_get_focus_owner()
+	if theme_owner == null or String(theme_owner.get_meta("focus_id", "")) != "theme_toggle":
+		fails.append("theme_toggle: focus lost after switch")
+	var expected_tip := "切换：昼 · 宣纸" if _menu._night_mode else "切换：夜 · 中元"
+	if _menu._theme_button == null:
+		fails.append("theme_toggle: button null after switch")
+	elif String(_menu._theme_button.tooltip_text) != expected_tip:
+		fails.append("theme_toggle: tooltip %s != %s" % [_menu._theme_button.tooltip_text, expected_tip])
+	# 恢复原主题，避免影响后续弹窗检查的配色基线。
+	_menu._on_theme_pressed(before_night)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	# 主题键与音量键左右闭环。
+	_menu._focus_by_id("theme_toggle")
+	await get_tree().process_frame
+	await _press_action(&"ui_right")
+	var mute_owner := viewport.gui_get_focus_owner()
+	if mute_owner == null or String(mute_owner.get_meta("focus_id", "")) != "mute":
+		fails.append("theme_toggle: right did not reach mute")
+	await _press_action(&"ui_left")
+	var theme_back := viewport.gui_get_focus_owner()
+	if theme_back == null or String(theme_back.get_meta("focus_id", "")) != "theme_toggle":
+		fails.append("theme_toggle: left did not return from mute")
+	# 末项向下进入工具链接，工具链接左右闭环并可回到末项。
+	_menu._focus_by_id("entry_2")
+	await get_tree().process_frame
+	await _press_action(&"ui_down")
+	var util_owner := viewport.gui_get_focus_owner()
+	if util_owner == null or not String(util_owner.get_meta("focus_id", "")).begins_with("util_"):
+		fails.append("entry_2 down did not reach utility row: %s" % (util_owner.name if util_owner != null else "<none>"))
+	for i in range(4):
+		await _press_action(&"ui_right")
+		_check_focus(viewport.gui_get_focus_owner(), _menu._stage, "utility-right-%d" % i, fails)
+	await _press_action(&"ui_up")
+	var util_up := viewport.gui_get_focus_owner()
+	if util_up == null or String(util_up.get_meta("focus_id", "")) != "entry_2":
+		fails.append("utility up did not return to entry_2: %s" % (util_up.name if util_up != null else "<none>"))
+	for key in ["chapters", "endless", "workshop", "keys", "lore"]:
+		_menu._open_modal(key)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var backdrop := _menu._modals[key]["backdrop"] as Control
+		_check_focus(viewport.gui_get_focus_owner(), backdrop, "%s-open" % key, fails)
+		if _menu._stage.focus_behavior_recursive != Control.FOCUS_BEHAVIOR_DISABLED:
+			fails.append("%s: stage focus behavior not disabled" % key)
+		if _menu._stage.mouse_behavior_recursive != Control.MOUSE_BEHAVIOR_DISABLED:
+			fails.append("%s: stage mouse behavior not disabled" % key)
+		for i in range(4):
+			await _press_action(&"ui_down")
+			_check_focus(viewport.gui_get_focus_owner(), backdrop, "%s-down-%d" % [key, i], fails)
+		for button in _collect_buttons(backdrop):
+			if button.visible and button.focus_mode == Control.FOCUS_NONE:
+				fails.append("%s: button %s has FOCUS_NONE" % [key, button.name])
+			if button.visible and button.get_theme_stylebox("focus") == null:
+				fails.append("%s: button %s has no focus stylebox" % [key, button.name])
+		await _press_action(&"ui_cancel")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if _menu._screen_stack.size() != 1:
+			fails.append("%s: screen stack size %d after Esc" % [key, _menu._screen_stack.size()])
+		var after := viewport.gui_get_focus_owner()
+		if after == null:
+			fails.append("%s: no focus after close" % key)
+		elif not _is_descendant(after, _menu._stage):
+			fails.append("%s: focus did not return to stage" % key)
+	_menu._focus_by_id("util_keys")
+	await get_tree().process_frame
+	await _press_action(&"ui_accept")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var keys_opened := false
+	for modal_key in _menu._modals.keys():
+		var modal_backdrop := _menu._modals[modal_key]["backdrop"] as Control
+		if modal_backdrop.visible:
+			keys_opened = modal_key == "keys"
+	if not keys_opened:
+		fails.append("util_keys: Enter did not open keys modal")
+	await _press_action(&"ui_cancel")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _menu._screen_stack.size() != 1:
+		fails.append("util_keys: Esc did not close modal")
+	print("FOCUS_AUDIT result=", "PASS" if fails.is_empty() else "FAIL",
+		" fails=", fails.size(), " details=", fails)
+	_action = "done"
+	_frames_left = _delay_frames
+
+
+func _check_focus(owner: Control, root: Control, label: String, fails: Array[String]) -> void:
+	if owner == null:
+		fails.append("%s: focus owner is null" % label)
+		return
+	if root != null and not _is_descendant(owner, root):
+		fails.append("%s: focus escaped to %s" % [label, owner.name])
+
+
+func _is_descendant(node: Node, ancestor: Node) -> bool:
+	var current := node
+	while current != null:
+		if current == ancestor:
+			return true
+		current = current.get_parent()
+	return false
+
+
+func _collect_buttons(root: Node) -> Array[Button]:
+	var result: Array[Button] = []
+	if root is Button:
+		result.append(root as Button)
+	for child in root.get_children():
+		result.append_array(_collect_buttons(child))
+	return result
+
+
+func _press_action(action: StringName) -> void:
+	var press := InputEventAction.new()
+	press.action = action
+	press.pressed = true
+	Input.parse_input_event(press)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var release := InputEventAction.new()
+	release.action = action
+	release.pressed = false
+	Input.parse_input_event(release)
+	await get_tree().process_frame
 
 
 func _report() -> void:
