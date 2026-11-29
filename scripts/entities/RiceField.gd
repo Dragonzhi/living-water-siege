@@ -35,6 +35,7 @@ var _base_key: String = ""
 var _gauge_rect: ColorRect = null
 var _gauge_material: ShaderMaterial = null
 var _night_mode: bool = false
+var _gauge_allowed: bool = true
 var _last_state: StringName = &""
 var _last_burning: bool = false
 
@@ -105,6 +106,23 @@ func _process(delta: float) -> void:
 		_last_state = field.state
 		_last_burning = burning
 		_refresh_base_key()
+
+
+func set_night_mode(value: bool) -> void:
+	## 主界面原地昼夜切换：只换水位尺与底纹调色，不重建田块。
+	if _night_mode == value:
+		return
+	_night_mode = value
+	if _gauge_material != null:
+		_gauge_material.set_shader_parameter("night", 1.0 if _night_mode else 0.0)
+	_refresh_base_key(true)
+
+
+func set_gauge_visible(value: bool) -> void:
+	## 主界面装饰沙盘隐藏稻田水位尺；局内默认保持可见。
+	_gauge_allowed = value
+	if _gauge_rect != null:
+		_gauge_rect.visible = _gauge_allowed
 
 
 func _refresh_base_key(force: bool = false) -> void:
@@ -209,6 +227,7 @@ func _build_gauge() -> void:
 	_gauge_material.set_shader_parameter("rect_px", _gauge_rect.size)
 	_gauge_material.set_shader_parameter("moisture", clampf(field.moisture / 100.0, 0.0, 1.0))
 	_gauge_material.set_shader_parameter("night", 1.0 if _night_mode else 0.0)
+	_gauge_rect.visible = _gauge_allowed
 	add_child(_gauge_rect)
 
 

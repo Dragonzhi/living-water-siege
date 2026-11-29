@@ -46,6 +46,7 @@ var _body_key: String = ""
 var _gauge: ColorRect = null
 var _gauge_material: ShaderMaterial = null
 var _gauge_horizontal: bool = true
+var _gauge_allowed: bool = true
 
 
 class StaticArt extends Node2D:
@@ -170,6 +171,13 @@ func set_hovered(value: bool) -> void:
 		_hover_art.queue_redraw()
 
 
+func set_gauge_visible(value: bool) -> void:
+	## 主界面装饰沙盘不显示城门压力水尺；局内默认保持可见。
+	_gauge_allowed = value
+	if _gauge != null:
+		_gauge.visible = _gauge_allowed and gate != null and gate.enabled
+
+
 func get_hit_radius() -> float:
 	return HIT_RADIUS
 
@@ -214,7 +222,7 @@ func _build_gate_gauge() -> void:
 func _update_gate_gauge() -> void:
 	if _gauge == null or _gauge_material == null or gate == null:
 		return
-	_gauge.visible = gate.enabled
+	_gauge.visible = _gauge_allowed and gate.enabled
 	if not gate.enabled:
 		return
 	# 反向抵消相机缩放，水尺在屏幕上始终约 72×22px，不随镜头忽大忽小。

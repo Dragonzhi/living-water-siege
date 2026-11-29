@@ -1,11 +1,9 @@
 extends Control
 ## 独立国风卷轴主界面：
 ## 左侧竖排「活水围城」+ 朱砂望田印 + 四入口；右侧/下方为实时宋画水图沙盘。
-## 背景直接复用 LevelLoader（无 HUD、无敌船），昼/夜两套关卡交叉淡化。
+## 背景是一张全屏连续的宣纸/夜色，沙盘只叠加城体与水系，不铺局部纸底。
 
 const GAMEPLAY_SCENE := "res://scenes/GamePlay.tscn"
-const DAY_LEVEL := "res://data/levels/level_02.json"
-const NIGHT_LEVEL := "res://data/levels/level_05.json"
 
 @onready var paper_post: XuanPaperPost = $PostFX/PaperPost
 
@@ -18,23 +16,23 @@ var _birth: float = 0.0
 
 var _night_mode: bool = false
 var _night_t: float = 0.0
+var _applied_night: bool = false
 var _portrait: bool = false
 
 var _sandbox: TitleSandbox = null
-var _night_tint_layer: CanvasLayer = null
-var _night_tint_rect: ColorRect = null
 var _ui_layer: CanvasLayer = null
 var _ui_root: Control = null
 var _modal_layer: CanvasLayer = null
 var _modal_root: Control = null
 var _modals: Dictionary = {}
 
-var _feather_day: TextureRect = null
-var _feather_night: TextureRect = null
-var _night_veil: ColorRect = null
-var _edge_fade: ColorRect = null
-var _edge_material: ShaderMaterial = null
 var _left_column: VBoxContainer = null
+var _utility_row: HBoxContainer = null
+var _footer_label: Label = null
+var _day_theme_button: Button = null
+var _night_theme_button: Button = null
+var _theme_pill: PanelContainer = null
+var _mute_button: Button = null
 var _title_labels: Array[Label] = []
 var _entry_buttons: Array[Button] = []
 var _entry_contents: Array[Control] = []
@@ -55,6 +53,7 @@ func _ready() -> void:
 	_portrait = size.y > size.x * 1.05
 	_night_mode = bool(GameState.settings.get("title_night", false))
 	_night_t = 1.0 if _night_mode else 0.0
+	_applied_night = _night_mode
 	_selected = _next_level_entry()
 	if _selected.is_empty() and not _entries.is_empty():
 		_selected = _entries[0].duplicate(true)
@@ -76,12 +75,19 @@ func _process(delta: float) -> void:
 	if absf(_night_t - target) > 0.001:
 		_night_t = move_toward(_night_t, target, delta * 2.2)
 		paper_post.set_night_mix(_night_t)
-		_update_feather_alpha()
 		queue_redraw()
-	if _night_veil != null:
-		_night_veil.color.a = 0.10 * _night_t
-	if _night_tint_rect != null:
-		_night_tint_rect.color.a = 0.66 * _night_t
+	# 纸色/后处理先淡，过半后再换沙盘与 UI 配色：
+	# 避免浅色文字压在还没变暗的宣纸上，或深墨压在已经变暗的夜色上。
+	if _applied_night != _night_mode:
+		if (_night_mode and _night_t >= 0.5) or (not _night_mode and _night_t <= 0.5):
+			_apply_night_state()
+
+
+func _apply_night_state() -> void:
+	_applied_night = _night_mode
+	if _sandbox != null:
+		_sandbox.set_night(_night_mode)
+	_rebuild_theme_ui()
 
 
 # ---------------------------------------------------------------------------
@@ -103,24 +109,24 @@ func _draw() -> void:
 
 
 func _draw_ink_wash() -> void:
-	var color := Color("#F2EAD8") if _night_mode else ThemePalette.INK
-	color.a = 0.022 if _night_mode else 0.017
+	var color := ThemePalette.INK.lerp(Color("#F2EAD8"), _night_t)
+	color.a = lerpf(0.017, 0.022, _night_t)
 	draw_circle(Vector2(1040.0, 640.0), 300.0, color)
 	draw_circle(Vector2(160.0, 96.0), 260.0, color)
 	draw_circle(Vector2(1120.0, 120.0), 210.0, color)
 
 
 func _draw_contours() -> void:
+	# 左侧留给竖排标题与四入口，只保留右侧两处极淡的纸纹等高线。
 	var groups := [
-		{"center": Vector2(92.0, 620.0), "rx": 168.0, "ry": 100.0, "rot": -0.2},
-		{"center": Vector2(1200.0, 610.0), "rx": 150.0, "ry": 92.0, "rot": 0.18},
-		{"center": Vector2(1180.0, 90.0), "rx": 186.0, "ry": 106.0, "rot": -0.16},
+		{"center": Vector2(1230.0, 650.0), "rx": 132.0, "ry": 80.0, "rot": 0.18},
+		{"center": Vector2(1240.0, 56.0), "rx": 150.0, "ry": 84.0, "rot": -0.16},
 	]
-	var base := Color("#F2EAD8") if _night_mode else ThemePalette.INK
-	base.a = 0.05 if not _night_mode else 0.045
+	var base := ThemePalette.INK.lerp(Color("#F2EAD8"), _night_t)
+	base.a = lerpf(0.036, 0.030, _night_t)
 	for group in groups:
 		for k in range(1, 4):
-			var factor: float = 0.42 + float(k) * 0.22
+			var factor: float = 0.40 + float(k) * 0.18
 			var points := DrawKit.ellipse_points(
 				group["center"],
 				float(group["rx"]) * factor,
@@ -148,24 +154,15 @@ func _build_paper() -> void:
 # 层级与实时沙盘
 # ---------------------------------------------------------------------------
 func _build_sandbox() -> void:
-	_sandbox = TitleSandbox.new()
-	_sandbox.name = "TitleSandbox"
-	add_child(_sandbox)
+	var sandbox := TitleSandbox.new()
+	sandbox.name = "TitleSandbox"
+	sandbox.initial_night = _night_mode
+	add_child(sandbox)
+	_sandbox = sandbox
 	_sandbox.set_night(_night_mode)
 
 
 func _build_layers() -> void:
-	# 层 4 的夜靛罩只压世界层，低于 PostFX(5) 与 NightFX(6)，不会盖住河灯。
-	_night_tint_layer = CanvasLayer.new()
-	_night_tint_layer.name = "NightTint"
-	_night_tint_layer.layer = 4
-	add_child(_night_tint_layer)
-	_night_tint_rect = ColorRect.new()
-	_night_tint_rect.color = Color(0.031, 0.059, 0.102, 0.0)
-	_night_tint_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_night_tint_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_night_tint_layer.add_child(_night_tint_rect)
-
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.name = "MenuUI"
 	_ui_layer.layer = 10
@@ -200,22 +197,19 @@ func _sandbox_layout() -> void:
 func _build_ui() -> void:
 	_portrait = size.y > size.x * 1.05
 	_clear_ui()
-	_build_feathers()
-	_build_night_veil()
-	_build_edge_fade()
 	_build_top_right()
 	_build_left_column()
-	_update_feather_alpha()
 	_apply_layout()
 
 
 func _clear_ui() -> void:
-	_feather_day = null
-	_feather_night = null
-	_night_veil = null
-	_edge_fade = null
-	_edge_material = null
 	_left_column = null
+	_utility_row = null
+	_footer_label = null
+	_day_theme_button = null
+	_night_theme_button = null
+	_theme_pill = null
+	_mute_button = null
 	_title_labels.clear()
 	_entry_buttons.clear()
 	_entry_contents.clear()
@@ -225,61 +219,6 @@ func _clear_ui() -> void:
 	for child in _ui_root.get_children():
 		_ui_root.remove_child(child)
 		child.queue_free()
-
-
-func _build_feathers() -> void:
-	_feather_day = _make_feather(false)
-	_feather_night = _make_feather(true)
-	_ui_root.add_child(_feather_day)
-	_ui_root.add_child(_feather_night)
-
-
-func _make_feather(night: bool) -> TextureRect:
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.46, 1.0])
-	if night:
-		gradient.colors = PackedColorArray([
-			Color(0.039, 0.067, 0.106, 0.98),
-			Color(0.039, 0.067, 0.106, 0.84),
-			Color(0.039, 0.067, 0.106, 0.0),
-		])
-	else:
-		gradient.colors = PackedColorArray([
-			Color(0.929, 0.902, 0.839, 0.98),
-			Color(0.929, 0.902, 0.839, 0.82),
-			Color(0.929, 0.902, 0.839, 0.0),
-		])
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.width = 256
-	texture.height = 2
-	texture.fill_from = Vector2(0.0, 0.5)
-	texture.fill_to = Vector2(1.0, 0.5)
-	var rect := TextureRect.new()
-	rect.texture = texture
-	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rect.stretch_mode = TextureRect.STRETCH_SCALE
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.modulate.a = 1.0 if not night else 0.0
-	return rect
-
-
-func _build_night_veil() -> void:
-	_night_veil = ColorRect.new()
-	_night_veil.color = Color(0.025, 0.045, 0.075, 0.0)
-	_night_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_night_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui_root.add_child(_night_veil)
-
-
-func _build_edge_fade() -> void:
-	_edge_fade = ColorRect.new()
-	_edge_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_edge_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_edge_material = ShaderMaterial.new()
-	_edge_material.shader = preload("res://shaders/title_edge_fade.gdshader")
-	_edge_fade.material = _edge_material
-	_ui_root.add_child(_edge_fade)
 
 
 func _build_top_right() -> void:
@@ -300,20 +239,24 @@ func _build_top_right() -> void:
 	pill.add_theme_stylebox_override("panel", _pill_style())
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(pill)
+	_theme_pill = pill
 	var pill_row := HBoxContainer.new()
 	pill_row.add_theme_constant_override("separation", 2)
 	pill.add_child(pill_row)
 	var day_button := _theme_button("昼 · 宣纸", not _night_mode)
 	day_button.pressed.connect(_on_theme_pressed.bind(false))
 	pill_row.add_child(day_button)
+	_day_theme_button = day_button
 	var night_button := _theme_button("夜 · 中元", _night_mode)
 	night_button.pressed.connect(_on_theme_pressed.bind(true))
 	pill_row.add_child(night_button)
+	_night_theme_button = night_button
 
 	var mute := _small_round_button("静" if AudioManager.is_muted() else "音")
 	mute.tooltip_text = "开关环境音"
 	mute.pressed.connect(_on_toggle_mute)
 	row.add_child(mute)
+	_mute_button = mute
 
 
 func _build_left_column() -> void:
@@ -353,9 +296,11 @@ func _build_left_column() -> void:
 	_left_column.add_child(spacer_bottom)
 
 	var utility := HBoxContainer.new()
+	utility.name = "UtilityRow"
 	utility.add_theme_constant_override("separation", 18)
 	utility.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_left_column.add_child(utility)
+	_utility_row = utility
 	utility.add_child(_make_text_button("键位与规则", _on_keys_pressed))
 	utility.add_child(_make_text_button("无尽规则", _on_endless_preview_pressed))
 	utility.add_child(_make_text_button("风物志", _on_lore_pressed))
@@ -365,9 +310,10 @@ func _build_left_column() -> void:
 	_status_label.visible = false
 	_left_column.add_child(_status_label)
 
-	var footer := _label("温州永昌堡 · 水网守望策略　|　WEB / WINDOWS · GODOT 4.7", 13 if _portrait else 9, _c_muted(), false, true)
+	var footer := _label("温州永昌堡 · 水网守望策略　|　WEB / WINDOWS · GODOT 4.7", 13 if _portrait else 9, _c_soft(), false, true)
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_left_column.add_child(footer)
+	_footer_label = footer
 
 
 func _build_title_lockup() -> Control:
@@ -500,7 +446,7 @@ func _on_entry_hover(button: Button, entered: bool) -> void:
 		return
 	var accent := button.get_meta("accent", null) as ColorRect
 	var base_left: float = float(content.get_meta("base_left", 18.0))
-	var tween := create_tween()
+	var tween := button.create_tween()
 	tween.set_trans(Tween.TRANS_SINE)
 	tween.tween_property(content, "offset_left", base_left + (6.0 if entered else 0.0), 0.16)
 	if accent != null:
@@ -531,6 +477,13 @@ func _theme_button(text: String, active: bool) -> Button:
 	button.add_theme_font_override("font", ThemePalette.sans_font())
 	button.add_theme_font_size_override("font_size", 18 if _portrait else 11)
 	button.custom_minimum_size = Vector2(112.0, 40.0) if _portrait else Vector2(86.0, 28.0)
+	_style_theme_button(button, active)
+	return button
+
+
+func _style_theme_button(button: Button, active: bool) -> void:
+	if button == null:
+		return
 	var active_color := ThemePalette.INK if not _night_mode else ThemePalette.NIGHT_LANTERN
 	var active_text := ThemePalette.PAPER_LIGHT if not _night_mode else Color("#111B29")
 	button.add_theme_color_override("font_color", active_text if active else _c_muted())
@@ -549,7 +502,13 @@ func _theme_button(text: String, active: bool) -> Button:
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", normal)
-	return button
+
+
+func _update_theme_pill() -> void:
+	if _theme_pill != null:
+		_theme_pill.add_theme_stylebox_override("panel", _pill_style())
+	_style_theme_button(_day_theme_button, not _night_mode)
+	_style_theme_button(_night_theme_button, _night_mode)
 
 
 func _small_round_button(text: String) -> Button:
@@ -582,11 +541,12 @@ func _on_theme_pressed(night: bool) -> void:
 	_night_mode = night
 	GameState.settings["title_night"] = night
 	GameState.save_profile()
-	if _sandbox != null:
-		_sandbox.set_night(night)
+	_update_theme_pill()
 	AudioManager.unlock()
 	AudioManager.play_chime(true)
-	call_deferred("_rebuild_theme_ui")
+	# 不在此刻重建地图/UI：_process 会等纸色淡过半后统一切换，
+	# 既保留点击反馈，又避免白字压白纸的瞬时低对比。
+	queue_redraw()
 
 
 func _rebuild_theme_ui() -> void:
@@ -600,8 +560,8 @@ func _rebuild_theme_ui() -> void:
 func _on_toggle_mute() -> void:
 	AudioManager.unlock()
 	AudioManager.set_muted(not AudioManager.is_muted())
-	if _ui_root != null:
-		call_deferred("_rebuild_theme_ui")
+	if _mute_button != null:
+		_mute_button.text = "静" if AudioManager.is_muted() else "音"
 
 
 func _on_resized() -> void:
@@ -615,18 +575,10 @@ func _on_resized() -> void:
 
 
 func _apply_layout() -> void:
-	if _ui_root == null or _left_column == null or _feather_day == null:
+	if _ui_root == null or _left_column == null:
 		return
 	var portrait := size.y > size.x * 1.05
 	_portrait = portrait
-	var day_feather := 0.0 if portrait else minf(size.x * 0.72, 940.0)
-	var night_feather := 0.0 if portrait else minf(size.x * 0.48, 620.0)
-	if _feather_day != null:
-		_feather_day.position = Vector2.ZERO
-		_feather_day.size = Vector2(day_feather, size.y)
-	if _feather_night != null:
-		_feather_night.position = Vector2.ZERO
-		_feather_night.size = Vector2(night_feather, size.y)
 	if portrait:
 		_left_column.offset_left = 22.0
 		_left_column.offset_right = size.x - 22.0
@@ -642,32 +594,20 @@ func _apply_layout() -> void:
 		label.add_theme_font_size_override("font_size", font_size)
 	for button in _entry_buttons:
 		button.custom_minimum_size.y = 74.0 if portrait else 50.0
+		if portrait:
+			# 竖屏按钮收成居中的卷轴条目，序号不会飘到屏幕最右缘。
+			button.custom_minimum_size.x = minf(size.x - 44.0, 430.0)
+			button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		else:
+			button.custom_minimum_size.x = 0.0
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _utility_row != null:
+		_utility_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if portrait else Control.SIZE_FILL
+	if _footer_label != null:
+		_footer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT
 	if _chapter_grid != null:
 		_chapter_grid.columns = 1 if portrait else 2
 	_sandbox_layout()
-	_update_edge_fade()
-
-
-func _update_edge_fade() -> void:
-	if _edge_material == null or _sandbox == null:
-		return
-	var map_rect := _sandbox.get_screen_rect()
-	_edge_material.set_shader_parameter("rect_size", size)
-	_edge_material.set_shader_parameter(
-		"map_rect",
-		Vector4(map_rect.position.x, map_rect.position.y, map_rect.size.x, map_rect.size.y)
-	)
-	var paper := ThemePalette.PAPER if not _night_mode else Color("#101A28")
-	_edge_material.set_shader_parameter("paper_color", paper)
-	_edge_material.set_shader_parameter("edge_feather", 42.0)
-	_edge_material.set_shader_parameter("left_feather", 60.0 if _portrait else 170.0)
-
-
-func _update_feather_alpha() -> void:
-	if _feather_day != null:
-		_feather_day.modulate.a = 1.0 - _night_t
-	if _feather_night != null:
-		_feather_night.modulate.a = _night_t
 
 
 # ---------------------------------------------------------------------------
@@ -1216,11 +1156,11 @@ func _c_ink() -> Color:
 
 
 func _c_soft() -> Color:
-	return Color("#C5D2DF") if _night_mode else ThemePalette.INK_SOFT
+	return Color("#D6C7A9") if _night_mode else ThemePalette.INK_SOFT
 
 
 func _c_muted() -> Color:
-	return Color("#8FA3B8") if _night_mode else ThemePalette.INK_MIST
+	return Color("#B8C2CC") if _night_mode else ThemePalette.INK_MIST
 
 
 func _c_crimson() -> Color:

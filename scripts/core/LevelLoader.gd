@@ -19,8 +19,10 @@ class StaticWorldArt extends Node2D:
 		if loader != null:
 			# 一次性烘焙：宣纸底纹、城内地坪、护城河静态渠床、城内暗渠与城墙敌台。
 			# 运行时只剩波光、水纹与角色层，静态地形每帧 1 张纹理。
-			loader._draw_static_ground(self)
+			# 先铺护城河外岸，再铺城内地坪：外岸整块填充会盖住庭院，
+			# 顺序反过来才能让地坪石缝与夜靛罩层真正露出来。
 			loader._draw_static_moat(self)
+			loader._draw_static_ground(self)
 			loader._draw_static_canal_bed(self)
 			loader._draw_culvert_ring_static(self)
 			loader._draw_walls(self)
@@ -85,6 +87,12 @@ var watchtower_view: WatchtowerScout = null
 var lantern_night: LanternNight = null
 var _night_canvas: CanvasLayer = null
 
+## 主界面装饰沙盘：不铺自身纸底（交给全屏宣纸），外河收成短段，
+## 并隐藏水位尺等实战 HUD 元素。局内保持默认 false，行为完全不变。
+var preview_mode: bool = false
+var preview_night: bool = false
+var preview_night_config: Dictionary = {}
+
 var _actors: Node2D = null
 var _time: float = 0.0
 var _tide_moat_offset: float = 0.0
@@ -99,6 +107,8 @@ var _hovered: Dictionary = {}
 var _font_sans: Font
 var _static_world_texture: ImageTexture = null
 var _static_world_baking: bool = false
+var _bake_generation: int = 0
+var _bake_restart_queued: bool = false
 var _font_serif: Font
 var _base_art: BaseArt = null
 var _moat_art: MoatArt = null
@@ -203,6 +213,11 @@ func load_level(path: String) -> bool:
 	if not network.configure(level_data):
 		push_error("水网拓扑校验失败：%s" % network.last_error)
 		return false
+	if preview_mode and preview_night:
+		# 主界面用同一张白天地图原地换夜，避免再实例化一套不同布局的夜关。
+		network.theme_mode = &"lantern_night"
+		if not preview_night_config.is_empty():
+			level_data["night"] = preview_night_config.duplicate(true)
 
 	fort_rect = Rect2(network.fort_center - network.fort_half, network.fort_half * 2.0)
 	_rebuild_playfield_bounds()
@@ -214,10 +229,43 @@ func load_level(path: String) -> bool:
 	_build_water_surfaces()
 	_build_night_ambience()
 	_static_world_texture = null
-	call_deferred("_start_static_world_bake")
+	_request_static_world_bake()
 	_ensure_art_layers()
 	_refresh_all_layers()
 	return true
+
+
+func set_night_preview(enabled: bool, night_config: Dictionary = {}) -> void:
+	## 主界面昼夜切换只更新调色盘与河灯，不重建关卡、不叠加第二张地图。
+	if network == null:
+		preview_night = enabled
+		return
+	if not night_config.is_empty():
+		preview_night_config = night_config.duplicate(true)
+		level_data["night"] = preview_night_config.duplicate(true)
+	preview_night = enabled
+	var target: StringName = &"lantern_night" if enabled else &"day"
+	var ambience_matches: bool = (enabled and lantern_night != null) or (not enabled and lantern_night == null)
+	if network.theme_mode == target and ambience_matches:
+		return
+	network.theme_mode = target
+	for layer in _water_layers:
+		var material: ShaderMaterial = layer.get("material")
+		if material != null:
+			material.set_shader_parameter("night_amount", 1.0 if enabled else 0.0)
+	for field_id in field_views.keys():
+		var field_view := field_views.get(field_id) as RiceField
+		if field_view != null:
+			field_view.set_night_mode(enabled)
+	# 渠道压差贴图按当前昼夜取色；主题变化时必须强制重写一次 128×1 像素。
+	_canal_last_west = -999.0
+	_canal_last_east = -999.0
+	if enabled:
+		_build_night_ambience()
+	else:
+		_clear_night_ambience()
+	_request_static_world_bake()
+	_refresh_all_layers()
 
 
 func _validate_layout_clearances() -> void:
@@ -254,12 +302,23 @@ func _refresh_all_layers() -> void:
 		_reed_art.queue_redraw()
 
 
+func _request_static_world_bake() -> void:
+	## 每次换夜/换昼都递增代次；旧主题的烘焙结果回来时直接丢弃并重烘。
+	_bake_generation += 1
+	_static_world_texture = null
+	if _static_world_baking:
+		_bake_restart_queued = true
+		return
+	call_deferred("_start_static_world_bake")
+
+
 func _start_static_world_bake() -> void:
 	if _static_world_texture != null or _static_world_baking or not is_inside_tree():
 		return
 	if DisplayServer.get_name() == "headless":
 		return
 	_static_world_baking = true
+	var generation := _bake_generation
 	var bake_scale := 1.5
 	var viewport := SubViewport.new()
 	viewport.name = "StaticWorldBakeViewport"
@@ -273,12 +332,18 @@ func _start_static_world_bake() -> void:
 	art.loader = self
 	art.scale = Vector2(bake_scale, bake_scale)
 	viewport.add_child(art)
-	RenderingServer.frame_post_draw.connect(_on_static_world_bake_done.bind(viewport), CONNECT_ONE_SHOT)
+	RenderingServer.frame_post_draw.connect(_on_static_world_bake_done.bind(viewport, generation), CONNECT_ONE_SHOT)
 
 
-func _on_static_world_bake_done(viewport: SubViewport) -> void:
+func _on_static_world_bake_done(viewport: SubViewport, generation: int) -> void:
 	_static_world_baking = false
 	if not is_instance_valid(viewport):
+		return
+	if generation != _bake_generation:
+		# 主题已再次切换，这张贴图属于旧昼夜调色，不能贴到新城堡上。
+		viewport.queue_free()
+		_bake_restart_queued = false
+		call_deferred("_start_static_world_bake")
 		return
 	var image := viewport.get_texture().get_image()
 	if image != null and not image.is_empty():
@@ -288,6 +353,9 @@ func _on_static_world_bake_done(viewport: SubViewport) -> void:
 		watchtower_view.set_world_baked(true)
 	if _world_art != null:
 		_world_art.queue_redraw()
+	if _bake_restart_queued:
+		_bake_restart_queued = false
+		call_deferred("_start_static_world_bake")
 
 
 func _draw_tower_actor_static(canvas: CanvasItem) -> void:
@@ -325,6 +393,9 @@ func _build_views() -> void:
 		var view := RiceField.new()
 		_actors.add_child(view)
 		view.setup(field, network)
+		if preview_mode:
+			# 主界面是古建插画，不显示实战稻田水位尺。
+			view.set_gauge_visible(false)
 		field_views[field_id] = view
 
 	for gate_id in network.gate_order:
@@ -334,6 +405,9 @@ func _build_views() -> void:
 		var view := WaterGate.new()
 		_actors.add_child(view)
 		view.setup(gate, network)
+		if preview_mode:
+			# 城门压力水尺同样属于实战 HUD，主界面隐藏。
+			view.set_gauge_visible(false)
 		gate_views[gate_id] = view
 
 	for valve_id in network.valve_order:
@@ -378,6 +452,16 @@ func _rebuild_playfield_bounds() -> void:
 			)
 			bounds = bounds.merge(Rect2(tower_position - Vector2(76.0, 82.0), Vector2(152.0, 164.0)))
 	playfield_bounds = bounds
+	if preview_mode:
+		# 主界面沙盘：外河收成带端头淡出的短水口。
+		# 西侧最短，避免水带钻到左侧竖排标题下方；东/南/北略长，保留入纸的呼吸感。
+		river_bounds = Rect2(
+			fort_rect.position.x - 190.0,
+			fort_rect.position.y - 280.0,
+			fort_rect.size.x + 190.0 + 520.0,
+			fort_rect.size.y + 560.0
+		)
+		return
 	# 外河道再向外延展 900px，常规 16:9 / 21:9 屏幕内不会看到硬切末端。
 	river_bounds = bounds.grow(900.0)
 
@@ -766,8 +850,11 @@ func _draw_base_layer(canvas: CanvasItem) -> void:
 	var world := Rect2(Vector2.ZERO, network.world_size)
 	var night := network.theme_mode == &"lantern_night"
 	var background := river_bounds if river_bounds.size.x > 1.0 else world
-	# 宣纸大底只需一条满铺矩形；纸纤维、墨晕、等高线与城体都已并入静态世界贴图。
-	canvas.draw_rect(background, Color("#101A28") if night else ThemePalette.PAPER)
+	# 局内：宣纸大底只需一条满铺矩形。
+	# 主界面：不铺本地纸底，完全透出 MainMenu 的全屏宣纸/夜色，避免出现矩形色差，
+	# 也避免左侧裁剪边缘形成竖向接缝。
+	if not preview_mode:
+		canvas.draw_rect(background, Color("#101A28") if night else ThemePalette.PAPER)
 	if _static_world_texture == null:
 		# 烘焙完成前的过渡帧：先按旧分层绘制，避免地面短暂空缺。
 		_draw_ink_wash(canvas)
@@ -796,7 +883,12 @@ func _draw_static_moat(canvas: CanvasItem) -> void:
 	var bank := moat.grow(9.0)
 
 	# 水面由合并后的环形 Shader 水席绘制；静态层只留纸色外岸与内岸压边。
-	DrawKit.fill(canvas, bank, ThemePalette.PAPER_SHADE, 26.0, ThemePalette.ink_alpha(0.22), 1.4)
+	# 外岸颜色与全局宣纸/夜色一致，避免主界面出现一圈矩形浅色画框；
+	# 岸线仍由 ink 描边和 Shader 贴岸暗部定义。
+	var bank_color := ThemePalette.PAPER
+	if network != null and network.theme_mode == &"lantern_night":
+		bank_color = Color("#101A28")
+	DrawKit.fill(canvas, bank, bank_color, 26.0, ThemePalette.ink_alpha(0.22), 1.4)
 	DrawKit.fill(canvas, fort_rect.grow(4.0), Color.TRANSPARENT, 10.0, ThemePalette.with_alpha(ThemePalette.WALL_SIDE, 0.65), 2.0)
 
 
@@ -842,10 +934,18 @@ func _draw_world_layer(canvas: CanvasItem) -> void:
 
 func _draw_ink_wash(canvas: CanvasItem) -> void:
 	var wash_color := ThemePalette.ink_alpha(0.017)
-	canvas.draw_circle(Vector2(90.0, 90.0), 240.0, wash_color)
-	canvas.draw_circle(Vector2(1210.0, 120.0), 220.0, wash_color)
-	canvas.draw_circle(Vector2(80.0, 650.0), 260.0, wash_color)
-	canvas.draw_circle(Vector2(1190.0, 650.0), 250.0, wash_color)
+	var washes := [
+		{"center": Vector2(90.0, 90.0), "radius": 240.0},
+		{"center": Vector2(1210.0, 120.0), "radius": 220.0},
+		{"center": Vector2(80.0, 650.0), "radius": 260.0},
+		{"center": Vector2(1190.0, 650.0), "radius": 250.0},
+	]
+	for wash in washes:
+		var center: Vector2 = wash["center"]
+		# 主界面沙盘只保留右半边的纸纹，左侧留给竖排标题的干净留白。
+		if preview_mode and center.x < 640.0:
+			continue
+		canvas.draw_circle(center, float(wash["radius"]), wash_color)
 
 
 func _draw_contours(canvas: CanvasItem) -> void:
@@ -858,6 +958,8 @@ func _draw_contours(canvas: CanvasItem) -> void:
 	var contour_segments := PackedVector2Array()
 	for group in groups:
 		var center: Vector2 = group["center"]
+		if preview_mode and center.x < 640.0:
+			continue
 		var rx: float = group["rx"]
 		var ry: float = group["ry"]
 		var rot: float = group["rot"]

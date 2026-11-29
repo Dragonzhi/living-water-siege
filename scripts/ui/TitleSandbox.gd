@@ -1,31 +1,34 @@
 class_name TitleSandbox
 extends Node2D
-## 主界面实时沙盘：直接复用 LevelLoader 的静态城体、水席与夜景河灯，
-## 但不接 HUD、不生成敌船、不跑波次。昼/夜两套关卡叠放，靠 crossfade 切换。
+## 主界面实时沙盘：只加载一张白天地图，原地切换昼/夜调色。
+## 不接 HUD、不生成敌船、不跑波次；纸底完全交给 MainMenu 的全屏宣纸，
+## 因此不会出现局部矩形色差或左侧竖向接缝。
 
 const DAY_LEVEL := "res://data/levels/level_02.json"
-const NIGHT_LEVEL := "res://data/levels/level_05.json"
 const WORLD_SIZE := Vector2(1280.0, 720.0)
 
-var _day_root: Node2D = null
-var _night_root: Node2D = null
-var _day_loader: LevelLoader = null
-var _night_loader: LevelLoader = null
-var _night_canvas: CanvasLayer = null
-var _night_layer: LanternNight = null
+## 白天地图没有夜关配置，主界面用一套装饰性河灯/香火参数原地启用。
+const NIGHT_LANTERN_COUNT := 10
+const NIGHT_LANTERN_RADIUS := 108
+const NIGHT_LANTERN_SLOW := 0.56
+
+var initial_night: bool = false
+
+var _loader: LevelLoader = null
 var _light_layer: CanvasLayer = null
 var _bloom: LightBloom = null
 var _night_mix: float = 0.0
 var _target_mix: float = 0.0
-var _sandbox_scale: float = 0.74
+var _sandbox_scale: float = 0.78
 var _sandbox_offset: Vector2 = Vector2.ZERO
 var _ready_done: bool = false
 
 
 func _ready() -> void:
 	z_index = 1
-	_build_loader(true)
-	_build_loader(false)
+	_target_mix = 1.0 if initial_night else 0.0
+	_night_mix = _target_mix
+	_build_stage()
 	_light_layer = CanvasLayer.new()
 	_light_layer.name = "TitleLightFX"
 	_light_layer.layer = 7
@@ -33,52 +36,51 @@ func _ready() -> void:
 	_bloom = LightBloom.new()
 	_bloom.name = "TitleLightBloom"
 	_light_layer.add_child(_bloom)
-	_apply_visibility(false)
 	_ready_done = true
+	_sync_night_layer()
+	_update_night_alpha()
 
 
-func _build_loader(day: bool) -> void:
-	var root := Node2D.new()
-	root.name = "DaySandbox" if day else "NightSandbox"
-	add_child(root)
-	# LevelLoader 的外河会画到世界边界之外用于入纸淡出；主界面需要裁回 1280×720，
-	# 否则竖向河道会穿过左侧卷轴区。
-	var clip := Control.new()
-	clip.name = "WorldClip"
-	clip.position = Vector2.ZERO
-	clip.size = WORLD_SIZE
-	clip.clip_contents = true
-	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(clip)
-	var loader := LevelLoader.new()
-	loader.name = "LevelLoader"
-	clip.add_child(loader)
-	loader.load_level(DAY_LEVEL if day else NIGHT_LEVEL)
-	if day:
-		_day_root = root
-		_day_loader = loader
-	else:
-		_night_root = root
-		_night_loader = loader
-		_night_canvas = loader.get_node_or_null("NightFX") as CanvasLayer
-		_night_layer = loader.get_night_layer()
-		if _night_canvas != null:
-			_night_canvas.layer = 6
+func _build_stage() -> void:
+	# 不套局部 SubViewport/裁剪容器：沙盘直接挂在全屏画布上，
+	# 由视口在屏幕边缘自然裁切。左侧留白与地图偏移只靠 loader.position 控制。
+	_loader = LevelLoader.new()
+	_loader.name = "LevelLoader"
+	_loader.preview_mode = true
+	_loader.preview_night = _target_mix > 0.5
+	_loader.preview_night_config = _night_config()
+	add_child(_loader)
+	_loader.load_level(DAY_LEVEL)
+
+
+func _night_config() -> Dictionary:
+	return {
+		"enabled": true,
+		"fog_density": 0.62,
+		"lantern_count": NIGHT_LANTERN_COUNT,
+		"lantern_radius": NIGHT_LANTERN_RADIUS,
+		"lantern_slow": NIGHT_LANTERN_SLOW,
+		"incense_interval": 11.0,
+		"incense_charge": 7.0,
+		"incense_radius": 170.0,
+		"incense": [
+			{"x": 600.0, "y": 302.0, "name": "稻香祠"},
+			{"x": 470.0, "y": 494.0, "name": "田头香火"},
+			{"x": 810.0, "y": 494.0, "name": "堤畔香火"},
+		],
+	}
 
 
 func _process(delta: float) -> void:
 	if not _ready_done:
 		return
-	if absf(_night_mix - _target_mix) > 0.0005:
-		_night_mix = move_toward(_night_mix, _target_mix, delta * 2.4)
-		_apply_visibility(false)
-	elif _night_mix != _target_mix:
-		_night_mix = _target_mix
-		_apply_visibility(false)
-	if _night_mix > 0.01 and _night_layer != null:
+	_night_mix = move_toward(_night_mix, _target_mix, delta * 2.4)
+	var night_layer := _loader.get_night_layer() if _loader != null else null
+	if night_layer != null:
 		# 主界面不跑敌船，但仍要推进河灯环流与香火计时。
 		var no_boats: Array[EnemyBoat] = []
-		_night_layer.step(delta, no_boats)
+		night_layer.step(delta, no_boats)
+	_update_night_alpha()
 	_update_bloom()
 
 
@@ -86,7 +88,10 @@ func set_night(active: bool) -> void:
 	_target_mix = 1.0 if active else 0.0
 	if not _ready_done:
 		_night_mix = _target_mix
-		_apply_visibility(true)
+		return
+	if _loader != null:
+		_loader.set_night_preview(active, _night_config())
+	_sync_night_layer()
 
 
 func is_night() -> bool:
@@ -95,10 +100,6 @@ func is_night() -> bool:
 
 func get_night_mix() -> float:
 	return _night_mix
-
-
-func get_screen_rect() -> Rect2:
-	return Rect2(_sandbox_offset, WORLD_SIZE * _sandbox_scale)
 
 
 func apply_layout(viewport_size: Vector2) -> void:
@@ -116,7 +117,7 @@ func apply_layout(viewport_size: Vector2) -> void:
 		offset.x = (viewport_size.x - WORLD_SIZE.x * scale_value) * 0.5
 		offset.y = viewport_size.y * 0.40
 	else:
-		# 左侧至少留 20% 宣纸给卷轴标题；地图余下宽度铺满，左缘由羽化层吃掉。
+		# 左侧至少留 20% 宣纸给卷轴标题；地图余下宽度铺满，整屏纸底连续。
 		var left_zone := viewport_size.x * 0.20
 		var available_width := maxf(360.0, viewport_size.x - left_zone - 20.0)
 		scale_value = clampf(
@@ -128,40 +129,51 @@ func apply_layout(viewport_size: Vector2) -> void:
 		offset.y = (viewport_size.y - WORLD_SIZE.y * scale_value) * 0.5
 	_sandbox_scale = scale_value
 	_sandbox_offset = offset
-	scale = Vector2(scale_value, scale_value)
-	position = offset
-	if _night_canvas != null:
-		_night_canvas.scale = Vector2(scale_value, scale_value)
-		_night_canvas.offset = offset
+	if _loader != null:
+		_loader.position = offset
+		_loader.scale = Vector2(scale_value, scale_value)
+	_sync_night_layer()
 	if _light_layer != null:
 		_light_layer.scale = Vector2(scale_value, scale_value)
 		_light_layer.offset = offset
 
 
-func _apply_visibility(force: bool) -> void:
-	var day_alpha: float = 1.0 - _night_mix
-	var night_alpha: float = _night_mix
-	if _day_root != null:
-		_day_root.visible = force or day_alpha > 0.001
-		_day_root.modulate.a = day_alpha
-		_day_loader.process_mode = Node.PROCESS_MODE_INHERIT if day_alpha > 0.001 else Node.PROCESS_MODE_DISABLED
-	if _night_root != null:
-		_night_root.visible = force or night_alpha > 0.001
-		_night_root.modulate.a = night_alpha
-		_night_loader.process_mode = Node.PROCESS_MODE_INHERIT if night_alpha > 0.001 else Node.PROCESS_MODE_DISABLED
-	if _night_canvas != null:
-		_night_canvas.visible = force or night_alpha > 0.001
-	if _night_layer != null:
-		_night_layer.modulate.a = night_alpha
+func _sync_night_layer() -> void:
+	if _loader == null:
+		return
+	var canvas := _loader.get_node_or_null("NightFX") as CanvasLayer
+	if canvas != null:
+		canvas.layer = 6
+		canvas.scale = Vector2(_sandbox_scale, _sandbox_scale)
+		canvas.offset = _sandbox_offset
+		canvas.visible = _night_mix > 0.001
+	var night_layer := _loader.get_night_layer()
+	if night_layer != null:
+		night_layer.modulate.a = _night_mix
+
+
+func _update_night_alpha() -> void:
+	if _loader == null:
+		return
+	var canvas := _loader.get_node_or_null("NightFX") as CanvasLayer
+	if canvas != null:
+		canvas.visible = _night_mix > 0.001
+	var night_layer := _loader.get_night_layer()
+	if night_layer != null:
+		night_layer.modulate.a = _night_mix
 	if _bloom != null:
-		_bloom.modulate.a = night_alpha
+		_bloom.modulate.a = _night_mix
 
 
 func _update_bloom() -> void:
-	if _bloom == null or _night_layer == null or _night_mix <= 0.01:
+	if _bloom == null:
+		return
+	var night_layer := _loader.get_night_layer() if _loader != null else null
+	if night_layer == null or _night_mix <= 0.01:
+		_bloom.set_lights([])
 		return
 	var lights: Array[Dictionary] = []
-	for source in _night_layer.get_light_sources():
+	for source in night_layer.get_light_sources():
 		var color: Color = source.get("color", ThemePalette.NIGHT_LANTERN)
 		var alpha: float = clampf(float(source.get("glow_alpha", 0.30)), 0.0, 0.8)
 		lights.append({

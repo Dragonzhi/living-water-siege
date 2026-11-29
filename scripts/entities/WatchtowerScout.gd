@@ -565,7 +565,11 @@ func _draw_tower_body(canvas: CanvasItem) -> void:
 	var shadow := DrawKit.ellipse_points(Vector2(5.0, 9.0), 48.0, 26.0, 0.0, 36)
 	canvas.draw_colored_polygon(shadow, ThemePalette.SHADOW)
 	var platform := DrawKit.ellipse_points(Vector2(0.0, 4.0), 48.0, 26.0, 0.0, 36)
-	canvas.draw_colored_polygon(platform, ThemePalette.PAPER_SHADE)
+	var platform_color := ThemePalette.PAPER_SHADE
+	if network != null and network.theme_mode == &"lantern_night":
+		# 夜间望楼台基也沉入靛青，避免城外残留一块浅色圆盘。
+		platform_color = Color("#1A2433")
+	canvas.draw_colored_polygon(platform, platform_color)
 	platform.append(platform[0])
 	canvas.draw_polyline(platform, ThemePalette.INK, 1.6, true)
 	var inner_platform := DrawKit.ellipse_points(Vector2.ZERO, 37.0, 19.0, 0.0, 32)

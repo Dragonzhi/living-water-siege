@@ -7,6 +7,7 @@ var _level_id: String = "level_03"
 var _out: String = "C:/Users/32485/AppData/Local/Temp/lws_capture.png"
 var _action: String = "none"
 var _frames_left: int = 90
+var _delay_frames: int = 90
 var _width: int = 1280
 var _height: int = 720
 var _game: Node = null
@@ -26,6 +27,8 @@ func _ready() -> void:
 			_action = arg.substr(9)
 		elif arg.begins_with("--frames="):
 			_frames_left = maxi(2, int(arg.substr(9)))
+		elif arg.begins_with("--delay="):
+			_delay_frames = maxi(2, int(arg.substr(8)))
 		elif arg.begins_with("--size="):
 			var parts := arg.substr(7).split("x")
 			if parts.size() == 2:
@@ -51,16 +54,21 @@ func _process(_delta: float) -> void:
 		print("ACTION begin")
 		_apply_action()
 		print("ACTION end")
+		if _action == "cycle_running":
+			return
 		_action = "done"
-		_frames_left = 90
+		_frames_left = _delay_frames
 		if _menu != null:
 			print("MENU_SIZE vp=", get_viewport().size, " menu=", _menu.size, " portrait=", _menu._portrait)
 			print("MENU_STATE night=", _menu._night_mode, " t=", _menu._night_t,
 				" post=", _menu.paper_post.get_night_mix(),
 				" sandbox=", _menu._sandbox.get_night_mix(),
-				" day_theme=", _menu._sandbox._day_loader.network.theme_mode,
-				" night_theme=", _menu._sandbox._night_loader.network.theme_mode,
-				" night_baked=", _menu._sandbox._night_loader._static_world_texture != null)
+				" theme=", _menu._sandbox._loader.network.theme_mode,
+				" baked=", _menu._sandbox._loader._static_world_texture != null,
+				" fields=", _menu._sandbox._loader.field_views.size(),
+				" valves=", _menu._sandbox._loader.valve_views.size(),
+				" gates=", _menu._sandbox._loader.gate_views.size(),
+				" nightfx=", _menu._sandbox._loader.get_night_layer() != null)
 		return
 	if _frames_left > 0:
 		return
@@ -72,6 +80,23 @@ func _process(_delta: float) -> void:
 		return
 	if _menu != null:
 		print("MENU_SIZE vp=", get_viewport().size, " menu=", _menu.size, " portrait=", _menu._portrait)
+		var loader: LevelLoader = _menu._sandbox._loader
+		var sample := Color(-1.0, -1.0, -1.0, -1.0)
+		if loader._static_world_texture != null:
+			var tex_image := loader._static_world_texture.get_image()
+			if tex_image != null and not tex_image.is_empty():
+				sample = tex_image.get_pixel(
+					clampi(int(640.0 * 1.5), 0, tex_image.get_width() - 1),
+					clampi(int(300.0 * 1.5), 0, tex_image.get_height() - 1)
+				)
+		print("MENU_FINAL night=", _menu._night_mode, " t=", _menu._night_t,
+			" post=", _menu.paper_post.get_night_mix(),
+			" theme=", loader.network.theme_mode,
+			" baking=", loader._static_world_baking,
+			" baked=", loader._static_world_texture != null,
+			" sample=", sample,
+			" nightfx=", loader.get_night_layer() != null,
+			" gauges_vis=", loader.field_views.values().map(func(v): return v._gauge_rect.visible if v._gauge_rect != null else false))
 	if _game != null:
 		print("CURSOR world=", _game._cursor_world, " touch=", _game._cursor_touch_mode,
 			" alpha=", _game._cursor_alpha, " strength=", _game._weather.get_cursor_strength() if _game._weather != null else -1.0,
@@ -104,6 +129,11 @@ func _apply_action() -> void:
 				_menu._on_keys_pressed()
 			"lore":
 				_menu._on_lore_pressed()
+			"cycle":
+				# 连续昼夜切换压力测试：检查单沙盘节点数量、夜灯层与烘焙是否每轮复位。
+				_action = "cycle_running"
+				_run_theme_cycle()
+				return
 		return
 	if _game == null:
 		return
@@ -208,6 +238,28 @@ func _apply_action() -> void:
 			_game.hud._set_help_visible(true)
 		"gate":
 			_game.hud.show_end(false, {"rice": 12, "deter": 1, "ships": 2, "culvert": 0, "wave": 3, "endless": false}, "北门水压过载")
+
+
+func _run_theme_cycle() -> void:
+	var loader: LevelLoader = _menu._sandbox._loader
+	for i in range(3):
+		_menu._on_theme_pressed(true)
+		await get_tree().create_timer(0.55).timeout
+		print("CYCLE night", i, " fields=", loader.field_views.size(),
+			" valves=", loader.valve_views.size(),
+			" gates=", loader.gate_views.size(),
+			" nightfx=", loader.get_night_layer() != null,
+			" baked=", loader._static_world_texture != null)
+		_menu._on_theme_pressed(false)
+		await get_tree().create_timer(0.55).timeout
+		print("CYCLE day", i, " fields=", loader.field_views.size(),
+			" valves=", loader.valve_views.size(),
+			" gates=", loader.gate_views.size(),
+			" nightfx=", loader.get_night_layer() != null,
+			" baked=", loader._static_world_texture != null)
+	print("CYCLE done")
+	_action = "done"
+	_frames_left = _delay_frames
 
 
 func _report() -> void:
