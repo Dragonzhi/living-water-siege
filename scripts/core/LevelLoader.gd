@@ -6,6 +6,17 @@ extends Node2D
 
 const WATER_SHADER := preload("res://shaders/water_flow.gdshader")
 
+## 护城河静态堤岸比水面外扩的像素量；水面圆角 = 堤岸圆角 - 该值。
+const MOAT_BANK_GROW := 9.0
+
+
+static func moat_corner_radius(moat_size: Vector2) -> float:
+	## 与 water_flow.gdshader 的 moat_corner_radius 保持同一公式，
+	## 主界面十字水席与局内环城水席因此共用同一套外缘圆角。
+	var half := moat_size * 0.5
+	return clampf(minf(half.x, half.y) * 0.075, 10.0, 30.0)
+
+
 var network: WaterNetwork = null
 var level_data: Dictionary = {}
 var fort_rect: Rect2 = Rect2()
@@ -674,6 +685,7 @@ func _add_preview_cross_surface() -> void:
 	node.z_index = 5
 	var shader_material := ShaderMaterial.new()
 	shader_material.shader = WATER_SHADER
+	var moat_pad := 64.0
 	shader_material.set_shader_parameter("rect_size", rect.size)
 	shader_material.set_shader_parameter("flow_mode", 0)
 	shader_material.set_shader_parameter("cross_mode", 1)
@@ -684,9 +696,14 @@ func _add_preview_cross_surface() -> void:
 		fort_rect.size.x,
 		fort_rect.size.y
 	))
-	shader_material.set_shader_parameter("cross_moat_pad", 64.0)
+	shader_material.set_shader_parameter("cross_moat_pad", moat_pad)
 	shader_material.set_shader_parameter("cross_half_wall", network.wall_thickness * 0.5)
 	shader_material.set_shader_parameter("cross_river_half", 34.0)
+	# 与局内环城水席共用同一套外缘圆角参数。
+	shader_material.set_shader_parameter(
+		"moat_corner",
+		moat_corner_radius(fort_rect.size + Vector2(moat_pad, moat_pad) * 2.0)
+	)
 	shader_material.set_shader_parameter("low_color", ThemePalette.WATER_SURFACE_LOW)
 	shader_material.set_shader_parameter("high_color", ThemePalette.WATER_SURFACE_HIGH)
 	shader_material.set_shader_parameter("foam_color", ThemePalette.WATER_FOAM)
@@ -744,6 +761,9 @@ func _add_water_surface(
 		bank_foam = 1.0
 	shader_material.set_shader_parameter("bank_foam_strength", bank_foam)
 	shader_material.set_shader_parameter("hole_rect", hole_rect)
+	if kind == &"moat":
+		# 水面外缘圆角与静态堤岸同心；堤岸外扩 MOAT_BANK_GROW，因此两者平行。
+		shader_material.set_shader_parameter("moat_corner", moat_corner_radius(rect.size))
 	node.material = shader_material
 	add_child(node)
 	_water_layers.append({
@@ -997,7 +1017,7 @@ func _draw_static_moat(canvas: CanvasItem) -> void:
 		fort_rect.position - Vector2(moat_pad, moat_pad),
 		fort_rect.size + Vector2(moat_pad * 2.0, moat_pad * 2.0)
 	)
-	var bank := moat.grow(9.0)
+	var bank := moat.grow(MOAT_BANK_GROW)
 
 	# 水面由合并后的 Shader 水席绘制；静态层只留纸色外岸与内岸压边。
 	# 局内保留原纸色岸沿；主界面不再铺整块圆角纸色底（那会形成一圈发白的画框），
@@ -1012,7 +1032,15 @@ func _draw_static_moat(canvas: CanvasItem) -> void:
 		var bank_color := ThemePalette.PAPER
 		if night:
 			bank_color = Color("#101A28")
-		DrawKit.fill(canvas, bank, bank_color, 26.0, ThemePalette.ink_alpha(0.22), 1.4)
+		# 堤岸圆角 = 水面圆角 + 外扩量（两者同心），水面裁切后严丝合缝贴住浅色堤岸。
+		DrawKit.fill(
+			canvas,
+			bank,
+			bank_color,
+			moat_corner_radius(moat.size) + MOAT_BANK_GROW,
+			ThemePalette.ink_alpha(0.22),
+			1.4
+		)
 	DrawKit.fill(canvas, fort_rect.grow(4.0), Color.TRANSPARENT, 10.0, ThemePalette.with_alpha(ThemePalette.WALL_SIDE, 0.65), 2.0)
 
 

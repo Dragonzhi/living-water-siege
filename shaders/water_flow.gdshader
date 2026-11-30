@@ -33,6 +33,10 @@ uniform float bank_foam_strength : hint_range(0.0, 1.0) = 0.8;
 // 护城河合并水席：在城内矩形（局部坐标）内直接 discard，形成环形水面。
 uniform vec4 hole_rect = vec4(-1.0, -1.0, 0.0, 0.0);
 
+// 护城河外缘圆角（水席局部像素）。主界面十字水席与局内环城水席共用同一半径；
+// <=0 时按水席短边自动推导，保证不同城体尺寸下圆角比例一致。
+uniform float moat_corner = -1.0;
+
 // 主界面预览专用：一张「十字水席」同时容纳环城护城河与东西南北四条外河。
 // 五个区域共用同一套水纹函数，只切换区域局部坐标，因此河口不会出现两条
 // ColorRect 的 alpha 叠缝或贴岸白边。
@@ -45,11 +49,27 @@ uniform float cross_river_half = 34.0;
 // 主界面十字水席不需要（保持 -1，沿用 pressure）。
 uniform float mouth_pressure = -1.0;
 
+// 护城河外缘圆角半径：显式传入时以显式值为准，否则按主界面同一公式推导。
+float moat_corner_radius(vec2 half_size) {
+	if (moat_corner > 0.0) {
+		return moat_corner;
+	}
+	return clamp(min(half_size.x, half_size.y) * 0.075, 10.0, 30.0);
+}
+
+
+// 圆角矩形 SDF：四角之外为正，直边与内部为负。
+float rounded_rect_distance(vec2 p, vec2 half_size, float radius) {
+	vec2 q = abs(p) - (half_size - vec2(radius));
+	return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+
 // 护城河：把像素映射到外缘圆角矩形的顺时针周长坐标。
 // 返回 (沿周长距离 s, 距外岸向内距离 across, 环宽 width)。
 vec3 moat_coords_rect(vec2 p, vec2 size, vec4 hole) {
 	vec2 half_size = size * 0.5;
-	float corner = clamp(min(half_size.x, half_size.y) * 0.075, 10.0, 30.0);
+	float corner = moat_corner_radius(half_size);
 	float ax = max(1.0, half_size.x - corner);
 	float ay = max(1.0, half_size.y - corner);
 	float ring_w = 56.0;
@@ -154,6 +174,7 @@ void fragment() {
 	bool cross = cross_mode == 1;
 	int region = 0; // 0 普通水席；1 护城河；2 西河；3 东河；4 北河；5 南河
 	float mouth = 0.0;
+	float edge_fade = 1.0;
 	// 外河穿过护城河环带的延长水道：0 无，1 西，2 东，3 北，4 南。
 	int corridor_side = 0;
 	vec2 moat_origin = vec2(0.0);
@@ -172,12 +193,11 @@ void fragment() {
 			&& px.y >= moat_origin.y && px.y <= moat_end.y;
 		bool in_hole = px.x > hole_origin.x && px.x < hole_end.x
 			&& px.y > hole_origin.y && px.y < hole_end.y;
-		// 外岸圆角：与静态石沿的 26px 圆角对齐，避免水面仍然是尖角矩形。
+		// 外岸圆角：与静态石沿的圆角同心，避免水面仍然是尖角矩形。
 		vec2 moat_half = moat_size * 0.5;
 		vec2 moat_local = px - (moat_origin + moat_half);
-		float corner = clamp(min(moat_half.x, moat_half.y) * 0.075, 10.0, 30.0);
-		vec2 corner_q = abs(moat_local) - (moat_half - vec2(corner));
-		bool in_round = !(corner_q.x > 0.0 && corner_q.y > 0.0 && length(corner_q) > corner);
+		float corner = moat_corner_radius(moat_half);
+		bool in_round = rounded_rect_distance(moat_local, moat_half, corner) <= 0.0;
 		bool west = px.x < moat_origin.x && abs(px.y - cross_center.y) <= cross_river_half;
 		bool east = px.x > moat_end.x && abs(px.y - cross_center.y) <= cross_river_half;
 		bool north = px.y < moat_origin.y && abs(px.x - cross_center.x) <= cross_river_half;
@@ -231,6 +251,18 @@ void fragment() {
 		if (px.x > hole_rect.x && px.x < hole_rect.x + hole_rect.z
 				&& px.y > hole_rect.y && px.y < hole_rect.y + hole_rect.w) {
 			discard;
+		}
+		// 局内环城水席：与主界面共用同一套圆角裁切，四角不再露出直角水块；
+		// 水面正好收在静态圆角堤岸内侧，与四向河口互不影响。
+		// 边缘保留约 1.4px 软过渡，避免分数缩放时圆角出现阶梯状锯齿。
+		vec2 half_size = rect_size * 0.5;
+		float corner = moat_corner_radius(half_size);
+		float edge = rounded_rect_distance(px - half_size, half_size, corner);
+		if (edge > 1.4) {
+			discard;
+		}
+		if (edge > 0.0) {
+			edge_fade = 1.0 - smoothstep(0.0, 1.4, edge);
 		}
 	}
 
@@ -459,5 +491,5 @@ void fragment() {
 	float far_amount = clamp(1.0 - end_fade, 0.0, 1.0);
 	end_fade = smoothstep(0.0, 1.0, end_fade * mix(1.0, 0.72 + fade_noise * 0.28, smoothstep(0.30, 1.0, far_amount)));
 
-	COLOR = vec4(col, 0.91 * end_fade);
+	COLOR = vec4(col, 0.91 * end_fade * edge_fade);
 }
