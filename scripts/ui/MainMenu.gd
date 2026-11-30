@@ -66,6 +66,7 @@ var _subtitle_labels: Array[Label] = []
 var _entry_list: VBoxContainer = null
 var _entry_buttons: Array[Button] = []
 var _utility_row: HBoxContainer = null
+var _quit_button: Button = null
 var _footer_label: Label = null
 var _status_label: Label = null
 
@@ -291,6 +292,7 @@ func _clear_ui() -> void:
 	_entry_list = null
 	_entry_buttons.clear()
 	_utility_row = null
+	_quit_button = null
 	_footer_label = null
 	_status_label = null
 	_top_row = null
@@ -467,6 +469,15 @@ func _build_left_column() -> void:
 	_add_utility_button("无尽规则", _on_endless_preview_pressed, "util_endless")
 	_add_utility_separator()
 	_add_utility_button("风物志", _on_lore_pressed, "util_lore")
+
+	# 赛事合规：桌面端提供明确的正常退出入口；Web 端不创建该按钮。
+	if not OS.has_feature("web"):
+		_left_column.add_child(_spacer(5.0))
+		_quit_button = _make_utility_button("退出游戏", _on_quit_pressed, "quit_game")
+		_quit_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_quit_button.tooltip_text = "保存进度并退出到桌面"
+		_left_column.add_child(_quit_button)
+		_focus_widgets["quit_game"] = _quit_button
 
 	_status_label = _label("", META_FONT, _accent_color(), false)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -694,7 +705,7 @@ func _set_entry_active(button: Button, active: bool) -> void:
 		sub_label.add_theme_color_override("font_color", _accent_color() if active else _soft_color())
 
 
-func _add_utility_button(text: String, callback: Callable, focus_id: String) -> void:
+func _make_utility_button(text: String, callback: Callable, focus_id: String) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.focus_mode = Control.FOCUS_ALL
@@ -710,8 +721,18 @@ func _add_utility_button(text: String, callback: Callable, focus_id: String) -> 
 	button.add_theme_stylebox_override("focus", _focus_style(4.0, 1.5))
 	button.pressed.connect(callback)
 	button.set_meta("focus_id", focus_id)
+	return button
+
+
+func _add_utility_button(text: String, callback: Callable, focus_id: String) -> void:
+	var button := _make_utility_button(text, callback, focus_id)
 	_utility_row.add_child(button)
 	_focus_widgets[focus_id] = button
+
+
+func _on_quit_pressed() -> void:
+	GameState.save_profile()
+	get_tree().quit()
 
 
 func _add_utility_separator() -> void:
@@ -804,6 +825,14 @@ func _wire_focus_neighbors() -> void:
 			utils[i].focus_neighbor_right = utils[(i + 1) % utils.size()].get_path()
 			if not _entry_buttons.is_empty():
 				utils[i].focus_neighbor_top = _entry_buttons[_entry_buttons.size() - 1].get_path()
+			if _quit_button != null:
+				utils[i].focus_neighbor_bottom = _quit_button.get_path()
+		if _quit_button != null:
+			# 退出键单独一行：上回工具链接，下回第一入口，避免焦点掉出界面。
+			if not utils.is_empty():
+				_quit_button.focus_neighbor_top = utils[0].get_path()
+			if not _entry_buttons.is_empty():
+				_quit_button.focus_neighbor_bottom = _entry_buttons[0].get_path()
 	if _theme_button != null and _mute_button != null:
 		# 右上两键左右闭环，向下回到第一入口。
 		_theme_button.focus_neighbor_left = _mute_button.get_path()
@@ -959,6 +988,8 @@ func _apply_layout() -> void:
 		for child in _utility_row.get_children():
 			if child is Button:
 				(child as Button).add_theme_font_size_override("font_size", UTILITY_FONT if not portrait else 30)
+	if _quit_button != null:
+		_quit_button.add_theme_font_size_override("font_size", UTILITY_FONT if not portrait else 30)
 	if _footer_label != null:
 		_footer_label.add_theme_font_size_override("font_size", META_FONT if not portrait else 28)
 	if _top_row != null:

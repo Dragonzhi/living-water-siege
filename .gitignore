@@ -1,9 +1,34 @@
-# Godot 4+ specific ignores
+# Godot 4+ cache
 .godot/
 /android/
 
-# Export outputs
+# Export / build outputs
 build/
+builds/
+exports/
+*.tmp
+*.zip
+*.exe
+*.pck
+*.wasm
+*.dmg
+*.app
 
 # Full-weight OFL font sources (subset output is committed)
 tools/font_sources/*.otf
+
+# Official reference material must not be redistributed in the repo
+docs/*.pdf
+docs/**/*.pdf
+
+# Local design sandboxes / reference-only documents
+docs/living_water_siege_v2.html
+docs/title_screen_preview.html
+docs/ui_sandbox_showcase.html
+docs/water_style_showcase.html
+docs/game_ui_ux_skill.md
+docs/game-ui-ux/
+
+# OS trivia
+.DS_Store
+Thumbs.db

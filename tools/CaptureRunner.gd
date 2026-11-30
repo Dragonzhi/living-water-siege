@@ -171,6 +171,9 @@ func _apply_action() -> void:
 					_menu._entry_buttons[2].grab_focus()
 			"focus_theme":
 				_menu._focus_by_id("theme_toggle")
+			"quit_game":
+				if _menu._quit_button != null:
+					_menu._quit_button.pressed.emit()
 		return
 	if _game == null:
 		return
@@ -413,6 +416,15 @@ func _run_focus_audit() -> void:
 	await get_tree().process_frame
 	if _menu._screen_stack.size() != 1:
 		fails.append("util_keys: Esc did not close modal")
+	# 桌面端正常退出入口：存在且可聚焦；不在审计中真正触发 quit。
+	if _menu._quit_button == null:
+		fails.append("quit_game: desktop quit button missing")
+	else:
+		_menu._focus_by_id("quit_game")
+		await get_tree().process_frame
+		var quit_owner := viewport.gui_get_focus_owner()
+		if quit_owner == null or String(quit_owner.get_meta("focus_id", "")) != "quit_game":
+			fails.append("quit_game: button not focusable")
 	print("FOCUS_AUDIT result=", "PASS" if fails.is_empty() else "FAIL",
 		" fails=", fails.size(), " details=", fails)
 	_action = "done"
