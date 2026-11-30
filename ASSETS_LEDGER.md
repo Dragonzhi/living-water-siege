@@ -19,7 +19,7 @@
 | Python | 3.12（开发机） | 运行字体子集脚本 | PSF License | 否 |
 
 - 无第三方 Godot 插件、UI 框架、图集、音频包或 3D 模型。
-- 引擎与字体许可全文随仓库/发行包保留：`LICENSE`、`assets/fonts/OFL.txt`、`assets/fonts/NOTICE.txt`。
+- 引擎与字体许可全文随仓库/发行包保留：`LICENSE`、`LICENSES/OFL.txt`、`LICENSES/NOTICE.txt`（`assets/fonts/` 下保留同名副本）。
 
 ---
 
@@ -34,7 +34,7 @@
 
 - 两个字体文件均为**子集**，只包含项目实际用字与少量回退字符，不单独售卖。
 - 全量源字体位于 `tools/font_sources/`，已被 `.gitignore` 与 Godot `.gdignore` 排除，不进入仓库或发行包。
-- 字体许可见 `assets/fonts/OFL.txt`；来源与重命名说明见 `assets/fonts/NOTICE.txt`。
+- 字体许可见 `LICENSES/OFL.txt`；来源与重命名说明见 `LICENSES/NOTICE.txt`。
 
 ---
 
@@ -87,8 +87,8 @@
 | 内容 | 许可 | 文件 |
 |---|---|---|
 | 项目代码、程序化资产、自制 SVG、文档 | MIT | `LICENSE` |
-| Noto Sans SC 子集 | SIL OFL 1.1 | `assets/fonts/OFL.txt` |
-| Source Han Serif CN 子集 | SIL OFL 1.1 | `assets/fonts/OFL.txt` |
+| Noto Sans SC 子集 | SIL OFL 1.1 | `LICENSES/OFL.txt` |
+| Source Han Serif CN 子集 | SIL OFL 1.1 | `LICENSES/OFL.txt` |
 | Godot Engine | MIT | 引擎发行说明 |
 
 ---

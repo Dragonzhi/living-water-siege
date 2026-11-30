@@ -32,3 +32,5 @@ docs/game-ui-ux/
 # OS trivia
 .DS_Store
 Thumbs.db
+.agent/
+.agents/

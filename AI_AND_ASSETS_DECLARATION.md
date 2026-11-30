@@ -24,7 +24,7 @@
 |---|---|---|
 | 策划推演 | 用大语言模型对话工具梳理「守望」主题下的玩法方向、水网机制与文化转译边界 | 核心循环、三级浪、暗渠调压、窥望慑敌、潮汐与夜守的组合由作者决定；AI 方案仅作对照 |
 | 交互与 UI 选型 | 用本地编程 Agent 快速搭建布局/焦点/弹窗原型，比较多分辨率与键盘可访问性方案 | 最终卷轴构图、字号、留白、印章、配色与动效由作者定稿并逐项实机调整 |
-| GDScript / GShader 编写 | 用大语言模型与本地编程 Agent 生成代码草稿、重构建议、注释与边界条件检查 | 所有脚本与着色器经作者阅读、改写、运行验证；数值、层级、信号链与 Web 兼容性由作者把关 |
+| GDScript / GDShader 编写 | 用大语言模型与本地编程 Agent 生成代码草稿、重构建议、注释与边界条件检查 | 所有脚本与着色器经作者阅读、改写、运行验证；数值、层级、信号链与 Web 兼容性由作者把关 |
 | 文档整理 | 用大语言模型辅助整理 README、开发日志、素材台账与提交清单 | 事实、版本、许可、文化表述由作者核对；最终文本由作者确认 |
 
 **工具说明**：开发过程中使用了大语言模型（LLM）对话工具与本地编程 Agent（含终端内代码 Agent / ZCode 工作流）。不同环节使用的具体模型可能不同；本声明按“用途与人工修改程度”申报，不把模型名称作为作品署名或卖点。
@@ -81,8 +81,8 @@
 | `assets/fonts/NotoSansSC-subset.ttf` | Google Noto Sans SC Variable（wght=400） | SIL Open Font License 1.1 | 子集化，仅保留项目用字与少量自定义关卡回退字 |
 | `assets/fonts/LivingWaterSerif-subset.otf` | Adobe Source Han Serif CN SemiBold（wght=600） | SIL Open Font License 1.1 | 子集化，并重命名为 “Living Water Serif”，避免使用 OFL 保留字体名 “Source” |
 
-- 许可全文：`assets/fonts/OFL.txt`
-- 来源与子集说明：`assets/fonts/NOTICE.txt`
+- 许可全文：`LICENSES/OFL.txt`（同步保留一份于 `assets/fonts/OFL.txt`）
+- 来源与子集说明：`LICENSES/NOTICE.txt`（同步保留一份于 `assets/fonts/NOTICE.txt`）
 - 字体子集仅作为游戏界面/文本渲染嵌入，不单独售卖。
 - 全量源字体不进入仓库（`tools/font_sources/*.otf` 已在 `.gitignore` 中忽略）。
 
@@ -115,7 +115,7 @@
 - 本作核心玩法与主要内容在 2026-11-21 至 2026-12-06 赛期内完成；未提交基本完成的旧项目或换皮作品。
 - 所有第三方素材均已标注来源与许可；如发现遗漏或授权疑问，将在提交前修正或替换。
 - AI 工具使用情况已如实申报；所有 AI 辅助产出均经人工修改与实机验证。
-- 本声明与 `ASSETS_LEDGER.md`、`LICENSE`、`README.md` 共同构成作品的素材与合规说明。
+- 本声明与 `ASSETS_LEDGER.md`、`LICENSE`、`LICENSES/`、`README.md` 共同构成作品的素材与合规说明。
 
 ---
 

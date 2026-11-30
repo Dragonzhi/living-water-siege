@@ -1,151 +1,68 @@
+<a href="https://2026gamejam.osgame.org/"><img src="https://atompie.osgame.org/api/v1/promotions/9/revisions/14/image?file_id=2963" alt="2026 开源游戏开发大赛" width="100%" /></a>
+
 # 活水围城 · 望田退敌
 
-> 温州永昌堡「上桥下闸、望田退敌」× 龙湾汤和信俗「中元夜守」的水网守望策略游戏。
+![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478CBF?style=for-the-badge)
+[![代码许可 MIT](https://img.shields.io/badge/License-MIT-527A35?style=for-the-badge)](LICENSE)
+[![原创资产 MIT](https://img.shields.io/badge/Assets-MIT-647B36?style=for-the-badge)](LICENSE)
 
-**Godot 4.7.2** · **Windows 10/11** · **HTML5 / WebGL2** · **2026 OSGJ 开源游戏开发大赛**
+## 游戏介绍
 
----
+《活水围城 · 望田退敌》是一款以温州永昌堡「上桥下闸、望田退敌」与龙湾汤和信俗「中元夜守」为文化骨架的水网守望策略游戏。玩家不在城头砍杀，而在水枢前守城：闭闸蓄压、开闸放浪、引水润田，让城内的稻浪替你把敌军望退。
 
-## 一句话
+- **活水蓄压 · 三级浪**：水门蓄压到 `30%`、`55%`、`80%` 分别释放涌流、急流与狂澜；狂澜可冲碎重船。
+- **暗渠跨门调压**：任一水门压力超过 `72%`，水会沿城墙暗渠自动驰援告急水门；单次输送 `14` 压，捐水门保留至少 `58%`。
+- **窥望慑敌**：敌酋登望楼扫视城内水田。稻田处于 `25%–78%` 安全水位、没有明火与涝淹时，敌人士气持续下降，直至不战自退。
+- **潮汐与夜守**：东海涨潮蓄压快、引水猛，落潮则慢而田易干；第五章「中元夜守」以河灯、香火与提灯守城，第六章海雾与晴空轮转。
+- **十三进士书院**：书院满能可释放「活水守望令」，四门各补 `35%` 水压、门体微修 `12%`，并使稻田短时免于失调。
 
-你不是在城头砍杀，而是在水枢前守城：闭闸蓄压，开闸放浪，引水润田；当敌酋登高窥望，看见堡内稻浪连片，便不战自退。
+六个剧情关卡（引水入城 / 撞角惊涛 / 潮信两至 / 火矢焚田 / 中元夜守 / 四门终局）加「潮涌东海」无尽模式，全部由 `data/levels/*.json` 数据驱动。
 
----
+## 操作说明
 
-## 核心玩法
+1. **启动方式（Windows 10 / 11）**：在 AtomGit 仓库的「发行版（Releases）」下载 `LivingWaterSiege-Windows-x64.zip`，**完整解压**到任意目录，双击 `LivingWaterSiege.exe` 运行，无需安装。若 SmartScreen 提示未知发布者，选择「更多信息 → 仍要运行」；构建未做代码签名。
+2. **退出方式**：主界面左下角「退出游戏」保存进度后正常退出；局内先按 `P` / `Esc` 打开暂停菜单，选择「返回营地」回到主界面，再点「退出游戏」，或直接 `Alt+F4`。Web 端不显示该按钮，关闭浏览器标签页即可。
 
-- **活水蓄压 · 三级浪**：闭闸截停敌舟并蓄压，`30%` 涌流、`55%` 急流破甲、`80%` 狂澜碎重船。开闸时机与水量决定能否冲沉来船。
-- **暗渠跨门调压**：任一水门压力超过 `72%`，水会沿城墙暗渠自动驰援危急水门；单次输送 `14` 压，捐水门保留至少 `58%`。第四章起出现单向暗渠，只能顺流相济。
-- **窥望慑敌**：敌酋会登望楼扫视城内水田。稻田处于绿色安全水位、没有明火与涝淹，敌人士气就会被削；连续守成可令其士气崩溃。
-- **东海潮汐**：涨潮蓄压快、引水猛，却容易涝田；落潮蓄压慢、田易干。看潮调闸，比一味开闸更重要。
-- **海雾提灯**：第六章海雾与晴空每约 `22` 秒轮转。雾中火矢难燃、敌船隐没；移动鼠标或拖动触屏提灯，才能照出伏船。
-- **中元河灯**：第五章「中元夜守」以河灯照亮水道、迟滞敌船；田头香火依稻田康健为书院水车积攒愿力。
-- **稻田水位**：安全区间 `25%–78%`。低于下限干裂，高于上限涝淹，都会掉熟度；熟度满即守成。
-- **十三进士书院**：满能释放「活水守望令」，四门补压、门体微修，并短时锁定稻田安全水位。
+| 动作 | 按键、按钮或手势 |
+| --- | --- |
+| 开 / 关北门「镇山」 | `W` |
+| 开 / 关西门「迎川」 | `A` |
+| 开 / 关南门「通市」 | `S` |
+| 开 / 关东门「环海」 | `D` |
+| 西 / 东引水阀 | `Q` / `E` |
+| 北 / 南引水阀（四田关卡） | `R` / `F` |
+| 十三进士书院「活水守望令」 | `Space` |
+| 重开当前关卡 | `Backspace` |
+| 暂停 / 继续 | `P` 或 `Esc` |
+| 鼠标 | 左键点击水门、引水阀、书院；夜间与海雾中移动鼠标提灯拨雾 |
+| 触屏 | 点按水门、阀门、书院；拖动提灯；布局自动适配竖屏 |
 
-六个剧情关卡 + 无尽模式，全部由 `data/levels/*.json` 驱动。
+主界面可用方向键与 `Enter` 操作菜单和弹窗，`Esc` 关闭当前弹窗。
 
----
+源码运行：使用 **Godot 4.7.2 stable**（标准版，非 .NET）打开 `project.godot`，主场景为 `res://scenes/MainMenu.tscn`，首次导入资源后按 `F5` 运行。同一工程可导出为单线程 HTML5 / WebGL2 构建，需通过静态服务器访问，不能直接双击 `index.html`。
 
-## 操作
+## 开源协议
 
-| 操作 | 键位 / 输入 | 说明 |
-|---|---|---|
-| 北门「镇山」 | `W` | 开/关北水门 |
-| 西门「迎川」 | `A` | 开/关西水门 |
-| 南门「通市」 | `S` | 开/关南水门 |
-| 东门「环海」 | `D` | 开/关东水门 |
-| 西 / 东引水阀 | `Q` / `E` | 开阀引活水润田、灭火；闭阀防涨潮涝淹 |
-| 北 / 南引水阀 | `R` / `F` | 四田关卡扩展键位 |
-| 十三进士书院 · 活水守望令 | `Space` | 满能释放 |
-| 重开当前关卡 | `Backspace` | — |
-| 暂停 / 继续 | `P` 或 `Esc` | 局内暂停菜单 |
-| 鼠标 | 左键点击 / 移动 | 点击水门、引水阀、书院；夜间与海雾中移动鼠标提灯 |
-| 触屏 | 点按 / 拖动 | 点按水门、阀门、书院；拖动提灯；自动适配竖屏 |
+| 范围 | 适用许可 | 署名 |
+| --- | --- | --- |
+| 项目原创代码（`scripts/`、`shaders/`、`tools/` 中的 GDScript、GDShader 与 Python 脚本） | [MIT](LICENSE) | Dragonzhi |
+| 团队原创非代码资产（程序化绘制场景、自研 SVG 图标、程序合成音效、关卡 JSON、文案与文档） | [MIT](LICENSE) | Dragonzhi |
 
-主界面可用方向键与 `Enter` 操作菜单、弹窗；`Esc` 关闭当前弹窗。桌面端主界面左下角提供「退出游戏」，Web 端自动隐藏，关闭浏览器标签页即可退出。
+## 第三方素材与组件
 
----
+- **第三方素材使用比例**：低于 5%（仅两套 SIL OFL 1.1 中文字体子集；画面、音效与图标均为程序化生成或自制，无第三方图片、音频、视频、3D 模型或插件）。
 
-## 运行方式
+| 素材或组件 | 作者与来源链接 | 许可证或授权依据 | 使用位置及修改 |
+| --- | --- | --- | --- |
+| Godot Engine 4.7.2 | [Godot Engine](https://godotengine.org/) | MIT | 游戏引擎、渲染与导出模板；仓库不包含引擎二进制 |
+| Noto Sans SC（子集） | [Google Noto CJK](https://github.com/notofonts/noto-cjk) | [SIL OFL 1.1](LICENSES/OFL.txt) | 界面正文与说明文字；按项目用字子集化（wght=400），来源与重命名说明见 [NOTICE](LICENSES/NOTICE.txt) |
+| Source Han Serif CN SemiBold（子集） | [Adobe Source Han Serif](https://github.com/adobe-fonts/source-han-serif) | [SIL OFL 1.1](LICENSES/OFL.txt) | 标题与卷轴宋体；按项目用字子集化（wght=600）并重命名为 “Living Water Serif”，避免使用 OFL 保留名 “Source” |
 
-### Windows 10/11 发行版
+## AIGC 声明
 
-1. 解压赛事提交包或 Releases 中的 Windows 压缩包。
-2. 运行 `LivingWaterSiege.exe`，无需安装。
-3. 若 SmartScreen 提示未知发布者，选择「更多信息 → 仍要运行」。构建未做代码签名。
-4. 主界面左下角「退出游戏」可正常退出；`Alt+F4` 亦可。
+| 工具或模型 | 生成或辅助的内容 | 人工修改与核对 |
+| --- | --- | --- |
+| 大语言模型对话工具（LLM） | 玩法方向推演、机制文案与文档草稿、GDScript / GDShader 片段建议与边界条件检查 | 全部内容经作者阅读、改写并在 Godot 4.7.2 实机验证；核心玩法、数值平衡、视觉定调与最终取舍由作者决定 |
+| 本地编程 Agent（ZCode 工作流 / 终端代码 Agent） | 界面布局与焦点链原型、重构建议、截图与焦点审计脚本、素材与合规文档整理 | 同上；所有合入代码与文档均由作者逐项核对，未直接采用未经运行的生成结果 |
 
-发行版为 x86_64 Windows 构建，PCK 已内嵌到 `LivingWaterSiege.exe`；若分发时另行附带 `.pck`，请保持与可执行文件同目录。
-
-### HTML5 / 网页端
-
-Web 构建需要浏览器支持 **WebGL2**，推荐最新版 Chrome / Edge / Firefox。
-
-本地运行（不能直接双击 `index.html`，`file://` 会阻止 WASM/PCK 加载）：
-
-```bash
-cd build
-python -m http.server 8080
-# 浏览器打开 http://localhost:8080/
-```
-
-也可以把 `build/` 目录整体部署到任意静态站点。构建为**单线程**版本，不需要 SharedArrayBuffer 或特殊 COOP/COEP 响应头。
-
-- 首次点击或按键后才会解锁音频，这是浏览器的自动播放限制。
-- Web 端不显示「退出游戏」按钮；关闭标签页即退出。
-
-### 从源码启动（Godot 4.7.2）
-
-要求：Godot **4.7.2 stable** 标准版（非 .NET）、64 位系统、对应版本的导出模板。
-
-```bash
-# 1. 首次导入资源（字体、SVG、Shaders）
-godot --headless --path . --import
-
-# 2. 编辑器启动
-godot --path . --editor
-
-# 或直接运行主场景
-godot --path .
-```
-
-项目主场景为 `res://scenes/MainMenu.tscn`，无第三方插件依赖。存档写入 `user://living_water_save.json`；Web 端由 Godot 写入浏览器 IndexedDB。
-
-#### 重新导出
-
-```bash
-mkdir -p build/windows
-godot --headless --path . --export-release "Windows Desktop" build/windows/LivingWaterSiege.exe
-godot --headless --path . --export-release "Web" build/index.html
-```
-
-`build/`、`builds/`、`exports/` 与常见可执行/打包产物已在 `.gitignore` 中忽略，不会进入仓库。Web 预设使用 `web/shell.html` 自定义加载页，关闭线程支持。
-
----
-
-## 项目结构
-
-```text
-scenes/                 MainMenu / GamePlay 场景
-scripts/autoload/       GameState、AudioManager
-scripts/core/           WaterNetwork、LevelLoader、WaveController、WeatherFX、LanternNight 等
-scripts/entities/       WaterGate、IntakeValve、RiceField、AcademyWheel、WatchtowerScout、EnemyBoat 等
-scripts/ui/             MainMenu、TitleSandbox、HudController、LevelForge、后处理与雾层
-data/levels/            index.json、level_01..06、endless.json
-shaders/                宋画水纹、宣纸后处理、海雾、夜雾、田水、阀门与 UI 着色器
-assets/fonts/           OFL 字体子集与许可文件
-assets/icons/           自制极简 SVG 图标
-tools/                  字体子集、截图/焦点审计、机制探针（不参与导出）
-web/shell.html          Web 自定义加载页
-docs/                   项目上下文、开发日志、素材与 AI 声明
-```
-
----
-
-## 文档与合规
-
-- [AI 使用与素材声明](AI_AND_ASSETS_DECLARATION.md)
-- [素材与文化考据台账](ASSETS_LEDGER.md)
-- [项目上下文（赛程 / 提交清单 / 架构）](docs/project_context.md)
-- [开发者日志](docs/devlog/)
-- [MIT License](LICENSE)
-
-### AI 与素材摘要
-
-- 策划推演、交互原型、部分 GDScript/GDShader 草稿与文档整理使用了大语言模型与本地编程 Agent；核心玩法决策、视觉定调、数值平衡、实机调试、Bug 验收与最终整合均由参赛者人工主导并大幅修改。
-- 场景建筑、宋画水纹、宣纸后处理、三级浪、程序化 16-bit PCM 音效与 SVG 图标均为赛期内代码生成或自制。
-- 仅使用两套 SIL OFL 1.1 中文字体子集：Noto Sans SC 与 Source Han Serif CN；无第三方图片或音频素材。第三方素材占比远低于 50%。
-- `shaders/sea_fog.gdshader` 参考了作者赛前个人雾着色器思路，赛期内重构为单 Pass、预烘焙噪声、WebGL2 友好与光标拨雾版本；详见 AI/素材声明。
-
-### 文化说明
-
-永昌堡、王氏抗倭、十三进士书院、四门水网与汤和信俗（农历七月十五中元节俗，国家级非物质文化遗产）均经机制化转译进入玩法，**不是历史复原纪录片**。具体史实与民俗表述以 `ASSETS_LEDGER.md` 的考据说明为准。
-
----
-
-## License
-
-- 项目代码与自制资产：**MIT**，见 [LICENSE](LICENSE)。
-- 字体：**SIL Open Font License 1.1**，见 [assets/fonts/OFL.txt](assets/fonts/OFL.txt) 与 [assets/fonts/NOTICE.txt](assets/fonts/NOTICE.txt)。
-- Godot Engine：MIT。
+未使用文生图、文生视频或文生音频服务直接生成最终美术与音频文件；游戏内画面由代码程序化绘制或手写 SVG，音效由 GDScript 合成 16-bit / 22050 Hz PCM。更完整的 AI 使用说明与赛前代码申报见 [AI_AND_ASSETS_DECLARATION.md](AI_AND_ASSETS_DECLARATION.md)，字体与素材考据见 [ASSETS_LEDGER.md](ASSETS_LEDGER.md)，赛程、评分与提交清单见 [docs/00 赛事与设计上下文.md](docs/00%20赛事与设计上下文.md)，开发日志见 [docs/devlog/](docs/devlog/)。
