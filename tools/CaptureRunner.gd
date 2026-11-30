@@ -14,6 +14,8 @@ var _theme: String = ""
 var _game: Node = null
 var _menu: Node = null
 var _done: bool = false
+var _perf_start_usec: int = 0
+var _perf_start_frames: int = 0
 
 
 func _ready() -> void:
@@ -67,6 +69,8 @@ func _process(_delta: float) -> void:
 			return
 		_action = "done"
 		_frames_left = _delay_frames
+		_perf_start_usec = Time.get_ticks_usec()
+		_perf_start_frames = Engine.get_frames_drawn()
 		if _menu != null:
 			print("MENU_SIZE vp=", get_viewport().size, " menu=", _menu.size, " portrait=", _menu._portrait)
 			print("MENU_STATE night=", _menu._night_mode,
@@ -125,12 +129,27 @@ func _process(_delta: float) -> void:
 			" alpha=", _game._cursor_alpha, " strength=", _game._weather.get_cursor_strength() if _game._weather != null else -1.0,
 			" glow=", _game._weather.get_cursor_glow_alpha() if _game._weather != null else -1.0,
 			" mouse=", get_viewport().get_mouse_position())
+		if _game._weather != null and _game._weather.sea_fog != null:
+			var sf: SeaFogOverlay = _game._weather.sea_fog
+			print("SHOTFOG density=", sf._density,
+				" size=", sf.size, " pos=", sf.position,
+				" center=", sf._material.get_shader_parameter("clear_center_px"),
+				" half=", sf._material.get_shader_parameter("clear_half_size_px"),
+				" vp=", sf._material.get_shader_parameter("viewport_size"),
+				" cursor=", sf._material.get_shader_parameter("cursor_px"),
+				" cursor_a=", sf._material.get_shader_parameter("cursor_active"),
+				" clearers=", sf._material.get_shader_parameter("clearer_count"))
+	var perf_frames: int = Engine.get_frames_drawn() - _perf_start_frames
+	var perf_usec: int = Time.get_ticks_usec() - _perf_start_usec
+	var avg_fps: float = float(perf_frames) * 1000000.0 / maxf(1.0, float(perf_usec))
+	print("PERF avg_fps=", snappedf(avg_fps, 0.1), " frames=", perf_frames, " ms_per_frame=", snappedf(float(perf_usec) / 1000.0 / maxf(1.0, float(perf_frames)), 0.01))
 	print("CAPTURE await frame_post_draw")
 	await RenderingServer.frame_post_draw
 	print("CAPTURE resumed")
 	var image: Image = get_viewport().get_texture().get_image()
 	var error: int = image.save_png(_out)
-	print("SHOT ", _out, " error=", error, " draw=", int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	print("SHOT ", _out, " error=", error, " draw=", int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		" fps=", snappedf(avg_fps, 0.1))
 	_report()
 	get_tree().quit()
 
@@ -210,12 +229,43 @@ func _apply_action() -> void:
 				_game.network.set_sea_fog(true, 0.6)
 				if _game._weather.sea_fog != null:
 					_game._weather.sea_fog.set_density(_game._weather._sea_density)
+					var sf: SeaFogOverlay = _game._weather.sea_fog
+					print("SEAFOG density=", sf._density,
+						" sea=", _game._weather._sea_density,
+						" visual=", _game._weather._sea_visual,
+						" clear=", sf._clear_rect,
+						" mat_density=", sf._material.get_shader_parameter("fog_density"),
+						" center=", sf._material.get_shader_parameter("clear_center_px"),
+						" half=", sf._material.get_shader_parameter("clear_half_size_px"),
+						" vp=", sf._material.get_shader_parameter("viewport_size"))
 			_game._cursor_touch_mode = true
 			_game._cursor_linger = 99.0
 			_game._cursor_world = Vector2(300.0, 360.0)
 			_game._cursor_target = _game._cursor_world
 			_game._cursor_alpha = 1.0
 			_game._cursor_initialized = true
+			_game.hud._clear_intro()
+		"fog_surge":
+			# 验收用：海雾中从东门放一道三级狂澜，检查破雾通道。
+			_force_sea_fog()
+			_game._cursor_touch_mode = false
+			_game._cursor_alpha = 0.0
+			_game._on_surge_requested(&"gate_east", 1.0, 3, 100.0)
+			_game.hud._clear_intro()
+		"fog_warning":
+			# 验收用：海雾中强制望楼进入号角预警，检查朱砂倒计时穿雾。
+			_force_sea_fog()
+			if _game.watchtower != null:
+				_game.watchtower.phase = WatchtowerScout.PHASE_WARNING
+				_game.watchtower.timer = 2.5
+				_game.watchtower._time = 0.0
+				_game.watchtower.queue_redraw()
+			_game.hud._clear_intro()
+		"fog_night":
+			# 验收用：白天场景强制 night_mix=1，检查三层纸雕的深靛青灰夜阶。
+			_force_sea_fog()
+			if _game._weather != null and _game._weather.sea_fog != null:
+				_game._weather.sea_fog.set_night_mix(1.0)
 			_game.hud._clear_intro()
 		"cursor":
 			# 验收用：把触屏提灯定格在书院西侧河道，检查雾幕挖洞。
@@ -242,13 +292,13 @@ func _apply_action() -> void:
 			_game._cursor_initialized = true
 			_game._on_spawn_requested(&"skiff", &"gate_east", false)
 			var dark_boat: EnemyBoat = _game._boats.back()
-			dark_boat.position = Vector2(1120.0, 350.0)
+			dark_boat.position = Vector2(1250.0, 350.0)
 			dark_boat.speed = 0.0
 			dark_boat.entry_edge_distance = 0.0
 			dark_boat.entry_alpha = 1.0
 			_game._on_spawn_requested(&"ram", &"gate_west", false)
 			var lit_boat: EnemyBoat = _game._boats.back()
-			lit_boat.position = Vector2(342.0, 340.0)
+			lit_boat.position = Vector2(250.0, 340.0)
 			lit_boat.speed = 0.0
 			lit_boat.entry_edge_distance = 0.0
 			lit_boat.entry_alpha = 1.0
@@ -263,13 +313,13 @@ func _apply_action() -> void:
 			_game._cursor_initialized = true
 			_game._on_spawn_requested(&"skiff", &"gate_east", false)
 			var dark_boat: EnemyBoat = _game._boats.back()
-			dark_boat.position = Vector2(1120.0, 350.0)
+			dark_boat.position = Vector2(1250.0, 350.0)
 			dark_boat.speed = 0.0
 			dark_boat.entry_edge_distance = 0.0
 			dark_boat.entry_alpha = 1.0
 			_game._on_spawn_requested(&"ram", &"gate_west", false)
 			var lit_boat: EnemyBoat = _game._boats.back()
-			lit_boat.position = Vector2(342.0, 340.0)
+			lit_boat.position = Vector2(250.0, 340.0)
 			lit_boat.speed = 0.0
 			lit_boat.entry_edge_distance = 0.0
 			lit_boat.entry_alpha = 1.0
@@ -510,3 +560,14 @@ func _report() -> void:
 			var valve = _game.network.get_valve(valve_id)
 			if valve != null:
 				print("DIST ", valve_id, " = ", "%.1f" % valve.position.distance_to(_game.network.academy.position))
+
+
+func _force_sea_fog() -> void:
+	if _game == null or _game._weather == null:
+		return
+	_game._weather._sea_active = true
+	_game._weather._sea_visual = 1.0
+	_game._weather._sea_timer = 22.0
+	_game.network.set_sea_fog(true, 0.6)
+	if _game._weather.sea_fog != null:
+		_game._weather.sea_fog.set_density(_game._weather._sea_density)

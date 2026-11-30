@@ -12,6 +12,9 @@ extends Node
 ## 海雾完全由关卡 JSON 驱动：
 ##   "sea_fog": { "enabled": true, "mode": "constant"|"dynamic"|"random",
 ##                "cycle_sec": 22, "density": 0.78, "evap_mult": 0.6 }
+## 视觉为「墨岚纸雕 · 三层剪影」：清晰守望区按相机变换逐帧贴合护城河，
+## 外围由三层 SDF 纸雕封闭；泄洪浪 / 河灯 / 鼠标提灯以 smin 并集破雾，
+## 望楼信标以局部 alpha 轻揭，保证朱砂倒计时穿雾可读。
 ## 鼠标光晕：
 ##   "cursor_light": { "enabled": true, "mode": "lantern"|"subtle"|"auto",
 ##                     "radius": 128, "strength": 0.9 }
@@ -20,6 +23,9 @@ extends Node
 signal fog_changed(active: bool)
 
 const MAX_LIGHTS := 16
+const MAX_CLEARERS := 8
+## 清晰守望区：护城河 64 + 最大潮位 8 + 外岸 9 + 呼吸边 17。
+const CLEAR_PAD := 98.0
 const LANTERN_COLOR := Color("#FFB84D")
 const CURSOR_COLOR := Color("#FFC46B")
 const SUBTLE_COLOR := Color("#FFE0B0")
@@ -27,6 +33,7 @@ const SURGE_COLOR := Color("#CFEFFF")
 
 var network: WaterNetwork = null
 var night: LanternNight = null
+var watchtower: WatchtowerScout = null
 var fort_rect: Rect2 = Rect2()
 
 var night_fog: NightFogOverlay = null
@@ -57,16 +64,26 @@ var _screen_radii := PackedFloat32Array()
 var _screen_powers := PackedFloat32Array()
 var _bloom_lights: Array[Dictionary] = []
 
+var _clearer_world: Array[Dictionary] = []
+var _clearer_points := PackedVector2Array()
+var _clearer_radii := PackedFloat32Array()
+var _clearer_strengths := PackedFloat32Array()
+var _clearer_count: int = 0
+
+var _clear_screen_rect := Rect2()
+
 
 func setup(
 	p_network: WaterNetwork,
 	level_data: Dictionary,
 	post_parent: Node,
 	p_night: LanternNight,
-	p_fort_rect: Rect2
+	p_fort_rect: Rect2,
+	p_watchtower: WatchtowerScout = null
 ) -> void:
 	network = p_network
 	night = p_night
+	watchtower = p_watchtower
 	_post_parent = post_parent
 	fort_rect = p_fort_rect
 	_parse_sea(level_data)
@@ -151,6 +168,7 @@ func _build_sea_fog() -> void:
 	sea_fog.name = "SeaFog"
 	_post_parent.add_child(sea_fog)
 	sea_fog.set_density(0.0)
+	sea_fog.set_night_mix(1.0 if night != null else 0.0)
 
 
 func _build_light_layer() -> void:
@@ -229,6 +247,7 @@ func step(
 	_step_sea(delta)
 	_sync_city_rect()
 	_collect_lights(surges, cursor_world, cursor_alpha, cursor_active)
+	_collect_clearers()
 	_apply_fog_lights(cursor_world, cursor_alpha, cursor_active)
 	_apply_bloom(cursor_world, cursor_alpha, cursor_active)
 	_update_boat_visibility(boats, cursor_world, cursor_alpha, cursor_active)
@@ -259,10 +278,14 @@ func _step_sea(delta: float) -> void:
 func _sync_city_rect() -> void:
 	if sea_fog == null:
 		return
+	# 清晰区 = 城体 + 环城护城河 + 潮位 + 外岸 + 17px 呼吸边；
+	# 用相机 / 画布变换换算到当前屏幕像素，横屏、超宽屏与竖屏都严丝合缝。
 	var transform := get_viewport().get_canvas_transform()
-	var top_left: Vector2 = transform * fort_rect.position
-	var bottom_right: Vector2 = transform * fort_rect.end
-	sea_fog.set_city_rect_px(Rect2(top_left, bottom_right - top_left))
+	var clear := fort_rect.grow(CLEAR_PAD)
+	var top_left: Vector2 = transform * clear.position
+	var bottom_right: Vector2 = transform * clear.end
+	_clear_screen_rect = Rect2(top_left, bottom_right - top_left)
+	sea_fog.set_clear_rect_px(_clear_screen_rect)
 
 
 func _collect_lights(
@@ -286,6 +309,7 @@ func _collect_lights(
 			"glow_radius": surge.width * 1.5 + 36.0,
 			"glow_alpha": 0.24,
 			"phase": float(surge.get_instance_id() % 17),
+			"kind": "surge",
 		})
 	var cursor_power: float = cursor_alpha * get_cursor_strength() if (cursor_active and is_cursor_enabled()) else 0.0
 	var list_count: int = mini(_light_world.size(), MAX_LIGHTS)
@@ -326,6 +350,42 @@ func _collect_lights(
 		})
 
 
+func _collect_clearers() -> void:
+	## 纸雕雾的破雾通道：泄洪浪优先，河灯 / 香案其次，最多 8 个。
+	## 与旧的“在雾幕上挖圆孔”不同，Shader 用 smin 把三层轮廓整体顶开。
+	_clearer_world.clear()
+	if sea_fog == null:
+		_clearer_count = 0
+		return
+	for light in _light_world:
+		if light.get("kind", "") == "surge":
+			_append_clearer(light, 0.52, 0.95)
+	for light in _light_world:
+		if light.get("kind", "") != "surge":
+			_append_clearer(light, 0.56, 0.72)
+	var transform := get_viewport().get_canvas_transform()
+	var scale: float = maxf(0.001, transform.get_scale().x)
+	_clearer_count = _clearer_world.size()
+	_clearer_points.resize(_clearer_count)
+	_clearer_radii.resize(_clearer_count)
+	_clearer_strengths.resize(_clearer_count)
+	for i in range(_clearer_count):
+		var clearer: Dictionary = _clearer_world[i]
+		_clearer_points[i] = transform * Vector2(clearer.get("pos", Vector2.ZERO))
+		_clearer_radii[i] = maxf(16.0, float(clearer.get("radius", 60.0))) * scale
+		_clearer_strengths[i] = clampf(float(clearer.get("strength", 0.9)), 0.0, 1.0)
+
+
+func _append_clearer(light: Dictionary, radius_ratio: float, strength: float) -> void:
+	if _clearer_world.size() >= MAX_CLEARERS:
+		return
+	_clearer_world.append({
+		"pos": light.get("pos", Vector2.ZERO),
+		"radius": maxf(24.0, float(light.get("radius", 60.0)) * radius_ratio),
+		"strength": strength,
+	})
+
+
 func _apply_fog_lights(cursor_world: Vector2, cursor_alpha: float, cursor_active: bool) -> void:
 	var transform := get_viewport().get_canvas_transform()
 	var scale: float = maxf(0.001, transform.get_scale().x)
@@ -342,13 +402,33 @@ func _apply_fog_lights(cursor_world: Vector2, cursor_alpha: float, cursor_active
 		)
 		night_fog.set_cursor(cursor_screen, _cursor_radius * scale, cursor_power)
 	if sea_fog != null:
-		sea_fog.set_light_sources(
-			_screen_points,
-			_screen_radii,
-			_screen_powers,
-			_screen_points.size()
+		sea_fog.set_clearers(
+			_clearer_points,
+			_clearer_radii,
+			_clearer_strengths,
+			_clearer_count
 		)
 		sea_fog.set_cursor(cursor_screen, _cursor_radius * scale, cursor_power)
+		_apply_beacon(transform, scale)
+
+
+func _apply_beacon(transform: Transform2D, scale: float) -> void:
+	## 望楼在护城河外围，纸雕雾会半掩塔身；用局部 alpha 轻揭，
+	## 让朱砂倒计时环与望气虚线始终可读，不整块挖空、不丢机制信息。
+	if watchtower == null or not is_instance_valid(watchtower):
+		sea_fog.set_beacon(Vector2(-99999.0, -99999.0), 1.0, 0.0)
+		return
+	var screen: Vector2 = transform * watchtower.position
+	var radius := 64.0
+	var strength := 0.58
+	match watchtower.phase:
+		WatchtowerScout.PHASE_WARNING:
+			radius = 78.0
+			strength = 0.95
+		WatchtowerScout.PHASE_SWEEPING:
+			radius = 74.0
+			strength = 0.90
+	sea_fog.set_beacon(screen, radius * scale, strength)
 
 
 func _apply_bloom(_cursor_world: Vector2, _cursor_alpha: float, _cursor_active: bool) -> void:
@@ -363,10 +443,12 @@ func _update_boat_visibility(
 	cursor_alpha: float,
 	cursor_active: bool
 ) -> void:
+	## 海雾不再单独压敌船 alpha：98.5% 纸雕厚雾已在视觉上封死外河，
+	## 提灯拨开 / 放浪切开雾幕的瞬间，底层敌船必须立即原样现形。
+	## 这里只做“完全被厚雾盖住”的绘制剔除，绝不改 alpha；
+	## 剔除范围与 Shader 的 clearer/cursor 同步，拨雾时会立刻恢复绘制。
 	var base_visibility := 1.0
-	if _sea_visual > 0.01:
-		base_visibility = lerpf(1.0, 0.12, _sea_visual)
-	elif night != null:
+	if _sea_visual <= 0.01 and night != null:
 		base_visibility = 0.32
 	var cursor_reveal: float = cursor_alpha if (cursor_active and is_cursor_enabled()) else 0.0
 	for boat in boats:
@@ -374,6 +456,13 @@ func _update_boat_visibility(
 			continue
 		if boat.dead or boat.retreating:
 			boat.set_fog_visibility(1.0)
+			boat.set_fog_culled(false)
+			continue
+		if _sea_visual > 0.01:
+			# 海雾中 alpha 恒为 1：提灯 / 浪头的显形完全交给雾幕 SDF 剔除；
+			# 不再逐船跑 16 盏灯的距离循环，也避免“拨开雾了船还隐身”。
+			boat.set_fog_visibility(1.0)
+			boat.set_fog_culled(_is_boat_deep_in_fog(boat.position, cursor_world, cursor_active))
 			continue
 		var exposure := 0.0
 		for light in _light_world:
@@ -389,3 +478,36 @@ func _update_boat_visibility(
 				exposure = maxf(exposure, (1.0 - cursor_distance / _cursor_radius) * cursor_reveal)
 		var visibility: float = lerpf(base_visibility, 1.0, clampf(exposure * 1.35, 0.0, 1.0))
 		boat.set_fog_visibility(clampf(visibility, 0.12, 1.0))
+		boat.set_fog_culled(_is_boat_deep_in_fog(boat.position, cursor_world, cursor_active))
+
+
+func _is_boat_deep_in_fog(world_pos: Vector2, cursor_world: Vector2, cursor_active: bool) -> bool:
+	## 只在船体完全落入第三层厚雾、且远离任何拨雾场时剔除绘制。
+	## 与 Shader 同一套 push/tier3 公式，起雾合拢途中绝不提前藏船。
+	if _clear_screen_rect.size.x <= 1.0:
+		return false
+	var transform := get_viewport().get_canvas_transform()
+	var screen: Vector2 = transform * world_pos
+	var half: Vector2 = _clear_screen_rect.size * 0.5
+	var d := _sd_rounded_box_cpu(screen - _clear_screen_rect.get_center(), half, 42.0)
+	var density: float = _sea_density * _sea_visual
+	var reveal := smoothstep(0.0, 0.78, density)
+	var viewport_size := get_viewport().get_visible_rect().size
+	var push := (1.0 - reveal) * (maxf(viewport_size.x, viewport_size.y) * 1.15 + 420.0)
+	if d <= push + 92.0 + 16.0:
+		return false
+	var scale: float = maxf(0.001, transform.get_scale().x)
+	if cursor_active:
+		var cursor_screen: Vector2 = transform * cursor_world
+		if screen.distance_to(cursor_screen) <= _cursor_radius * scale + 44.0:
+			return false
+	for i in range(_clearer_count):
+		if screen.distance_to(_clearer_points[i]) <= _clearer_radii[i] + 44.0:
+			return false
+	return true
+
+
+func _sd_rounded_box_cpu(p: Vector2, b: Vector2, r: float) -> float:
+	var q := Vector2(absf(p.x), absf(p.y)) - b + Vector2(r, r)
+	var outside := Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length()
+	return outside + minf(maxf(q.x, q.y), 0.0) - r

@@ -1097,7 +1097,8 @@ func _build_weather() -> void:
 		level_loader.level_data,
 		paper_post.get_parent(),
 		_lantern_night,
-		level_loader.fort_rect
+		level_loader.fort_rect,
+		watchtower
 	)
 	if _weather.is_sea_fog_active():
 		hud.show_toast("雾", "海雾弥江", "火箭难燃，敌船隐于雾中；移动鼠标提灯照敌", true)

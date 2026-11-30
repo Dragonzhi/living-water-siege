@@ -1,13 +1,15 @@
 class_name SeaFogOverlay
 extends ColorRect
 ## 海雾天气层：独立 Shader 槽位，位于 PostFX 之上、HUD 与 LightFX 之下。
-## 关卡 JSON 的 sea_fog 配置驱动密度与开关；光源数组与鼠标提灯用于在雾幕上挖洞。
+## 「墨岚纸雕 · 三层剪影」：清晰守望区由 WeatherFX 按相机变换逐帧传入，
+## 泄洪浪 / 河灯 / 鼠标提灯以 SDF 平滑布尔推开三层纸雕轮廓。
 ## 替换 shaders/sea_fog.gdshader 即可换用自定义雾效，运行时接口保持稳定。
 
 const SHADER := preload("res://shaders/sea_fog.gdshader")
-const MAX_LIGHTS := 16
+const MAX_CLEARERS := 8
 const NOISE_SIZE := 256
 const NOISE_GEN_SIZE := 128
+const CLEAR_CORNER := 42.0
 
 # 启动时烘焙一次可平铺 FBM：128 基础格上采样到 256×256，
 # 既满足 256 纹理的柔边细节，也把 GDScript 生成耗时压到四分之一。
@@ -15,7 +17,11 @@ static var _noise_cache: ImageTexture = null
 
 var _material: ShaderMaterial = null
 var _density: float = 0.0
-var _city_rect: Rect2 = Rect2()
+var _clear_rect: Rect2 = Rect2()
+var _night_mix: float = 0.0
+var _beacon_pos := Vector2(-99999.0, -99999.0)
+var _beacon_radius: float = 70.0
+var _beacon_strength: float = 0.0
 
 
 func _ready() -> void:
@@ -35,53 +41,67 @@ func _ready() -> void:
 
 
 func set_density(value: float) -> void:
-	_density = clampf(value, 0.0, 1.6)
+	_density = clampf(value, 0.0, 1.2)
 	_apply()
 
 
-func set_city_rect_px(rect: Rect2) -> void:
-	_city_rect = rect
+func set_clear_rect_px(rect: Rect2) -> void:
+	_clear_rect = rect
 	if _material != null:
-		_material.set_shader_parameter(
-			"city_rect",
-			Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
-		)
+		_material.set_shader_parameter("clear_center_px", rect.get_center())
+		_material.set_shader_parameter("clear_half_size_px", rect.size * 0.5)
+		_material.set_shader_parameter("clear_corner", CLEAR_CORNER)
 
 
-func set_light_sources(
+func set_clearers(
 	points: PackedVector2Array,
 	radii: PackedFloat32Array,
-	powers: PackedFloat32Array,
+	strengths: PackedFloat32Array,
 	count: int
 ) -> void:
 	if _material == null:
 		return
 	var packed_points := PackedVector2Array()
 	var packed_radii := PackedFloat32Array()
-	var packed_powers := PackedFloat32Array()
-	packed_points.resize(MAX_LIGHTS)
-	packed_radii.resize(MAX_LIGHTS)
-	packed_powers.resize(MAX_LIGHTS)
-	var limit: int = mini(count, MAX_LIGHTS)
-	for i in range(limit):
-		packed_points[i] = points[i] if i < points.size() else Vector2(-99999.0, -99999.0)
-		packed_radii[i] = maxf(1.0, radii[i]) if i < radii.size() else 1.0
-		packed_powers[i] = clampf(powers[i], 0.0, 1.0) if i < powers.size() else 0.0
-	_material.set_shader_parameter("light_count", limit)
-	_material.set_shader_parameter("light_px", packed_points)
-	_material.set_shader_parameter("light_radius", packed_radii)
-	_material.set_shader_parameter("light_power", packed_powers)
+	var packed_strengths := PackedFloat32Array()
+	packed_points.resize(MAX_CLEARERS)
+	packed_radii.resize(MAX_CLEARERS)
+	packed_strengths.resize(MAX_CLEARERS)
+	var limit: int = mini(count, MAX_CLEARERS)
+	for i in range(MAX_CLEARERS):
+		packed_points[i] = points[i] if i < limit and i < points.size() else Vector2(-99999.0, -99999.0)
+		packed_radii[i] = maxf(1.0, radii[i]) if i < limit and i < radii.size() else 1.0
+		packed_strengths[i] = clampf(strengths[i], 0.0, 1.0) if i < limit and i < strengths.size() else 0.0
+	_material.set_shader_parameter("clearer_count", limit)
+	_material.set_shader_parameter("clearer_px", packed_points)
+	_material.set_shader_parameter("clearer_radius", packed_radii)
+	_material.set_shader_parameter("clearer_strength", packed_strengths)
+
+
+func set_beacon(pos_px: Vector2, radius_px: float, strength: float) -> void:
+	_beacon_pos = pos_px
+	_beacon_radius = maxf(8.0, radius_px)
+	_beacon_strength = clampf(strength, 0.0, 1.0)
+	if _material == null:
+		return
+	_material.set_shader_parameter("beacon_px", _beacon_pos)
+	_material.set_shader_parameter("beacon_radius", _beacon_radius)
+	_material.set_shader_parameter("beacon_strength", _beacon_strength)
+
+
+func set_night_mix(value: float) -> void:
+	_night_mix = clampf(value, 0.0, 1.0)
+	if _material != null:
+		_material.set_shader_parameter("night_mix", _night_mix)
 
 
 func set_cursor(pos_px: Vector2, radius_px: float, strength: float) -> void:
 	if _material == null:
 		return
-	# Shader 保留 cursor_uv 槽位；这里把屏幕像素换算成 UV，便于替换自定义雾效。
-	var viewport_size: Vector2 = get_viewport_rect().size
-	var uv := Vector2(pos_px.x / maxf(1.0, viewport_size.x), pos_px.y / maxf(1.0, viewport_size.y))
-	_material.set_shader_parameter("cursor_uv", uv)
-	_material.set_shader_parameter("cursor_radius", maxf(1.0, radius_px))
-	_material.set_shader_parameter("cursor_strength", clampf(strength, 0.0, 1.0))
+	# 直接传屏幕像素：Shader 内用 SDF 推开纸雕轮廓，不做 UV 换算。
+	_material.set_shader_parameter("cursor_px", pos_px)
+	_material.set_shader_parameter("cursor_radius", maxf(8.0, radius_px))
+	_material.set_shader_parameter("cursor_active", clampf(strength, 0.0, 1.0))
 
 
 func is_active() -> bool:
@@ -98,9 +118,10 @@ func _sync_size() -> void:
 	var viewport_size := get_viewport_rect().size
 	size = viewport_size
 	if _material != null:
-		_material.set_shader_parameter("rect_size", viewport_size)
-		_material.set_shader_parameter("aspect", viewport_size.x / maxf(1.0, viewport_size.y))
-		set_city_rect_px(_city_rect)
+		_material.set_shader_parameter("viewport_size", viewport_size)
+		set_clear_rect_px(_clear_rect)
+		set_beacon(_beacon_pos, _beacon_radius, _beacon_strength)
+		set_night_mix(_night_mix)
 
 
 # ---------------------------------------------------------------------------

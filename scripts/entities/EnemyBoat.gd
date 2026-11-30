@@ -62,6 +62,7 @@ var entry_fade_duration: float = ENTRY_FADE_DURATION
 var entry_alpha: float = 1.0
 var entry_warning_sent: bool = false
 var fog_visibility: float = 1.0
+var fog_culled: bool = false
 var armor_layers: int = 0
 var surge_slow_timer: float = 0.0
 var surge_slow_factor: float = 1.0
@@ -240,12 +241,19 @@ func set_fog_visibility(value: float) -> void:
 	_refresh_visibility()
 
 
+func set_fog_culled(value: bool) -> void:
+	## 仅用于“完全没入第三层厚雾”时的绘制剔除；不参与 alpha 计算。
+	## 光标 / 泄洪浪 / 河灯接近时由 WeatherFX 立即置回 false，避免拨雾后船还隐身。
+	fog_culled = value
+	_refresh_visibility()
+
+
 func _refresh_visibility() -> void:
 	var alpha: float = clampf(entry_alpha * fog_visibility, 0.0, 1.0)
 	modulate.a = alpha
-	# 海雾/入场淡出到几乎不可见时直接停绘，省掉整艘船的 20+ draw；
-	# 被提灯、河灯或泄洪浪照到后 alpha 回升，下一帧自动重新出现。
-	visible = alpha > 0.16
+	# 入场淡出 / 夜雾低可见度时直接停绘，省掉整艘船的 20+ draw；
+	# 海雾不再压 alpha，只由 fog_culled 在完全被厚雾盖住时剔除，拨雾即恢复。
+	visible = alpha > 0.16 and not fog_culled
 
 
 func _slow_multiplier() -> float:
