@@ -168,8 +168,8 @@ func _update_layout_mode(force: bool = false) -> void:
 	var layout_changed: bool = false
 	if level_loader != null:
 		layout_changed = level_loader.set_orientation(portrait)
-		var touch_scale: float = 1.35 if (portrait or DisplayServer.is_touchscreen_available()) else 1.0
-		level_loader.set_touch_hit_scale(touch_scale)
+		var hit_scale: float = 1.7 if (portrait or DisplayServer.is_touchscreen_available()) else 1.6
+		level_loader.set_touch_hit_scale(hit_scale)
 	if layout_changed:
 		if camera != null:
 			camera.configure_bounds(level_loader.get_playfield_bounds(), 58.0, 28.0, 10.0, 0.0)
@@ -380,17 +380,23 @@ func _activate_at(world_position: Vector2, from_touch: bool = false) -> void:
 	var hit := level_loader.hit_test(world_position)
 	if hit.is_empty():
 		return
-	if from_touch:
-		# 触屏确认：落点一圈极轻的石青水墨扩散。
-		fx.spawn_ripple(
-			world_position,
-			ThemePalette.with_alpha(ThemePalette.WATER_HIGH, 0.52),
-			48.0,
-			0.55,
-			1.8
-		)
 	var hit_type := str(hit.get("type", ""))
 	var hit_id := StringName(str(hit.get("id", "")))
+	# 点击/触摸统一在实体中心回一圈青墨或朱砂细环，确认落点而不遮挡画面。
+	var center: Vector2 = hit.get("center", world_position)
+	var ripple_color := Color("#2F6B73")
+	match hit_type:
+		"valve":
+			ripple_color = Color("#3E8FA0")
+		"academy":
+			ripple_color = ThemePalette.CRIMSON
+	fx.spawn_ripple(
+		center,
+		ThemePalette.with_alpha(ripple_color, 0.58),
+		52.0 if from_touch else 44.0,
+		0.50,
+		1.7
+	)
 	match hit_type:
 		"gate":
 			_toggle_gate(hit_id)

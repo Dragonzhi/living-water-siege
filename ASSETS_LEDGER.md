@@ -51,7 +51,8 @@
 | 夜雾 / 海雾 / 河灯 / 香火 / 提灯 | `WeatherFX`、`LanternNight`、`LightBloom`、`sea_fog.gdshader` | 程序化绘制 + 预烘焙噪声纹理 + 加色辉光 | 海雾为三层 SDF 纸雕、单 Pass、WebGL2 友好；光标 / 泄洪浪 / 河灯拨雾 |
 | 三级浪花 | `WaterSurge`、`BattleFX`、水体 Shader | 程序化几何/粒子/Shader | 涌流、急流、狂澜三档 |
 | 音效 | `scripts/autoload/AudioManager.gd` | GDScript 合成 16-bit / 22050 Hz PCM，`AudioStreamWAV` | 18 个合成音频流（含静音占位），10 个播放器对象池；无外部音频文件 |
-| SVG 图标 | `assets/icons/volume_on.svg`、`volume_off.svg`、`theme_day.svg`、`theme_night.svg` | 手写 24×24 路径，1.9px 圆帽描边 | 导入倍率 4×；颜色由 Godot 主题调制 |
+| SVG 图标（主界面） | `assets/icons/volume_on.svg`、`volume_off.svg`、`theme_day.svg`、`theme_night.svg` | 手写 24×24 路径，1.9px 圆帽描边 | 导入倍率 4×；颜色由 Godot 主题调制 |
+| SVG 图标（局内 HUD） | `assets/icons/hud_morale.svg`、`hud_paddy.svg`、`hud_tide_rise.svg`、`hud_tide_flat.svg`、`hud_tide_ebb.svg`、`hud_pause.svg`、`hud_restart.svg`、`hud_help.svg` | 手写 24×24 路径，1.9px 圆帽描边 | 与主界面同规格；导入倍率 4×；由 HUD 昼夜色动态调制；不含第三方图标库 |
 | 关卡数据 | `data/levels/*.json` | 手工设计 + JSON 数据驱动 | 6 剧情关 + 无尽模式 |
 | 开发日志截图 | `docs/devlog/*.png` | 实机截图 | 仅文档使用，非运行资产 |
 

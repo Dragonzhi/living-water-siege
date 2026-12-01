@@ -1041,28 +1041,44 @@ func set_tide_visual(moat_offset: float, phase_id: StringName, enabled: bool) ->
 # 交互查询
 # ---------------------------------------------------------------------------
 func set_touch_hit_scale(value: float) -> void:
-	_touch_hit_scale = clampf(value, 1.0, 1.5)
+	_touch_hit_scale = clampf(value, 1.0, 1.8)
 
 
 func hit_test(world_position: Vector2) -> Dictionary:
 	if network == null:
 		return {}
 	var scale := _touch_hit_scale
+	# 热区统一外扩后相邻实体可能重叠：收集全部候选，取世界坐标中心最近者。
+	var best: Dictionary = {}
+	var best_distance: float = INF
 	for valve_id in network.valve_order:
 		var valve_view := get_valve_view(valve_id)
-		if valve_view != null and world_position.distance_to(valve_view.position) <= valve_view.get_hit_radius() * scale:
-			return {"type": "valve", "id": valve_id}
+		if valve_view == null:
+			continue
+		var valve_distance: float = world_position.distance_to(valve_view.position)
+		if valve_distance <= valve_view.get_hit_radius() * scale and valve_distance < best_distance:
+			best_distance = valve_distance
+			best = {"type": "valve", "id": valve_id, "center": valve_view.position}
 	if academy_view != null and network.academy != null:
-		if world_position.distance_to(academy_view.position) <= academy_view.get_hit_radius() * scale:
-			return {"type": "academy", "id": network.academy.id}
+		var academy_distance: float = world_position.distance_to(academy_view.position)
+		if academy_distance <= academy_view.get_hit_radius() * scale and academy_distance < best_distance:
+			best_distance = academy_distance
+			best = {"type": "academy", "id": network.academy.id, "center": academy_view.position}
 	for gate_id in network.gate_order:
 		var gate_view := get_gate_view(gate_id)
 		if gate_view == null or gate_view.gate == null or not gate_view.gate.enabled:
 			continue
 		var local := world_position - gate_view.position
-		if local.length() <= gate_view.get_hit_radius() * scale or gate_view.get_nameplate_rect().grow(4.0 * scale).has_point(local):
-			return {"type": "gate", "id": gate_id}
-	return {}
+		var gate_distance: float = local.length()
+		if gate_distance >= best_distance:
+			continue
+		var in_hotspot: bool = gate_distance <= gate_view.get_hit_radius() * scale
+		if not in_hotspot:
+			in_hotspot = gate_view.get_nameplate_rect().grow(4.0 * scale).has_point(local)
+		if in_hotspot:
+			best_distance = gate_distance
+			best = {"type": "gate", "id": gate_id, "center": gate_view.position}
+	return best
 
 
 func update_hover(world_position: Vector2) -> Dictionary:
