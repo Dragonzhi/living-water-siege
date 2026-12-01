@@ -7,6 +7,7 @@ extends ColorRect
 
 const SHADER := preload("res://shaders/sea_fog.gdshader")
 const MAX_CLEARERS := 8
+const MAX_CORRIDORS := 4
 const NOISE_SIZE := 256
 const NOISE_GEN_SIZE := 128
 const CLEAR_CORNER := 42.0
@@ -76,6 +77,37 @@ func set_clearers(
 	_material.set_shader_parameter("clearer_px", packed_points)
 	_material.set_shader_parameter("clearer_radius", packed_radii)
 	_material.set_shader_parameter("clearer_strength", packed_strengths)
+
+
+func set_corridors(
+	starts: PackedVector2Array,
+	ends: PackedVector2Array,
+	radii: PackedFloat32Array,
+	strengths: PackedFloat32Array,
+	count: int
+) -> void:
+	if _material == null:
+		return
+	var packed_starts := PackedVector2Array()
+	var packed_ends := PackedVector2Array()
+	var packed_radii := PackedFloat32Array()
+	var packed_strengths := PackedFloat32Array()
+	packed_starts.resize(MAX_CORRIDORS)
+	packed_ends.resize(MAX_CORRIDORS)
+	packed_radii.resize(MAX_CORRIDORS)
+	packed_strengths.resize(MAX_CORRIDORS)
+	var limit: int = mini(count, MAX_CORRIDORS)
+	for i in range(MAX_CORRIDORS):
+		var active: bool = i < limit and i < starts.size() and i < ends.size()
+		packed_starts[i] = starts[i] if active else Vector2(-99999.0, -99999.0)
+		packed_ends[i] = ends[i] if active else Vector2(-99999.0, -99999.0)
+		packed_radii[i] = maxf(1.0, radii[i]) if active and i < radii.size() else 1.0
+		packed_strengths[i] = clampf(strengths[i], 0.0, 1.0) if active and i < strengths.size() else 0.0
+	_material.set_shader_parameter("corridor_count", limit)
+	_material.set_shader_parameter("corridor_start_px", packed_starts)
+	_material.set_shader_parameter("corridor_end_px", packed_ends)
+	_material.set_shader_parameter("corridor_radius", packed_radii)
+	_material.set_shader_parameter("corridor_strength", packed_strengths)
 
 
 func set_beacon(pos_px: Vector2, radius_px: float, strength: float) -> void:

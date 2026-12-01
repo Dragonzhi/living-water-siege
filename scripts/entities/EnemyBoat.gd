@@ -9,10 +9,18 @@ signal fire_arrow_requested(from: Vector2, target: Vector2, field_id: StringName
 signal entry_warning(gate_id: StringName, world_position: Vector2)
 
 const SPAWN_DISTANCE: float = 260.0
-const ENTRY_SPAWN_MARGIN: float = 48.0
-const ENTRY_REVEAL_INSET: float = 42.0
 const ENTRY_WARNING_TIME: float = 1.2
-const ENTRY_FADE_DURATION: float = 1.0
+const ENTRY_FADE_DISTANCE: float = 48.0
+
+## 基准抵门耗时：船速不再写死像素值，而是按“从河道末端到水门”的
+## 实际距离换算，横屏/竖屏换河长后四路观察与蓄压窗口保持一致。
+const BASE_TRAVEL_TIME := {
+	&"skiff": 6.0,
+	&"ram": 7.4,
+	&"heavy": 8.8,
+	&"fire": 6.8,
+	&"raid": 4.4,
+}
 
 const SPECS := {
 	&"skiff": {
@@ -43,6 +51,7 @@ var is_raid: bool = false
 var hp: float = 52.0
 var max_hp: float = 52.0
 var speed: float = 62.0
+var target_travel_time: float = 0.0
 var dps: float = 6.0
 var length: float = 30.0
 var width: float = 13.0
@@ -58,7 +67,7 @@ var speed_multiplier: float = 1.0
 var fire_timer: float = 3.2
 var entry_edge_distance: float = 0.0
 var entry_warning_distance: float = 0.0
-var entry_fade_duration: float = ENTRY_FADE_DURATION
+var entry_fade_distance: float = ENTRY_FADE_DISTANCE
 var entry_alpha: float = 1.0
 var entry_warning_sent: bool = false
 var fog_visibility: float = 1.0
@@ -77,7 +86,8 @@ func setup(
 	p_network: WaterNetwork,
 	p_is_raid: bool = false,
 	p_lane: float = 0.0,
-	p_spawn_distance: float = SPAWN_DISTANCE
+	p_spawn_distance: float = SPAWN_DISTANCE,
+	p_travel_time: float = -1.0
 ) -> void:
 	type = p_type
 	gate = p_gate
@@ -106,7 +116,14 @@ func setup(
 	speed_multiplier = 1.0
 
 	var perpendicular := Vector2(-gate.facing.y, gate.facing.x)
-	position = gate.position + gate.facing * maxf(SPAWN_DISTANCE, p_spawn_distance) + perpendicular * lane
+	var maybe_lane_limit: float = maxf(0.0, LevelLoader.RIVER_HALF_WIDTH - width * 0.5 - 3.0)
+	lane = clampf(lane, -maybe_lane_limit, maybe_lane_limit)
+	var spawn_distance: float = p_spawn_distance if p_spawn_distance > 0.0 else SPAWN_DISTANCE
+	target_travel_time = p_travel_time
+	if target_travel_time > 0.0:
+		# 真实速度 = 河道末端到水门的距离 / 目标抵门秒数。
+		speed = maxf(8.0, spawn_distance / target_travel_time)
+	position = gate.position + gate.facing * spawn_distance + perpendicular * lane
 	z_index = 28
 	entry_edge_distance = 0.0
 	entry_warning_distance = 0.0
@@ -117,14 +134,27 @@ func setup(
 	queue_redraw()
 
 
+static func get_base_travel_time(p_type: StringName, p_is_raid: bool = false) -> float:
+	if p_is_raid:
+		return float(BASE_TRAVEL_TIME.get(&"raid", 4.4))
+	return float(BASE_TRAVEL_TIME.get(p_type, BASE_TRAVEL_TIME[&"skiff"]))
+
+
+func rebase_speed(spawn_distance: float) -> void:
+	## 横竖屏切换导致河长变化时，重算速度以保持同一抵门秒数。
+	if target_travel_time <= 0.0:
+		return
+	speed = maxf(8.0, spawn_distance / target_travel_time)
+
+
 func configure_entry(
 	edge_distance: float,
-	fade_duration: float = ENTRY_FADE_DURATION,
+	fade_distance: float = ENTRY_FADE_DISTANCE,
 	warning_distance: float = -1.0
 ) -> void:
 	entry_edge_distance = maxf(0.0, edge_distance)
 	entry_warning_distance = entry_edge_distance if warning_distance < 0.0 else maxf(0.0, warning_distance)
-	entry_fade_duration = maxf(0.4, fade_duration)
+	entry_fade_distance = maxf(0.4, fade_distance)
 	entry_warning_sent = false
 	entry_alpha = 0.0 if entry_edge_distance > 0.0 else 1.0
 	_refresh_visibility()
@@ -209,7 +239,9 @@ func _update_entry_visual(distance_out: float, current_speed: float) -> void:
 		return
 	var speed_now: float = maxf(4.0, current_speed)
 	var time_to_edge: float = remain / speed_now
-	var raw: float = clampf(1.0 - time_to_edge / entry_fade_duration, 0.0, 1.0)
+	# 全程按世界距离渐显：在 river_fade_length 内从 0 平滑到 1，
+	# 与水面末端的入纸淡出同相位，不受航速/帧率影响。
+	var raw: float = clampf(1.0 - remain / maxf(0.4, entry_fade_distance), 0.0, 1.0)
 	entry_alpha = raw * raw * (3.0 - 2.0 * raw)
 	if not entry_warning_sent and time_to_edge <= ENTRY_WARNING_TIME:
 		entry_warning_sent = true
@@ -252,8 +284,9 @@ func _refresh_visibility() -> void:
 	var alpha: float = clampf(entry_alpha * fog_visibility, 0.0, 1.0)
 	modulate.a = alpha
 	# 入场淡出 / 夜雾低可见度时直接停绘，省掉整艘船的 20+ draw；
+	# 阈值压到 0.04，让河道末端的 alpha 0→1 渐显真正连续，不出现“突然冒出”。
 	# 海雾不再压 alpha，只由 fog_culled 在完全被厚雾盖住时剔除，拨雾即恢复。
-	visible = alpha > 0.16 and not fog_culled
+	visible = alpha > 0.04 and not fog_culled
 
 
 func _slow_multiplier() -> float:

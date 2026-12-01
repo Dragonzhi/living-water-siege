@@ -16,6 +16,7 @@ var _menu: Node = null
 var _done: bool = false
 var _perf_start_usec: int = 0
 var _perf_start_frames: int = 0
+var _test_boat: EnemyBoat = null
 
 
 func _ready() -> void:
@@ -125,6 +126,19 @@ func _process(_delta: float) -> void:
 			" focus=", get_viewport().gui_get_focus_owner().name if get_viewport().gui_get_focus_owner() != null else "<none>",
 			" gauges_vis=", loader.field_views.values().map(func(v): return v._gauge_rect.visible if v._gauge_rect != null else false))
 	if _game != null:
+		if _game.network != null:
+			print("SURGE_TEST boats=", _game._boats.size(), " sunk=", _game.network.stats.get("ships_sunk", 0))
+			var report_boat: EnemyBoat = _test_boat if _test_boat != null and is_instance_valid(_test_boat) else (_game._boats.back() if not _game._boats.is_empty() else null)
+			if report_boat != null:
+				var report_dist: float = (report_boat.position - report_boat.gate.position).dot(report_boat.gate.facing) if report_boat.gate != null else -1.0
+				print("BOAT_ENTRY alpha=", snappedf(report_boat.entry_alpha, 0.001),
+					" dist=", snappedf(report_dist, 0.1),
+					" edge=", snappedf(report_boat.entry_edge_distance, 0.1),
+					" fade=", snappedf(report_boat.entry_fade_distance, 0.1),
+					" lane=", snappedf(report_boat.lane, 0.1),
+					" speed=", snappedf(report_boat.speed, 0.1),
+					" target_s=", snappedf(report_boat.target_travel_time, 0.01),
+					" eta=", snappedf(report_dist / maxf(1.0, report_boat.speed), 0.01))
 		print("CURSOR world=", _game._cursor_world, " touch=", _game._cursor_touch_mode,
 			" alpha=", _game._cursor_alpha, " strength=", _game._weather.get_cursor_strength() if _game._weather != null else -1.0,
 			" glow=", _game._weather.get_cursor_glow_alpha() if _game._weather != null else -1.0,
@@ -138,7 +152,9 @@ func _process(_delta: float) -> void:
 				" vp=", sf._material.get_shader_parameter("viewport_size"),
 				" cursor=", sf._material.get_shader_parameter("cursor_px"),
 				" cursor_a=", sf._material.get_shader_parameter("cursor_active"),
-				" clearers=", sf._material.get_shader_parameter("clearer_count"))
+				" clearers=", sf._material.get_shader_parameter("clearer_count"),
+				" corridors=", sf._material.get_shader_parameter("corridor_count"),
+				" corridor_r=", sf._material.get_shader_parameter("corridor_radius"))
 	var perf_frames: int = Engine.get_frames_drawn() - _perf_start_frames
 	var perf_usec: int = Time.get_ticks_usec() - _perf_start_usec
 	var avg_fps: float = float(perf_frames) * 1000000.0 / maxf(1.0, float(perf_usec))
@@ -206,6 +222,15 @@ func _apply_action() -> void:
 		"freeze":
 			_game.paused = true
 			_game.hud._clear_intro()
+		"swap_orientation":
+			# 验收：运行中横竖屏互换，检查河长、相机边界与既有敌船回流。
+			_game._on_spawn_requested(&"skiff", &"gate_east", false)
+			var vp_size: Vector2 = get_viewport().get_visible_rect().size
+			if vp_size.y > vp_size.x:
+				DisplayServer.window_set_size(Vector2i(1280, 720))
+			else:
+				DisplayServer.window_set_size(Vector2i(720, 1280))
+			_game.hud._clear_intro()
 		"freeze_f3":
 			_game.paused = true
 			_game.hud._clear_intro()
@@ -248,6 +273,8 @@ func _apply_action() -> void:
 		"fog_surge":
 			# 验收用：海雾中从东门放一道三级狂澜，检查破雾通道。
 			_force_sea_fog()
+			if _game._weather != null:
+				_game._weather._cursor_strength = 0.0
 			_game._cursor_touch_mode = false
 			_game._cursor_alpha = 0.0
 			_game._on_surge_requested(&"gate_east", 1.0, 3, 100.0)
@@ -302,6 +329,83 @@ func _apply_action() -> void:
 			lit_boat.speed = 0.0
 			lit_boat.entry_edge_distance = 0.0
 			lit_boat.entry_alpha = 1.0
+			_game.hud._clear_intro()
+		"surge_limit":
+			# 验收：东河五艘静止快艇排成一线，三级狂澜最多穿破 4 艘。
+			_game.hud._clear_intro()
+			var limit_gate = _game.network.get_gate(&"gate_east")
+			for i in range(5):
+				_game._on_spawn_requested(&"skiff", &"gate_east", false)
+				var b: EnemyBoat = _game._boats.back()
+				b.speed = 0.0
+				b.entry_edge_distance = 0.0
+				b.entry_alpha = 1.0
+				b.position = limit_gate.position + limit_gate.facing * (90.0 + float(i) * 32.0)
+			_game._on_surge_requested(&"gate_east", 1.0, 3, 100.0)
+		"river_entry_all":
+			# 验收：四门各放一艘快艇，停在各自固定河道淡出区中点，检查不出河。
+			_game.hud._clear_intro()
+			for gate_id in [&"gate_north", &"gate_east", &"gate_south", &"gate_west"]:
+				var g = _game.network.get_gate(gate_id)
+				if g == null or not g.enabled:
+					continue
+				_game._on_spawn_requested(&"skiff", gate_id, false)
+				var b: EnemyBoat = _game._boats.back()
+				var spawn: float = _game.level_loader.get_river_end_distance(g)
+				var edge: float = _game.level_loader.get_river_fade_start_distance(g)
+				var perp := Vector2(-g.facing.y, g.facing.x)
+				b.speed = 0.0
+				b.position = g.position + g.facing * (edge + (spawn - edge) * 0.5) + perp * b.lane
+				var lateral: float = absf((b.position - g.position).dot(perp))
+				print("RIVERALL ", gate_id, " lane=", snappedf(lateral, 0.1),
+					" limit=", snappedf(LevelLoader.RIVER_HALF_WIDTH - b.width * 0.5 - 3.0, 0.1),
+					" dist=", snappedf((b.position - g.position).dot(g.facing), 0.1))
+		"river_entry":
+			# 验收：固定河道淡出区中点放一艘快艇，检查渐显与河道内位置。
+			_game.hud._clear_intro()
+			_game._on_spawn_requested(&"skiff", &"gate_east", false)
+			var entry_gate = _game.network.get_gate(&"gate_east")
+			var entry_boat: EnemyBoat = _game._boats.back()
+			var spawn_d: float = _game.level_loader.get_river_end_distance(entry_gate)
+			var edge_d: float = _game.level_loader.get_river_fade_start_distance(entry_gate)
+			var lateral := Vector2(-entry_gate.facing.y, entry_gate.facing.x)
+			entry_boat.speed = 0.0
+			entry_boat.position = entry_gate.position + entry_gate.facing * (edge_d + (spawn_d - edge_d) * 0.5) + lateral * entry_boat.lane
+			_test_boat = entry_boat
+			print("RIVERENTRY gate=", entry_boat.gate_id, " spawn=", spawn_d, " edge=", edge_d,
+				" lane=", entry_boat.lane, " pos=", entry_boat.position,
+				" alpha=", entry_boat.entry_alpha, " visible=", entry_boat.visible)
+		"travel_report":
+			# 验收：同一河道下四种船型的基准抵门时间与运行时像素速度。
+			_game.hud._clear_intro()
+			var travel_gate = _game.network.get_gate(&"gate_east")
+			for type in [&"skiff", &"ram", &"heavy", &"fire"]:
+				_game._on_spawn_requested(type, &"gate_east", false)
+				var tb: EnemyBoat = _game._boats.back()
+				var tdist: float = (tb.position - travel_gate.position).dot(travel_gate.facing)
+				print("TRAVEL ", type, " base=", snappedf(EnemyBoat.get_base_travel_time(type, false), 0.01),
+					" target=", snappedf(tb.target_travel_time, 0.01),
+					" speed=", snappedf(tb.speed, 0.1),
+					" dist=", snappedf(tdist, 0.1),
+					" eta=", snappedf(tdist / maxf(1.0, tb.speed), 0.01))
+			_game._on_spawn_requested(&"skiff", &"gate_east", true)
+			var rb: EnemyBoat = _game._boats.back()
+			var rdist: float = (rb.position - travel_gate.position).dot(travel_gate.facing)
+			print("TRAVEL raid base=", snappedf(EnemyBoat.get_base_travel_time(&"skiff", true), 0.01),
+				" target=", snappedf(rb.target_travel_time, 0.01),
+				" speed=", snappedf(rb.speed, 0.1),
+				" dist=", snappedf(rdist, 0.1),
+				" eta=", snappedf(rdist / maxf(1.0, rb.speed), 0.01))
+		"terrain_cache":
+			# 验收：同一高度场第二次取样应命中静态缓存，不再重复 Marching Squares。
+			var loader: LevelLoader = _game.level_loader
+			var cache_rect := Rect2(loader._terrain_origin, LevelLoader.TERRAIN_SIZE)
+			var cache_start: int = Time.get_ticks_usec()
+			var cached: Dictionary = TerrainContours.build(cache_rect, loader.fort_rect, loader._get_tower_position())
+			var cache_usec: int = Time.get_ticks_usec() - cache_start
+			print("TERRAIN_CACHE usec=", cache_usec,
+				" major=", (cached.get("major", PackedVector2Array()) as PackedVector2Array).size(),
+				" minor=", (cached.get("minor", PackedVector2Array()) as PackedVector2Array).size())
 			_game.hud._clear_intro()
 		"night_boat":
 			# 验收用：中元夜雾中放两艘静止敌船，一艘在提灯内、一艘在灯外。
@@ -525,6 +629,10 @@ func _report() -> void:
 	if _game == null:
 		return
 	print("BAKE static=", _game.level_loader._static_world_texture != null,
+		" terrain=", _game.level_loader._terrain_texture != null,
+		" terrain_baking=", _game.level_loader._terrain_baking,
+		" terrain_build_ms=", _game.level_loader.terrain_build_ms,
+		" terrain_bake_ms=", _game.level_loader.terrain_bake_ms,
 		" academy=", _game.level_loader.academy_view._static_texture != null if _game.level_loader.academy_view != null else false,
 		" fields=", _game.level_loader.field_views.size(),
 		" valves=", _game.level_loader.valve_views.size())
@@ -544,11 +652,23 @@ func _report() -> void:
 		" debug=", _game.get_node("Debug").layer)
 	print("NODES labels=", labels != null, " modal_root=", _game.get_node_or_null("Modals/ModalRoot") != null, " debug=", debug != null)
 	if _game.network != null:
+		print("TUNING fill_rate=", snappedf(WaterNetwork.PRESSURE_FILL_RATE, 0.1),
+			" tier3_hits=", WaterSurge.MAX_TIER3_HITS)
 		for gate_id in _game.network.gate_order:
 			var edge_gate = _game.network.get_gate(gate_id)
 			if edge_gate != null and edge_gate.enabled:
 				var edge_px: float = _game._visible_edge_distance_for_gate(edge_gate)
-				print("EDGE ", gate_id, " px=", snappedf(edge_px, 0.1), " skiff_s=", snappedf(maxf(0.0, edge_px - EnemyBoat.ENTRY_REVEAL_INSET) / EnemyBoat.SPECS[&"skiff"]["speed"], 0.01), " zoom=", snappedf(_game.camera.zoom.x, 0.001), " cam=", _game.camera.position, " vp=", _game.get_viewport().get_visible_rect().size, " bounds=", _game.level_loader.get_playfield_bounds())
+				print("EDGE ", gate_id, " fade_start=", snappedf(edge_px, 0.1),
+					" spawn=", snappedf(_game.level_loader.get_river_end_distance(edge_gate), 0.1),
+					" river_len=", snappedf(_game.level_loader.get_river_length_for_direction(edge_gate.facing), 0.1),
+					" portrait=", _game.level_loader.is_portrait_layout(),
+					" zoom=", snappedf(_game.camera.zoom.x, 0.001), " cam=", _game.camera.position,
+					" vp=", _game.get_viewport().get_visible_rect().size,
+					" bounds=", _game.level_loader.get_playfield_bounds())
+				print("SURGE_RANGE ", gate_id,
+					" t1=", snappedf(_game.level_loader.get_river_surge_distance(edge_gate, 1), 0.1),
+					" t2=", snappedf(_game.level_loader.get_river_surge_distance(edge_gate, 2), 0.1),
+					" t3=", snappedf(_game.level_loader.get_river_surge_distance(edge_gate, 3), 0.1))
 	for gate_id in _game.network.gate_order:
 		var gate_view = _game.level_loader.get_gate_view(gate_id)
 		if gate_view != null:

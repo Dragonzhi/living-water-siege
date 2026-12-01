@@ -121,10 +121,10 @@ func apply_layout(viewport_size: Vector2) -> void:
 		# 西河一直延伸到屏幕外，再由 MainMenu 的 0–34% 全高渐变遮罩隐入纸面。
 		scale_value = clampf(
 			minf(viewport_size.y * 0.98 / WORLD_SIZE.y, viewport_size.x * 0.94 / WORLD_SIZE.x),
-			0.72,
-			1.12
+			0.66,
+			0.80
 		)
-		var min_offset_x := 500.0 - 384.0 * scale_value
+		var min_offset_x := 500.0 - 340.0 * scale_value
 		offset.x = maxf(min_offset_x, viewport_size.x - WORLD_SIZE.x * scale_value - 40.0)
 		offset.y = (viewport_size.y - WORLD_SIZE.y * scale_value) * 0.5
 	_sandbox_scale = scale_value

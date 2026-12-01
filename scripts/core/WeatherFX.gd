@@ -24,6 +24,9 @@ signal fog_changed(active: bool)
 
 const MAX_LIGHTS := 16
 const MAX_CLEARERS := 8
+const MAX_CORRIDORS := 4
+const CORRIDOR_FADE_TIME := 1.35
+const CORRIDOR_START_OFFSET := 22.0
 ## 清晰守望区：护城河 64 + 最大潮位 8 + 外岸 9 + 呼吸边 17。
 const CLEAR_PAD := 98.0
 const LANTERN_COLOR := Color("#FFB84D")
@@ -69,6 +72,15 @@ var _clearer_points := PackedVector2Array()
 var _clearer_radii := PackedFloat32Array()
 var _clearer_strengths := PackedFloat32Array()
 var _clearer_count: int = 0
+
+var _corridor_active: Dictionary = {}
+var _corridor_trails: Array[Dictionary] = []
+var _corridor_world: Array[Dictionary] = []
+var _corridor_starts := PackedVector2Array()
+var _corridor_ends := PackedVector2Array()
+var _corridor_radii := PackedFloat32Array()
+var _corridor_strengths := PackedFloat32Array()
+var _corridor_count: int = 0
 
 var _clear_screen_rect := Rect2()
 
@@ -248,6 +260,7 @@ func step(
 	_sync_city_rect()
 	_collect_lights(surges, cursor_world, cursor_alpha, cursor_active)
 	_collect_clearers()
+	_collect_corridors(surges, delta)
 	_apply_fog_lights(cursor_world, cursor_alpha, cursor_active)
 	_apply_bloom(cursor_world, cursor_alpha, cursor_active)
 	_update_boat_visibility(boats, cursor_world, cursor_alpha, cursor_active)
@@ -358,9 +371,6 @@ func _collect_clearers() -> void:
 		_clearer_count = 0
 		return
 	for light in _light_world:
-		if light.get("kind", "") == "surge":
-			_append_clearer(light, 0.52, 0.95)
-	for light in _light_world:
 		if light.get("kind", "") != "surge":
 			_append_clearer(light, 0.56, 0.72)
 	var transform := get_viewport().get_canvas_transform()
@@ -386,6 +396,86 @@ func _append_clearer(light: Dictionary, radius_ratio: float, strength: float) ->
 	})
 
 
+func _collect_corridors(surges: Array[WaterSurge], delta: float) -> void:
+	## 活跃浪潮：闸口外缘 → 浪头，用胶囊走廊整段劈开纸雕；
+	## 浪消散后保留 1.35 秒尾迹，半径收缩、强度淡出，让雾幕重新合拢。
+	_corridor_world.clear()
+	if sea_fog == null or _sea_density * _sea_visual <= 0.01:
+		_corridor_active.clear()
+		_corridor_trails.clear()
+		_corridor_count = 0
+		return
+
+	var active_ids: Dictionary = {}
+	for surge in surges:
+		if surge == null or not is_instance_valid(surge) or surge.finished:
+			continue
+		var gate: WaterNetwork.Gate = network.get_gate(surge.gate_id) if network != null else null
+		if gate == null:
+			continue
+		var start: Vector2 = gate.position + gate.facing * CORRIDOR_START_OFFSET
+		var data := {
+			"start": start,
+			"end": surge.position,
+			"radius": surge.width * 0.92 + 30.0,
+			"strength": 0.98,
+		}
+		var id: int = int(surge.get_instance_id())
+		_corridor_active[id] = data
+		active_ids[id] = true
+
+	for id_value in _corridor_active.keys():
+		if active_ids.has(id_value):
+			continue
+		var trail: Dictionary = _corridor_active[id_value]
+		trail["base_radius"] = float(trail.get("radius", 40.0))
+		trail["age"] = 0.0
+		_corridor_trails.append(trail)
+		_corridor_active.erase(id_value)
+
+	for i in range(_corridor_trails.size() - 1, -1, -1):
+		var trail: Dictionary = _corridor_trails[i]
+		var age: float = float(trail.get("age", 0.0)) + delta
+		trail["age"] = age
+		var t: float = clampf(age / CORRIDOR_FADE_TIME, 0.0, 1.0)
+		if t >= 1.0:
+			_corridor_trails.remove_at(i)
+			continue
+		var base_radius: float = float(trail.get("base_radius", 40.0))
+		trail["radius"] = base_radius * (1.0 - t * t)
+		trail["strength"] = 0.98 * pow(1.0 - t, 1.5)
+
+	for data in _corridor_active.values():
+		_corridor_world.append(data)
+	for trail in _corridor_trails:
+		_corridor_world.append(trail)
+	if _corridor_world.size() > MAX_CORRIDORS:
+		_corridor_world.resize(MAX_CORRIDORS)
+
+	var transform := get_viewport().get_canvas_transform()
+	var scale: float = maxf(0.001, transform.get_scale().x)
+	_corridor_count = _corridor_world.size()
+	_corridor_starts.resize(_corridor_count)
+	_corridor_ends.resize(_corridor_count)
+	_corridor_radii.resize(_corridor_count)
+	_corridor_strengths.resize(_corridor_count)
+	for i in range(_corridor_count):
+		var data: Dictionary = _corridor_world[i]
+		_corridor_starts[i] = transform * Vector2(data.get("start", Vector2.ZERO))
+		_corridor_ends[i] = transform * Vector2(data.get("end", Vector2.ZERO))
+		_corridor_radii[i] = maxf(8.0, float(data.get("radius", 40.0))) * scale
+		_corridor_strengths[i] = clampf(float(data.get("strength", 1.0)), 0.0, 1.0)
+
+
+func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var denom: float = ab.length_squared()
+	if denom <= 0.0001:
+		return point.distance_to(a)
+	var t: float = clampf((point - a).dot(ab) / denom, 0.0, 1.0)
+	return point.distance_to(a + ab * t)
+
+
 func _apply_fog_lights(cursor_world: Vector2, cursor_alpha: float, cursor_active: bool) -> void:
 	var transform := get_viewport().get_canvas_transform()
 	var scale: float = maxf(0.001, transform.get_scale().x)
@@ -407,6 +497,13 @@ func _apply_fog_lights(cursor_world: Vector2, cursor_alpha: float, cursor_active
 			_clearer_radii,
 			_clearer_strengths,
 			_clearer_count
+		)
+		sea_fog.set_corridors(
+			_corridor_starts,
+			_corridor_ends,
+			_corridor_radii,
+			_corridor_strengths,
+			_corridor_count
 		)
 		sea_fog.set_cursor(cursor_screen, _cursor_radius * scale, cursor_power)
 		_apply_beacon(transform, scale)
@@ -503,6 +600,12 @@ func _is_boat_deep_in_fog(world_pos: Vector2, cursor_world: Vector2, cursor_acti
 			return false
 	for i in range(_clearer_count):
 		if screen.distance_to(_clearer_points[i]) <= _clearer_radii[i] + 44.0:
+			return false
+	for corridor in _corridor_world:
+		var a: Vector2 = corridor.get("start", Vector2.ZERO)
+		var b: Vector2 = corridor.get("end", Vector2.ZERO)
+		var radius: float = float(corridor.get("radius", 0.0))
+		if _distance_to_segment(world_pos, a, b) <= radius + 44.0:
 			return false
 	return true
 

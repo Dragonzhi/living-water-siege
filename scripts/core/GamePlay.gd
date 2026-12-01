@@ -7,6 +7,18 @@ const GAMEPLAY_SCENE := "res://scenes/GamePlay.tscn"
 
 enum RunMode { PLAYING, VICTORY_CINEMATIC, VICTORY, DEFEAT }
 
+## 关卡难度速度系数：1.0 为基准，数值越大敌船越快。
+## 只做温和递进，后期压力主要来自火船、夜雾与海雾机制组合。
+const LEVEL_BOAT_SPEED_FACTOR := {
+	&"level_01": 0.96,
+	&"level_02": 0.98,
+	&"level_03": 1.0,
+	&"level_04": 1.0,
+	&"level_05": 1.0,
+	&"level_06": 1.02,
+	&"endless": 1.0,
+}
+
 @onready var level_loader: LevelLoader = $LevelLoader
 @onready var camera: JuiceCamera = $Camera2D
 @onready var hud: HudController = $HUD/Root
@@ -81,7 +93,7 @@ func _ready() -> void:
 	morale = network.morale_max
 	debug_overlay.bind(self, network)
 
-	camera.configure_bounds(level_loader.get_playfield_bounds())
+	camera.configure_bounds(level_loader.get_playfield_bounds(), 58.0, 28.0, 10.0, 0.0)
 	_update_layout_mode(true)
 	get_viewport().size_changed.connect(_update_layout_mode)
 	_boat_warning = BoatWarningOverlay.new()
@@ -153,9 +165,17 @@ func _update_layout_mode(force: bool = false) -> void:
 		hud.set_portrait(portrait)
 	if camera != null:
 		camera.set_portrait(portrait)
+	var layout_changed: bool = false
 	if level_loader != null:
+		layout_changed = level_loader.set_orientation(portrait)
 		var touch_scale: float = 1.35 if (portrait or DisplayServer.is_touchscreen_available()) else 1.0
 		level_loader.set_touch_hit_scale(touch_scale)
+	if layout_changed:
+		if camera != null:
+			camera.configure_bounds(level_loader.get_playfield_bounds(), 58.0, 28.0, 10.0, 0.0)
+		if _boat_warning != null:
+			_boat_warning.setup(level_loader.get_playfield_bounds(), network.fort_center if network != null else Vector2.ZERO)
+		_reflow_boats_for_river_change()
 
 
 func _process(delta: float) -> void:
@@ -483,10 +503,25 @@ func _on_spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: b
 		return
 	var boat := EnemyBoat.new()
 	level_loader.add_dynamic_actor(boat)
-	var visible_edge := _visible_edge_distance_for_gate(gate)
-	var entry_edge := maxf(1.0, visible_edge - EnemyBoat.ENTRY_REVEAL_INSET)
-	boat.setup(enemy_type, gate, network, is_raid, randf_range(-26.0, 26.0), visible_edge + EnemyBoat.ENTRY_SPAWN_MARGIN)
-	boat.configure_entry(entry_edge, EnemyBoat.ENTRY_FADE_DURATION, visible_edge)
+	# 生成点严格绑定固定河道末端；淡出区起点由 LevelLoader 统一给出。
+	var spawn_distance: float = level_loader.get_river_end_distance(gate)
+	var entry_edge: float = level_loader.get_river_fade_start_distance(gate)
+	var spec_value: Variant = EnemyBoat.SPECS.get(enemy_type, EnemyBoat.SPECS[&"skiff"])
+	var spec: Dictionary = spec_value
+	var boat_half_width: float = maxf(8.0, float(spec.get("width", 13.0)) * 0.5)
+	var lane_limit: float = maxf(0.0, LevelLoader.RIVER_HALF_WIDTH - boat_half_width - 3.0)
+	var base_time: float = EnemyBoat.get_base_travel_time(enemy_type, is_raid)
+	var travel_time: float = base_time / _boat_speed_factor()
+	boat.setup(
+		enemy_type,
+		gate,
+		network,
+		is_raid,
+		randf_range(-lane_limit, lane_limit),
+		spawn_distance,
+		travel_time
+	)
+	boat.configure_entry(entry_edge, level_loader.river_fade_length, entry_edge)
 	boat.gate_attacked.connect(_on_boat_gate_attacked)
 	boat.breach_occurred.connect(_on_boat_breach)
 	boat.fire_arrow_requested.connect(_on_fire_arrow_requested)
@@ -500,6 +535,14 @@ func _on_spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: b
 	elif not _first_spawn_seen:
 		_first_spawn_seen = true
 		hud.show_toast("敌", "敌船来袭", "%s门外有敌船逼近，蓄压开闸可冲沉敌船" % gate.display_name, true)
+
+
+func _boat_speed_factor() -> float:
+	var level_id: StringName = network.level_id if network != null else &""
+	var factor: float = float(LEVEL_BOAT_SPEED_FACTOR.get(level_id, 1.0))
+	if endless and wave_controller != null:
+		factor += float(wave_controller.endless_escalation) * 0.01
+	return clampf(factor, 0.80, 1.30)
 
 
 func _step_arrows(delta: float) -> void:
@@ -569,6 +612,25 @@ func _step_boats(delta: float) -> void:
 			boat.step(delta)
 
 
+func _reflow_boats_for_river_change() -> void:
+	## 横竖屏换河长后，旧船可能落在新河道末端之外；只把它们收回水面内，
+	## 并按新河长重算速度，避免瞬移或难度突变。
+	if level_loader == null:
+		return
+	for boat in _boats:
+		if boat.dead or boat.gate == null:
+			continue
+		var gate := boat.gate
+		var distance_out: float = (boat.position - gate.position).dot(gate.facing)
+		var end_distance: float = level_loader.get_river_end_distance(gate)
+		var edge_distance: float = level_loader.get_river_fade_start_distance(gate)
+		if distance_out > end_distance:
+			var perpendicular := Vector2(-gate.facing.y, gate.facing.x)
+			boat.position = gate.position + gate.facing * end_distance + perpendicular * boat.lane
+		boat.rebase_speed(end_distance)
+		boat.configure_entry(edge_distance, level_loader.river_fade_length, edge_distance)
+
+
 func _step_boat_warnings() -> void:
 	if _boat_warning == null or level_loader == null:
 		return
@@ -600,19 +662,10 @@ func _gate_warning_direction(gate: WaterNetwork.Gate) -> StringName:
 
 
 func _visible_edge_distance_for_gate(gate: WaterNetwork.Gate) -> float:
-	## 以当前相机可见视口为“河道尽头”，让淡入与预警都在画面边缘发生。
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	var zoom_value: float = maxf(0.001, camera.zoom.x)
-	var half_width: float = viewport_size.x * 0.5 / zoom_value
-	var half_height: float = viewport_size.y * 0.5 / zoom_value
-	var camera_center := camera.position
-	if absf(gate.facing.x) >= absf(gate.facing.y):
-		if gate.facing.x >= 0.0:
-			return maxf(1.0, camera_center.x + half_width - gate.position.x)
-		return maxf(1.0, gate.position.x - (camera_center.x - half_width))
-	if gate.facing.y >= 0.0:
-		return maxf(1.0, camera_center.y + half_height - gate.position.y)
-	return maxf(1.0, gate.position.y - (camera_center.y - half_height))
+	## 预警与显形距离不再读取视口；固定河道的淡出区起点就是唯一判定线。
+	if level_loader == null:
+		return 1.0
+	return level_loader.get_river_fade_start_distance(gate)
 
 
 func _on_academy_charge_pulse(origin: Vector2, _amount: float, kind: StringName) -> void:
@@ -690,7 +743,7 @@ func _on_surge_requested(gate_id: StringName, power: float, tier: int, _pressure
 		return
 	var surge := WaterSurge.new()
 	level_loader.add_dynamic_actor(surge)
-	surge.setup(gate, power, tier)
+	surge.setup(gate, power, tier, level_loader.get_river_surge_distance(gate, tier))
 	_surges.append(surge)
 
 
@@ -705,6 +758,8 @@ func _step_surges(delta: float) -> void:
 				continue
 			surge.register_hit(boat)
 			var result := boat.resolve_surge(surge.tier, surge.knockback)
+			if surge.tier >= 3 and surge.hit_count >= WaterSurge.MAX_TIER3_HITS:
+				surge.finished = true
 			fx.spawn_water_splash(boat.position, surge.tier >= 3)
 			if result.sunk:
 				fx.spawn_wood_chips(boat.position)

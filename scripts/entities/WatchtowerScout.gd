@@ -98,7 +98,7 @@ class TowerMotionArt extends Node2D:
 
 func setup(p_network: WaterNetwork, config: Dictionary) -> void:
 	network = p_network
-	position = Vector2(float(config.get("x", 1048.0)), float(config.get("y", 142.0)))
+	position = Vector2(float(config.get("x", 1080.0)), float(config.get("y", 160.0)))
 	first_delay = maxf(1.0, float(config.get("first_delay", 12.5)))
 	cooldown_duration = maxf(2.0, float(config.get("cooldown", 16.0)))
 	warning_duration = maxf(0.5, float(config.get("warning_duration", 2.5)))

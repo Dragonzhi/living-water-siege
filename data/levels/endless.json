@@ -17,7 +17,7 @@
 	},
 	"fort": {
 		"center": [640, 372],
-		"half_size": [256, 178],
+		"half_size": [300, 250],
 		"wall_thickness": 22
 	},
 
@@ -40,8 +40,8 @@
 	},
 	"watchtower": {
 		"enabled": true,
-		"x": 1048,
-		"y": 168,
+		"x": 1080,
+		"y": 160,
 		"first_delay": 10.0,
 		"cooldown": 12.0,
 		"warning_duration": 2.2,
@@ -78,56 +78,56 @@
 	"nodes": [
 		{
 			"id": "gate_north", "type": "gate", "name": "镇山", "full_name": "镇山门",
-			"shortcut": "W", "x": 640, "y": 194, "facing": [0, -1],
+			"shortcut": "W", "x": 640, "y": 122, "facing": [0, -1],
 			"enabled": true, "open": false, "pressure": 44, "durability": 110
 		},
 		{
 			"id": "gate_east", "type": "gate", "name": "环海", "full_name": "环海门",
-			"shortcut": "D", "x": 896, "y": 372, "facing": [1, 0],
+			"shortcut": "D", "x": 940, "y": 372, "facing": [1, 0],
 			"enabled": true, "open": false, "pressure": 60, "durability": 120
 		},
 		{
 			"id": "gate_south", "type": "gate", "name": "通市", "full_name": "通市门",
-			"shortcut": "S", "x": 640, "y": 550, "facing": [0, 1],
+			"shortcut": "S", "x": 640, "y": 622, "facing": [0, 1],
 			"enabled": true, "open": false, "pressure": 42, "durability": 110
 		},
 		{
 			"id": "gate_west", "type": "gate", "name": "迎川", "full_name": "迎川门",
-			"shortcut": "A", "x": 384, "y": 372, "facing": [-1, 0],
+			"shortcut": "A", "x": 340, "y": 372, "facing": [-1, 0],
 			"enabled": true, "open": false, "pressure": 54, "durability": 120
 		},
 
 		{
 			"id": "valve_west", "type": "valve", "name": "西引水闸", "shortcut": "Q",
-			"x": 500, "y": 360, "open": true
+			"x": 510, "y": 372, "open": true
 		},
 		{
 			"id": "valve_east", "type": "valve", "name": "东引水闸", "shortcut": "E",
-			"x": 780, "y": 360, "open": true
+			"x": 770, "y": 372, "open": true
 		},
 		{
 			"id": "valve_north", "type": "valve", "name": "北引水闸", "shortcut": "R",
-			"x": 640, "y": 268, "open": true
+			"x": 640, "y": 238, "open": true
 		},
 		{
 			"id": "valve_south", "type": "valve", "name": "南引水闸", "shortcut": "F",
-			"x": 640, "y": 476, "open": true
+			"x": 640, "y": 506, "open": true
 		},
 
 		{
-			"id": "field_nw", "type": "field", "name": "西北畴", "rect": [400, 212, 148, 86],
+			"id": "field_nw", "type": "field", "name": "西北畴", "rect": [380, 150, 160, 100],
 			"moisture": 44, "maturity": 24, "fire": 0
 		},
 		{
-			"id": "field_ne", "type": "field", "name": "东北畴", "rect": [732, 212, 148, 86],
+			"id": "field_ne", "type": "field", "name": "东北畴", "rect": [740, 150, 160, 100],
 			"moisture": 46, "maturity": 22, "fire": 0
 		},
 		{
-			"id": "field_sw", "type": "field", "name": "西南畴", "rect": [400, 444, 148, 86],
+			"id": "field_sw", "type": "field", "name": "西南畴", "rect": [380, 494, 160, 100],
 			"moisture": 46, "maturity": 20, "fire": 0
 		},
 		{
-			"id": "field_se", "type": "field", "name": "东南畴", "rect": [732, 444, 148, 86],
+			"id": "field_se", "type": "field", "name": "东南畴", "rect": [740, 494, 160, 100],
 			"moisture": 42, "maturity": 23, "fire": 0
 		},
 

@@ -23,8 +23,8 @@
 			372
 		],
 		"half_size": [
-			256,
-			178
+			300,
+			250
 		],
 		"wall_thickness": 22
 	},
@@ -65,8 +65,8 @@
 	},
 	"watchtower": {
 		"enabled": true,
-		"x": 1048,
-		"y": 168,
+		"x": 1080,
+		"y": 160,
 		"first_delay": 14.0,
 		"cooldown": 14.5,
 		"warning_duration": 2.5,
@@ -150,7 +150,7 @@
 			"full_name": "镇山门",
 			"shortcut": "W",
 			"x": 640,
-			"y": 194,
+			"y": 122,
 			"facing": [
 				0,
 				-1
@@ -166,7 +166,7 @@
 			"name": "环海",
 			"full_name": "环海门",
 			"shortcut": "D",
-			"x": 896,
+			"x": 940,
 			"y": 372,
 			"facing": [
 				1,
@@ -184,7 +184,7 @@
 			"full_name": "通市门",
 			"shortcut": "S",
 			"x": 640,
-			"y": 550,
+			"y": 622,
 			"facing": [
 				0,
 				1
@@ -200,7 +200,7 @@
 			"name": "迎川",
 			"full_name": "迎川门",
 			"shortcut": "A",
-			"x": 384,
+			"x": 340,
 			"y": 372,
 			"facing": [
 				-1,
@@ -216,7 +216,7 @@
 			"type": "valve",
 			"name": "西引水闸",
 			"shortcut": "Q",
-			"x": 500,
+			"x": 510,
 			"y": 372,
 			"open": false
 		},
@@ -225,7 +225,7 @@
 			"type": "valve",
 			"name": "东引水闸",
 			"shortcut": "E",
-			"x": 780,
+			"x": 770,
 			"y": 372,
 			"open": false
 		},
@@ -234,8 +234,8 @@
 			"type": "valve",
 			"name": "北引水闸",
 			"shortcut": "R",
-			"x": 526,
-			"y": 286,
+			"x": 470,
+			"y": 232,
 			"open": false
 		},
 		{
@@ -243,10 +243,10 @@
 			"type": "field",
 			"name": "北畴",
 			"rect": [
-				552,
-				214,
-				176,
-				78
+				535,
+				166,
+				210,
+				96
 			],
 			"moisture": 50,
 			"maturity": 16,
@@ -257,10 +257,10 @@
 			"type": "field",
 			"name": "西畴",
 			"rect": [
-				412,
-				390,
-				160,
-				90
+				380,
+				470,
+				170,
+				115
 			],
 			"moisture": 52,
 			"maturity": 18,
@@ -271,10 +271,10 @@
 			"type": "field",
 			"name": "东畴",
 			"rect": [
-				708,
-				390,
-				160,
-				90
+				730,
+				470,
+				170,
+				115
 			],
 			"moisture": 48,
 			"maturity": 14,

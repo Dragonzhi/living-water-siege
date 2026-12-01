@@ -44,9 +44,11 @@ func configure_bounds(
 	bounds: Rect2,
 	safe_top: float = 58.0,
 	safe_bottom: float = 28.0,
-	safe_side: float = 10.0
+	safe_side: float = 10.0,
+	padding: float = 8.0
 ) -> void:
 	_bounds = bounds
+	_bounds_padding = maxf(0.0, padding)
 	_safe_top = maxf(0.0, safe_top)
 	_safe_bottom = maxf(0.0, safe_bottom)
 	_safe_side = maxf(0.0, safe_side)

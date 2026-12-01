@@ -1,52 +1,55 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene format=3 uid="uid://vv6ikfccfeqe"]
 
-[ext_resource type="Script" path="res://scripts/core/GamePlay.gd" id="1_gameplay"]
-[ext_resource type="Script" path="res://scripts/core/LevelLoader.gd" id="2_loader"]
-[ext_resource type="Script" path="res://scripts/core/WaveController.gd" id="3_wave"]
-[ext_resource type="Script" path="res://scripts/core/BattleFX.gd" id="4_fx"]
-[ext_resource type="Script" path="res://scripts/ui/JuiceCamera.gd" id="5_camera"]
-[ext_resource type="Script" path="res://scripts/ui/HudController.gd" id="6_hud"]
-[ext_resource type="Theme" path="res://assets/main_theme.tres" id="7_theme"]
-[ext_resource type="Script" path="res://scripts/ui/ScoutBeamOverlay.gd" id="8_scout"]
-[ext_resource type="Script" path="res://scripts/ui/XuanPaperPost.gd" id="9_post"]
-[ext_resource type="Script" path="res://scripts/ui/DebugOverlay.gd" id="10_debug"]
+[ext_resource type="Script" uid="uid://cx5hbs8rf8vfw" path="res://scripts/core/GamePlay.gd" id="1_gameplay"]
+[ext_resource type="Script" uid="uid://c5348wsywa43k" path="res://scripts/core/LevelLoader.gd" id="2_loader"]
+[ext_resource type="Script" uid="uid://c6omjqv38d3ti" path="res://scripts/core/WaveController.gd" id="3_wave"]
+[ext_resource type="Script" uid="uid://gj1eeyypgj7g" path="res://scripts/core/BattleFX.gd" id="4_fx"]
+[ext_resource type="Script" uid="uid://bt5bpkvqp6aam" path="res://scripts/ui/JuiceCamera.gd" id="5_camera"]
+[ext_resource type="Script" uid="uid://b0cr5bxpxfk67" path="res://scripts/ui/HudController.gd" id="6_hud"]
+[ext_resource type="Theme" uid="uid://ce7u11pxgisx1" path="res://assets/main_theme.tres" id="7_theme"]
+[ext_resource type="Script" uid="uid://cilo34sj7igsc" path="res://scripts/ui/ScoutBeamOverlay.gd" id="8_scout"]
+[ext_resource type="Script" uid="uid://c0j8fqrgh5qia" path="res://scripts/ui/XuanPaperPost.gd" id="9_post"]
+[ext_resource type="Script" uid="uid://bmmbswmjevupq" path="res://scripts/ui/DebugOverlay.gd" id="10_debug"]
 
-[node name="GamePlay" type="Node2D"]
+[node name="GamePlay" type="Node2D" unique_id=310663397]
 script = ExtResource("1_gameplay")
 
-[node name="LevelLoader" type="Node2D" parent="."]
+[node name="LevelLoader" type="Node2D" parent="." unique_id=552621045]
 script = ExtResource("2_loader")
+landscape_river_ew = 235.0
+landscape_river_ns = 155.0
+portrait_river_ew = 150.0
+portrait_river_ns = 230.0
+camera_padding = 18.0
+river_fade_length = 48.0
 
-[node name="WaveController" type="Node" parent="."]
+[node name="WaveController" type="Node" parent="." unique_id=2122284405]
 script = ExtResource("3_wave")
 
-[node name="FX" type="Node2D" parent="."]
+[node name="FX" type="Node2D" parent="." unique_id=1728757308]
 z_index = 60
 script = ExtResource("4_fx")
 
-[node name="Camera2D" type="Camera2D" parent="."]
+[node name="Camera2D" type="Camera2D" parent="." unique_id=1863563929]
 position = Vector2(640, 360)
-enabled = true
 script = ExtResource("5_camera")
 
-[node name="AmbientFX" type="CanvasLayer" parent="."]
+[node name="AmbientFX" type="CanvasLayer" parent="." unique_id=650116230]
 layer = 3
 
-[node name="ScoutBeam" type="ColorRect" parent="AmbientFX"]
-layout_mode = 3
+[node name="ScoutBeam" type="ColorRect" parent="AmbientFX" unique_id=2021725389]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(1, 1, 1, 1)
 script = ExtResource("8_scout")
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1568396963]
 layer = 10
 
-[node name="Root" type="Control" parent="HUD"]
+[node name="Root" type="Control" parent="HUD" unique_id=2090974871]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -57,10 +60,10 @@ mouse_filter = 2
 theme = ExtResource("7_theme")
 script = ExtResource("6_hud")
 
-[node name="Modals" type="CanvasLayer" parent="."]
+[node name="Modals" type="CanvasLayer" parent="." unique_id=1944322198]
 layer = 50
 
-[node name="ModalRoot" type="Control" parent="Modals"]
+[node name="ModalRoot" type="Control" parent="Modals" unique_id=54274785]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -69,24 +72,22 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="PostFX" type="CanvasLayer" parent="."]
+[node name="PostFX" type="CanvasLayer" parent="." unique_id=1791495935]
 layer = 5
 
-[node name="PaperPost" type="ColorRect" parent="PostFX"]
-layout_mode = 3
+[node name="PaperPost" type="ColorRect" parent="PostFX" unique_id=93029112]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(1, 1, 1, 1)
 script = ExtResource("9_post")
 
-[node name="Debug" type="CanvasLayer" parent="."]
+[node name="Debug" type="CanvasLayer" parent="." unique_id=465591415]
 layer = 100
 
-[node name="DebugOverlay" type="Control" parent="Debug"]
+[node name="DebugOverlay" type="Control" parent="Debug" unique_id=1061764272]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

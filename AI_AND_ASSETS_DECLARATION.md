@@ -43,7 +43,7 @@
   - 单 Pass、WebGL2 友好的「墨岚纸雕 · 三层剪影」雾幕；
   - 以护城河外沿圆角矩形 SDF 为清晰守望区，按相机 / 画布变换逐帧贴合；
   - 三层纸雕由低频解析三角波驱动，仅做 1 次预烘焙 `256×256` 宣纸噪声采样，不做 FBM 循环；
-  - 泄洪浪 / 河灯 / 鼠标提灯以 `smin` 平滑并集推开三层轮廓，望楼信标以局部 alpha 轻揭；
+  - 泄洪浪以「闸口→浪头」的 SDF 胶囊走廊与清晰区 `smin` 融合，河灯 / 鼠标提灯仍以圆形并集推开三层轮廓，望楼信标以局部 alpha 轻揭；
   - 针对 Web 端性能与 `gl_compatibility` 渲染器重新调参。
 - 结论：`sea_fog.gdshader` 的**早期视觉思路**来源于作者赛前个人代码；现行纸雕 SDF 结构、运行时代码、噪声采样、光标交互与 Web 适配均为赛期内新写/重构。旧 `fog.gdshader` 不作为运行时依赖，也不属于第三方素材。
 
@@ -64,6 +64,7 @@
 | 宣纸后处理 | `shaders/xuan_paper_post.gdshader` | 纸色、纤维、墨晕、暗角与昼夜色温；全屏后处理 |
 | 三级浪花 | `WaterSurge` / `scripts/entities/WaterSurge.gd` + Shader/绘制 | 涌流、急流、狂澜的形态、颜色与冲沉反馈由代码生成 |
 | 夜雾 / 海雾 / 河灯 | `WeatherFX`、`LanternNight`、`LightBloom` | 夜雾、海雾、河灯、香火、光晕与光标提灯均为程序化绘制/合成 |
+| 测绘古图等高线 | `TerrainContours.gd`、`LevelLoader` 独立地形贴图 | Marching Squares 高度场 + 计/首曲线、示坡线、潮汐浅纹；2800×2200 世界画布，折线缓存跨关复用，一次性烘焙为单张贴图；河道不参与高度场 |
 | 音效 | `scripts/autoload/AudioManager.gd` | 18 个合成音频流（含 1 个静音占位，17 种可听音色）在 `_ready()` 中用 GDScript 合成 **16-bit / 22050 Hz PCM**，封装为 `AudioStreamWAV`，使用 10 个播放器对象池；无外部音频文件 |
 | SVG 图标 | `assets/icons/*.svg` | 手写 `24×24` 路径：音量开/关、昼/夜主题；`1.9px` 圆帽描边，导入倍率 `4×` |
 | 字体子集 | `tools/subset_fonts.py` | 扫描项目中文文本，用 fontTools 生成子集并重命名字体；源字体为 OFL（见第 5 节） |

@@ -25,7 +25,7 @@ const CULVERT_TRANSFER_AMOUNT: float = 14.0
 const CULVERT_TRANSFER_DURATION: float = 0.72
 const CULVERT_MIN_DONOR: float = 58.0
 
-const PRESSURE_FILL_RATE: float = 7.2
+const PRESSURE_FILL_RATE: float = 8.7
 const PRESSURE_DRAIN_BASE: float = 14.5
 const PRESSURE_DRAIN_RATIO: float = 0.14
 const SURGE_READY: float = 30.0
@@ -144,7 +144,7 @@ var objective: String = ""
 var quote: String = ""
 var world_size: Vector2 = Vector2(1280.0, 720.0)
 var fort_center: Vector2 = Vector2(640.0, 372.0)
-var fort_half: Vector2 = Vector2(256.0, 178.0)
+var fort_half: Vector2 = Vector2(300.0, 250.0)
 var wall_thickness: float = 22.0
 var mode: StringName = &"story"
 var morale_max: float = 100.0
@@ -232,7 +232,7 @@ func configure(data: Dictionary) -> bool:
 	var fort: Dictionary = _as_dict(data.get("fort", {}))
 	if not fort.is_empty():
 		fort_center = _vec2(fort.get("center", [640.0, 372.0]), fort_center)
-		fort_half = _vec2(fort.get("half_size", [256.0, 178.0]), fort_half)
+		fort_half = _vec2(fort.get("half_size", [300.0, 250.0]), fort_half)
 		wall_thickness = float(fort.get("wall_thickness", wall_thickness))
 
 	_ring_rect = Rect2(

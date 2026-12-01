@@ -5,6 +5,8 @@ extends Node2D
 
 const HIT_RADIUS := 36.0
 const BRANCH_SHADER := preload("res://shaders/branch.gdshader")
+const SUPPLY_HALF_WIDTH := 6.2
+const MAIN_CANAL_HALF_WIDTH := 19.0
 
 var valve: WaterNetwork.Valve = null
 var network: WaterNetwork = null
@@ -23,6 +25,8 @@ var _wheel_baking: bool = false
 var _body_sprite: Sprite2D = null
 var _wheel_sprite: Sprite2D = null
 var _branch_art: BranchArt = null
+var _supply_art: SupplyArt = null
+var _supply_anim_snapshot: float = -1.0
 var _branch_rects: Array[ColorRect] = []
 var _branch_materials: Array[ShaderMaterial] = []
 var _closed_state_attempted: bool = false
@@ -64,6 +68,15 @@ class BranchArt extends Node2D:
 			valve_view._draw_branch_layer(self)
 
 
+class SupplyArt extends Node2D:
+	## 主渠→阀门供水石渠：仅在阀体与田埂之下露出的静态石渠身。
+	var valve_view: IntakeValve = null
+
+	func _draw() -> void:
+		if valve_view != null:
+			valve_view._draw_supply_channel(self)
+
+
 func setup(p_valve: WaterNetwork.Valve, p_network: WaterNetwork) -> void:
 	valve = p_valve
 	network = p_network
@@ -85,6 +98,12 @@ func setup(p_valve: WaterNetwork.Valve, p_network: WaterNetwork) -> void:
 	_wheel_sprite.z_index = 1
 	_wheel_sprite.visible = false
 	add_child(_wheel_sprite)
+	# 供水石渠：单独静态层，有效 z = 24 - 16 = 8，压在阀体/田埂/支渠水流之下。
+	_supply_art = SupplyArt.new()
+	_supply_art.name = "SupplyArt"
+	_supply_art.valve_view = self
+	_supply_art.z_index = -16
+	add_child(_supply_art)
 	# 每条支渠一个 Shader ColorRect：有效 z = 24 - 16 = 8，
 	# 高于宣纸地形、低于稻田（10）与阀体（23）。
 	for i in range(4):
@@ -128,6 +147,9 @@ func _process(delta: float) -> void:
 		else:
 			_wheel_sprite.visible = false
 	_update_branch_rects()
+	if _supply_art != null and absf(valve.open_anim - _supply_anim_snapshot) > 0.06:
+		_supply_anim_snapshot = valve.open_anim
+		_supply_art.queue_redraw()
 	queue_redraw()
 
 
@@ -315,6 +337,7 @@ func _update_branch_rects() -> void:
 			branch.visible = true
 			material.set_shader_parameter("rect_px", rect.size)
 			material.set_shader_parameter("vertical", 1.0 if bool(data["vertical"]) else 0.0)
+			material.set_shader_parameter("reverse", 1.0 if bool(data["reverse"]) else 0.0)
 			material.set_shader_parameter("open_t", open_t)
 			material.set_shader_parameter("time_s", _time)
 			material.set_shader_parameter("wet_color", wet_color)
@@ -421,10 +444,116 @@ func _draw_branch_layer(canvas: CanvasItem) -> void:
 					1.0,
 					true
 				)
-			canvas.draw_rect(
-				Rect2(end - Vector2(2.2, 2.2), Vector2(4.4, 4.4)),
-				ThemePalette.with_alpha(ThemePalette.CRIMSON_DEEP, 0.62)
-			)
+				canvas.draw_rect(
+					Rect2(end - Vector2(2.2, 2.2), Vector2(4.4, 4.4)),
+					ThemePalette.with_alpha(ThemePalette.CRIMSON_DEEP, 0.62)
+				)
+
+
+func _draw_supply_channel(canvas: CanvasItem) -> void:
+	## 主渠→北/南阀的严格垂直石渠。与出水短管同层，压在阀门底座与田埂之下；
+	## 东/西阀直接坐在东西主干渠上，主干渠本身就是其供水来源。
+	if network == null:
+		return
+	var canal_y: float = network.fort_center.y
+	var offset_y: float = valve.position.y - canal_y
+	if absf(offset_y) <= MAIN_CANAL_HALF_WIDTH + 10.0:
+		return
+	var span := _main_canal_span()
+	if span.x >= span.y:
+		return
+	if valve.position.x < span.x + SUPPLY_HALF_WIDTH or valve.position.x > span.y - SUPPLY_HALF_WIDTH:
+		return
+	var direction: float = signf(offset_y)
+	var canal_edge_y: float = canal_y + direction * MAIN_CANAL_HALF_WIDTH
+	var end_y: float = valve.position.y
+	if absf(end_y - canal_edge_y) < 8.0:
+		return
+	var half: float = SUPPLY_HALF_WIDTH
+	var local_start_y: float = canal_edge_y - valve.position.y
+	var local_end_y: float = end_y - valve.position.y
+	var rect := Rect2(
+		-half,
+		minf(local_start_y, local_end_y),
+		half * 2.0,
+		absf(local_end_y - local_start_y)
+	)
+	var open_t: float = clampf(valve.open_anim, 0.0, 1.0)
+	var stone_color := Color("#343B40").lerp(
+		ThemePalette.WATER_LOW.darkened(0.22),
+		open_t * 0.26
+	)
+	# 与出水支渠一致的墨边 + 深色石渠身；两端不封口，分别插进主渠与阀座。
+	canvas.draw_rect(rect.grow(1.8), ThemePalette.with_alpha(ThemePalette.INK, 0.84))
+	canvas.draw_rect(rect, stone_color)
+	canvas.draw_line(
+		Vector2(rect.position.x + 0.9, rect.position.y),
+		Vector2(rect.position.x + 0.9, rect.end.y),
+		ThemePalette.with_alpha(ThemePalette.WALL_RIM, 0.42),
+		1.0,
+		true
+	)
+	canvas.draw_line(
+		Vector2(rect.end.x - 0.9, rect.position.y),
+		Vector2(rect.end.x - 0.9, rect.end.y),
+		ThemePalette.with_alpha(ThemePalette.INK, 0.52),
+		1.0,
+		true
+	)
+	# 疏落石砌横缝：让长条供水渠读得出“石块砌成”，而不是一根深色塑料管。
+	var seam_y: float = rect.position.y + 18.0
+	while seam_y < rect.end.y - 8.0:
+		canvas.draw_line(
+			Vector2(rect.position.x + 1.6, seam_y),
+			Vector2(rect.end.x - 1.6, seam_y),
+			ThemePalette.with_alpha(ThemePalette.INK, 0.22),
+			0.7,
+			true
+		)
+		seam_y += 18.0
+	var center_x: float = rect.get_center().x
+	canvas.draw_line(
+		Vector2(center_x, rect.position.y),
+		Vector2(center_x, rect.end.y),
+		ThemePalette.with_alpha(ThemePalette.INK, 0.46),
+		1.1,
+		true
+	)
+	if open_t > 0.04:
+		# 开阀时渠心透出一线活水青光；闭阀时只留干涸暗线。
+		canvas.draw_line(
+			Vector2(center_x, rect.position.y + 3.0),
+			Vector2(center_x, rect.end.y - 3.0),
+			ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.12 + open_t * 0.20),
+			1.4,
+			true
+		)
+	# 主渠岸边的石砌进水口：两片短石唇夹住渠口，避免石渠直接“贴”在水面上。
+	var lip_len: float = 5.0
+	var local_edge_y: float = canal_edge_y - valve.position.y
+	for side in [-1.0, 1.0]:
+		var lip_x: float = side * (half + 1.8)
+		canvas.draw_rect(
+			Rect2(lip_x - 1.5, local_edge_y - direction * lip_len * 0.35, 3.0, lip_len),
+			ThemePalette.with_alpha(ThemePalette.WALL_SIDE, 0.92)
+		)
+
+
+func _main_canal_span() -> Vector2:
+	## 东西主干渠在城门之间的可供水范围；没有水平城门时退回堡体中线两侧。
+	var left: float = INF
+	var right: float = -INF
+	for gate_id in network.gate_order:
+		var gate := network.get_gate(gate_id)
+		if gate == null:
+			continue
+		if absf(gate.facing.x) <= absf(gate.facing.y):
+			continue
+		left = minf(left, gate.position.x)
+		right = maxf(right, gate.position.x)
+	if left == INF or right <= left:
+		return Vector2(network.fort_center.x - 180.0, network.fort_center.x + 180.0)
+	return Vector2(left + 2.0, right - 2.0)
 
 
 func _branch_data(field: WaterNetwork.Field) -> Dictionary:
@@ -476,6 +605,7 @@ func _branch_data(field: WaterNetwork.Field) -> Dictionary:
 		"start": start,
 		"end": end,
 		"vertical": vertical,
+		"reverse": (vertical and to_field.y < 0.0) or (not vertical and to_field.x < 0.0),
 		"rect": channel,
 	}
 

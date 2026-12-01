@@ -30,8 +30,8 @@
 			372
 		],
 		"half_size": [
-			256,
-			178
+			300,
+			250
 		],
 		"wall_thickness": 22
 	},
@@ -72,8 +72,8 @@
 	},
 	"watchtower": {
 		"enabled": true,
-		"x": 1048,
-		"y": 168,
+		"x": 1080,
+		"y": 160,
 		"first_delay": 10.5,
 		"cooldown": 13.0,
 		"warning_duration": 2.2,
@@ -132,7 +132,7 @@
 			"full_name": "镇山门",
 			"shortcut": "W",
 			"x": 640,
-			"y": 194,
+			"y": 122,
 			"facing": [
 				0,
 				-1
@@ -148,7 +148,7 @@
 			"name": "环海",
 			"full_name": "环海门",
 			"shortcut": "D",
-			"x": 896,
+			"x": 940,
 			"y": 372,
 			"facing": [
 				1,
@@ -166,7 +166,7 @@
 			"full_name": "通市门",
 			"shortcut": "S",
 			"x": 640,
-			"y": 550,
+			"y": 622,
 			"facing": [
 				0,
 				1
@@ -182,7 +182,7 @@
 			"name": "迎川",
 			"full_name": "迎川门",
 			"shortcut": "A",
-			"x": 384,
+			"x": 340,
 			"y": 372,
 			"facing": [
 				-1,
@@ -198,8 +198,8 @@
 			"type": "valve",
 			"name": "西引水闸",
 			"shortcut": "Q",
-			"x": 500,
-			"y": 360,
+			"x": 510,
+			"y": 372,
 			"open": false
 		},
 		{
@@ -207,8 +207,8 @@
 			"type": "valve",
 			"name": "东引水闸",
 			"shortcut": "E",
-			"x": 780,
-			"y": 360,
+			"x": 770,
+			"y": 372,
 			"open": false
 		},
 		{
@@ -217,7 +217,7 @@
 			"name": "北引水闸",
 			"shortcut": "R",
 			"x": 640,
-			"y": 268,
+			"y": 238,
 			"open": false
 		},
 		{
@@ -226,7 +226,7 @@
 			"name": "南引水闸",
 			"shortcut": "F",
 			"x": 640,
-			"y": 476,
+			"y": 506,
 			"open": false
 		},
 		{
@@ -234,10 +234,10 @@
 			"type": "field",
 			"name": "西北畴",
 			"rect": [
-				400,
-				212,
-				148,
-				86
+				380,
+				150,
+				160,
+				100
 			],
 			"moisture": 50,
 			"maturity": 14,
@@ -248,10 +248,10 @@
 			"type": "field",
 			"name": "东北畴",
 			"rect": [
-				732,
-				212,
-				148,
-				86
+				740,
+				150,
+				160,
+				100
 			],
 			"moisture": 52,
 			"maturity": 16,
@@ -262,10 +262,10 @@
 			"type": "field",
 			"name": "西南畴",
 			"rect": [
-				400,
-				444,
-				148,
-				86
+				380,
+				494,
+				160,
+				100
 			],
 			"moisture": 54,
 			"maturity": 12,
@@ -276,10 +276,10 @@
 			"type": "field",
 			"name": "东南畴",
 			"rect": [
-				732,
-				444,
-				148,
-				86
+				740,
+				494,
+				160,
+				100
 			],
 			"moisture": 48,
 			"maturity": 15,

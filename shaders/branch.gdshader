@@ -5,6 +5,7 @@ shader_type canvas_item;
 
 uniform vec2 rect_px = vec2(10.0, 40.0);
 uniform float vertical = 1.0;
+uniform float reverse = 0.0;
 uniform float open_t = 0.0;
 uniform float time_s = 0.0;
 uniform vec4 wet_color : source_color = vec4(0.114, 0.400, 0.451, 1.0);
@@ -38,7 +39,12 @@ void fragment() {
 		}
 	}
 
+	// 0 端永远是阀门侧：反向上行/左行的支渠翻转 UV 轴，
+	// 保证活水始终从阀门流向田埂，闭闸止点也落在田埂一侧。
 	float axis = vertical > 0.5 ? UV.y : UV.x;
+	if (reverse > 0.5) {
+		axis = 1.0 - axis;
+	}
 	if (open_t > 0.04) {
 		for (int i = 0; i < 3; i++) {
 			float t = fract(time_s * 0.9 + float(i) / 3.0);

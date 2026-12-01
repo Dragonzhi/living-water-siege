@@ -47,6 +47,7 @@
 | 2.5D 城体、水门、敌台、书院、水车、阀门、望楼 | `scripts/core/DrawKit.gd`、`scripts/entities/*`、`LevelLoader` 静态烘焙 | GDScript 几何绘制 + 调色板 | 无外部贴图；静态部分烘焙为 `SubViewport` 贴图 |
 | 宋画水纹 / 护城河 / 外河 / 干渠 | `shaders/water_flow.gdshader`、`LevelLoader` | 单 Pass CanvasItem Shader + 区域局部坐标 | 方向自适应、断续行波、贴岸微沫、河口同相位延长 |
 | 宣纸后处理 | `shaders/xuan_paper_post.gdshader` | 全屏 CanvasItem Shader | 纸色、纤维、墨晕、暗角、昼夜色温 |
+| 测绘古图等高线 | `scripts/core/TerrainContours.gd`、`LevelLoader.gd` 独立地形贴图 | Marching Squares 高度场 + 计/首曲线、示坡线、潮汐浅纹 | 2800×2200 世界画布；折线缓存跨关复用，一次性烘焙为单张地形贴图；河道不参与高度场，等高线自然穿过水底 |
 | 夜雾 / 海雾 / 河灯 / 香火 / 提灯 | `WeatherFX`、`LanternNight`、`LightBloom`、`sea_fog.gdshader` | 程序化绘制 + 预烘焙噪声纹理 + 加色辉光 | 海雾为三层 SDF 纸雕、单 Pass、WebGL2 友好；光标 / 泄洪浪 / 河灯拨雾 |
 | 三级浪花 | `WaterSurge`、`BattleFX`、水体 Shader | 程序化几何/粒子/Shader | 涌流、急流、狂澜三档 |
 | 音效 | `scripts/autoload/AudioManager.gd` | GDScript 合成 16-bit / 22050 Hz PCM，`AudioStreamWAV` | 18 个合成音频流（含静音占位），10 个播放器对象池；无外部音频文件 |

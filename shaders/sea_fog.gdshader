@@ -55,6 +55,15 @@ uniform vec2 beacon_px = vec2(-99999.0, -99999.0);
 uniform float beacon_radius = 70.0;
 uniform float beacon_strength = 0.0;
 
+// 泄洪浪破雾走廊：从水门闸口外缘到浪头的胶囊线段。
+// 与中心清晰区做多项式 smin，三层纸雕沿浪潮路径整段劈开，不再留下孤立圆洞。
+const int MAX_CORRIDORS = 4;
+uniform int corridor_count = 0;
+uniform vec2 corridor_start_px[MAX_CORRIDORS];
+uniform vec2 corridor_end_px[MAX_CORRIDORS];
+uniform float corridor_radius[MAX_CORRIDORS];
+uniform float corridor_strength[MAX_CORRIDORS];
+
 
 float sd_rounded_box(vec2 p, vec2 b, float r) {
 	vec2 q = abs(p) - b + r;
@@ -68,6 +77,15 @@ float smin(float a, float b, float k) {
 	float kk = max(k, 0.001);
 	float h = clamp(0.5 + 0.5 * (b - a) / kk, 0.0, 1.0);
 	return mix(b, a, h) - kk * h * (1.0 - h);
+}
+
+
+// 胶囊距离场：点到线段的最短距离。
+float sd_capsule(vec2 p, vec2 a, vec2 b) {
+	vec2 pa = p - a;
+	vec2 ba = b - a;
+	float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
+	return length(pa - ba * h);
 }
 
 
@@ -100,6 +118,16 @@ void fragment() {
 		float cd = length(px - clearer_px[i]) - radius;
 		float weight = clamp(clearer_strength[i], 0.0, 1.0);
 		d = smin(d, cd, mix(4.0, 14.0, weight));
+	}
+	// 走廊与护城河清晰区平滑并集：k≈26–32px，纸雕边线与投影顺着浪路自然分开。
+	for (int i = 0; i < MAX_CORRIDORS; i++) {
+		if (i >= corridor_count) {
+			break;
+		}
+		float radius = max(12.0, corridor_radius[i]);
+		float cd = sd_capsule(px, corridor_start_px[i], corridor_end_px[i]) - radius;
+		float weight = clamp(corridor_strength[i], 0.0, 1.0);
+		d = smin(d, cd, mix(26.0, 32.0, weight));
 	}
 
 	// 3. 起雾 / 散雾：三层边界从画外向护城河收拢

@@ -5,9 +5,15 @@ extends Node2D
 ## 水网数值全部在 WaterNetwork 中，视图不反向写模拟。
 
 const WATER_SHADER := preload("res://shaders/water_flow.gdshader")
+const TERRAIN_CONTOURS := preload("res://scripts/core/TerrainContours.gd")
 
 ## 护城河静态堤岸比水面外扩的像素量；水面圆角 = 堤岸圆角 - 该值。
 const MOAT_BANK_GROW := 9.0
+const MOAT_GAP := 64.0
+const RIVER_HALF_WIDTH := 34.0
+## 等高线静态画布：以永昌堡为中心覆盖 2800×2000 世界像素，
+## 保证 21:9 超宽屏与 9:16 竖屏四边都落在画布内部，不出现矩形裁切边。
+const TERRAIN_SIZE := Vector2(2800.0, 2200.0)
 
 
 static func moat_corner_radius(moat_size: Vector2) -> float:
@@ -22,6 +28,33 @@ var level_data: Dictionary = {}
 var fort_rect: Rect2 = Rect2()
 var playfield_bounds: Rect2 = Rect2()
 var river_bounds: Rect2 = Rect2()
+
+## 构图参数：外河道固定世界长度，与视口尺寸脱钩；横屏/竖屏各用一组。
+@export var landscape_river_ew: float = 235.0
+@export var landscape_river_ns: float = 155.0
+@export var portrait_river_ew: float = 150.0
+@export var portrait_river_ns: float = 230.0
+@export var camera_padding: float = 18.0
+@export var river_fade_length: float = 48.0
+
+var _portrait: bool = false
+var _river_ew: float = 235.0
+var _river_ns: float = 155.0
+
+var _terrain_major := PackedVector2Array()
+var _terrain_minor := PackedVector2Array()
+var _terrain_ticks := PackedVector2Array()
+var _terrain_tufts := PackedVector2Array()
+var _terrain_tidal := PackedVector2Array()
+var _terrain_origin: Vector2 = Vector2.ZERO
+var _terrain_texture: ImageTexture = null
+var _terrain_sprite: Sprite2D = null
+var _terrain_baking: bool = false
+var _terrain_bake_generation: int = 0
+var _terrain_restart_queued: bool = false
+var _terrain_build_started_ms: int = 0
+var terrain_build_ms: int = 0
+var terrain_bake_ms: int = 0
 
 class StaticWorldArt extends Node2D:
 	var loader: LevelLoader = null
@@ -47,6 +80,15 @@ class BaseArt extends Node2D:
 	func _draw() -> void:
 		if loader != null:
 			loader._draw_base_layer(self)
+
+
+class TerrainBakeArt extends Node2D:
+	## 将缓存折线一次性画进固定尺寸的 SubViewport，之后运行时只采样 1 张地形贴图。
+	var loader: LevelLoader = null
+
+	func _draw() -> void:
+		if loader != null:
+			loader._draw_contours(self)
 
 
 class MoatArt extends Node2D:
@@ -165,6 +207,14 @@ func _ensure_art_layers() -> void:
 	_base_art.loader = self
 	_base_art.z_index = 0
 	add_child(_base_art)
+	# 全幅等高线贴图：单张 Sprite 常驻，位于纸底之上、城体/水体之下。
+	_terrain_sprite = Sprite2D.new()
+	_terrain_sprite.name = "TerrainContours"
+	_terrain_sprite.centered = false
+	_terrain_sprite.z_index = 1
+	_terrain_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_terrain_sprite.visible = false
+	add_child(_terrain_sprite)
 	_moat_art = MoatArt.new()
 	_moat_art.name = "MoatArt"
 	_moat_art.loader = self
@@ -231,7 +281,10 @@ func load_level(path: String) -> bool:
 			level_data["night"] = preview_night_config.duplicate(true)
 
 	fort_rect = Rect2(network.fort_center - network.fort_half, network.fort_half * 2.0)
+	_portrait = _detect_portrait()
+	_apply_river_lengths()
 	_rebuild_playfield_bounds()
+	_build_terrain_contours(_get_tower_position())
 	_clear_actors()
 	_hover_key = ""
 	_hovered = {}
@@ -276,6 +329,7 @@ func set_night_preview(enabled: bool, night_config: Dictionary = {}) -> void:
 	else:
 		_clear_night_ambience()
 	_request_static_world_bake()
+	_request_terrain_bake()
 	_refresh_all_layers()
 
 
@@ -456,19 +510,67 @@ func get_playfield_bounds() -> Rect2:
 	return playfield_bounds
 
 
-func _rebuild_playfield_bounds() -> void:
-	## 城体、望楼与四向来船河道都要完整入镜；四向至少留 228px 预判空间。
-	var bounds := fort_rect.grow(228.0)
+func _detect_portrait() -> bool:
+	var viewport := get_viewport()
+	if viewport == null:
+		return false
+	var size := viewport.get_visible_rect().size
+	if size.x <= 1.0 or size.y <= 1.0:
+		return false
+	return size.y > size.x * 1.05
+
+
+func _apply_river_lengths() -> void:
+	_river_ew = maxf(60.0, portrait_river_ew if _portrait else landscape_river_ew)
+	_river_ns = maxf(60.0, portrait_river_ns if _portrait else landscape_river_ns)
+
+
+func is_portrait_layout() -> bool:
+	return _portrait
+
+
+func set_orientation(value: bool) -> bool:
+	## 横竖屏切换时只重算构图边界与四条外河水面，不重建关卡/水田/等高线。
+	if value == _portrait:
+		return false
+	_portrait = value
+	_apply_river_lengths()
+	_rebuild_playfield_bounds()
+	if network != null:
+		_build_water_surfaces()
+		_refresh_all_layers()
+	return true
+
+
+func _get_tower_position() -> Vector2:
+	var tower_position := Vector2(1080.0, 160.0)
 	var tower_value: Variant = level_data.get("watchtower", {})
 	if tower_value is Dictionary:
 		var tower_config: Dictionary = tower_value
 		if bool(tower_config.get("enabled", false)):
-			var tower_position := Vector2(
-				float(tower_config.get("x", 1048.0)),
-				float(tower_config.get("y", 142.0))
+			tower_position = Vector2(
+				float(tower_config.get("x", 1080.0)),
+				float(tower_config.get("y", 160.0))
 			)
+	return tower_position
+
+
+func _rebuild_playfield_bounds() -> void:
+	## 严格包裹「方案 B 堡体 + 护城河 + 横竖屏各自固定长度的外河道 + 东北望楼」，
+	## 再外扩 camera_padding；相机不再按视口猜河道尽头。
+	var pad_x: float = MOAT_GAP + _river_ew
+	var pad_y: float = MOAT_GAP + _river_ns
+	var bounds := Rect2(
+		fort_rect.position - Vector2(pad_x, pad_y),
+		fort_rect.size + Vector2(pad_x * 2.0, pad_y * 2.0)
+	)
+	var tower_value: Variant = level_data.get("watchtower", {})
+	if tower_value is Dictionary:
+		var tower_config: Dictionary = tower_value
+		if bool(tower_config.get("enabled", false)):
+			var tower_position := _get_tower_position()
 			bounds = bounds.merge(Rect2(tower_position - Vector2(76.0, 82.0), Vector2(152.0, 164.0)))
-	playfield_bounds = bounds
+	playfield_bounds = bounds.grow(camera_padding)
 	if preview_mode:
 		# 主界面沙盘：四条外河一直延伸到超宽屏之外，再由左侧全高渐变遮罩
 		# 把西河隐入宣纸留白；不再用短水口产生可见的硬截断。
@@ -479,8 +581,32 @@ func _rebuild_playfield_bounds() -> void:
 			fort_rect.size.y + 1000.0
 		)
 		return
-	# 外河道再向外延展 900px，常规 16:9 / 21:9 屏幕内不会看到硬切末端。
+	# 河道长度固定，但宣纸大底仍需覆盖超宽屏/竖屏可视范围，避免出现矩形色差。
 	river_bounds = bounds.grow(900.0)
+
+
+func get_river_length_for_direction(direction: Vector2) -> float:
+	return _river_ew if absf(direction.x) >= absf(direction.y) else _river_ns
+
+
+func get_river_end_distance(gate: WaterNetwork.Gate) -> float:
+	## 水门中心到固定河道末端的距离；护城河外缘在门外 MOAT_GAP 处。
+	if gate == null:
+		return MOAT_GAP
+	return MOAT_GAP + get_river_length_for_direction(gate.facing)
+
+
+func get_river_fade_start_distance(gate: WaterNetwork.Gate) -> float:
+	## 淡出区起点：敌船在此处完全显形，之前 river_fade_length 为破烟渐显段。
+	return maxf(MOAT_GAP, get_river_end_distance(gate) - river_fade_length)
+
+
+func get_river_surge_distance(gate: WaterNetwork.Gate, tier: int, travel_start_offset: float = 18.0) -> float:
+	## 浪头从水门中心出发，按固定河道 50% / 75% / 90% 收束；
+	## 淡出区内仍在渐显的船由 WaterSurge 免疫，不会被刚露头就清屏。
+	var factor: float = 0.50 if tier <= 1 else (0.75 if tier == 2 else 0.90)
+	var to_moat: float = maxf(0.0, MOAT_GAP - travel_start_offset)
+	return to_moat + get_river_length_for_direction(gate.facing) * factor
 
 
 func get_night_layer() -> LanternNight:
@@ -552,7 +678,7 @@ func _build_water_surfaces() -> void:
 	var west := _find_horizontal_gate(-1.0)
 	var east := _find_horizontal_gate(1.0)
 	var center := network.fort_center
-	var gap := 64.0
+	var gap := MOAT_GAP
 	var half_wall: float = network.wall_thickness * 0.5
 
 	if west != null and east != null:
@@ -641,34 +767,53 @@ func _build_water_surfaces() -> void:
 		mouth_gap
 	)
 
-	# 四条外河严格自水门向远雾流：西/北河用负向，东/南河用正向。
+	# 四条外河固定世界长度：自护城河外缘向外延伸，末端按 river_fade_length 入纸。
+	# 敌船生成点严格绑定在这些末端，不再读取视口尺寸。
+	var moat_left: float = fort_rect.position.x - gap
+	var moat_right: float = fort_rect.end.x + gap
+	var moat_top: float = fort_rect.position.y - gap
+	var moat_bottom: float = fort_rect.end.y + gap
+	var ew_fade: float = clampf(river_fade_length / maxf(1.0, _river_ew), 0.10, 0.45)
+	var ns_fade: float = clampf(river_fade_length / maxf(1.0, _river_ns), 0.10, 0.45)
 	_add_water_surface(
-		Rect2(river_bounds.position.x, center.y - 34.0, fort_rect.position.x - gap - river_bounds.position.x, 68.0),
+		Rect2(moat_left - _river_ew, center.y - RIVER_HALF_WIDTH, _river_ew, RIVER_HALF_WIDTH * 2.0),
 		Vector2.LEFT,
 		&"approach",
 		Vector4(0.0, 0.0, 1.0, 0.0),
-		1.0
+		1.0,
+		5,
+		Vector4(-1.0, -1.0, 0.0, 0.0),
+		ew_fade
 	)
 	_add_water_surface(
-		Rect2(fort_rect.end.x + gap, center.y - 34.0, river_bounds.end.x - (fort_rect.end.x + gap), 68.0),
+		Rect2(moat_right, center.y - RIVER_HALF_WIDTH, _river_ew, RIVER_HALF_WIDTH * 2.0),
 		Vector2.RIGHT,
 		&"approach",
 		Vector4(0.0, 0.0, 0.0, 1.0),
-		1.0
+		1.0,
+		5,
+		Vector4(-1.0, -1.0, 0.0, 0.0),
+		ew_fade
 	)
 	_add_water_surface(
-		Rect2(center.x - 34.0, river_bounds.position.y, 68.0, fort_rect.position.y - gap - river_bounds.position.y),
+		Rect2(center.x - RIVER_HALF_WIDTH, moat_top - _river_ns, RIVER_HALF_WIDTH * 2.0, _river_ns),
 		Vector2.UP,
 		&"approach",
 		Vector4(1.0, 0.0, 0.0, 0.0),
-		1.0
+		1.0,
+		5,
+		Vector4(-1.0, -1.0, 0.0, 0.0),
+		ns_fade
 	)
 	_add_water_surface(
-		Rect2(center.x - 34.0, fort_rect.end.y + gap, 68.0, river_bounds.end.y - (fort_rect.end.y + gap)),
+		Rect2(center.x - RIVER_HALF_WIDTH, moat_bottom, RIVER_HALF_WIDTH * 2.0, _river_ns),
 		Vector2.DOWN,
 		&"approach",
 		Vector4(0.0, 1.0, 0.0, 0.0),
-		1.0
+		1.0,
+		5,
+		Vector4(-1.0, -1.0, 0.0, 0.0),
+		ns_fade
 	)
 
 
@@ -685,7 +830,7 @@ func _add_preview_cross_surface() -> void:
 	node.z_index = 5
 	var shader_material := ShaderMaterial.new()
 	shader_material.shader = WATER_SHADER
-	var moat_pad := 64.0
+	var moat_pad := MOAT_GAP
 	shader_material.set_shader_parameter("rect_size", rect.size)
 	shader_material.set_shader_parameter("flow_mode", 0)
 	shader_material.set_shader_parameter("cross_mode", 1)
@@ -732,7 +877,8 @@ func _add_water_surface(
 	fade_mask: Vector4 = Vector4.ZERO,
 	shore_strength: float = 0.0,
 	z_index: int = 5,
-	hole_rect: Vector4 = Vector4(-1.0, -1.0, 0.0, 0.0)
+	hole_rect: Vector4 = Vector4(-1.0, -1.0, 0.0, 0.0),
+	end_fade_length: float = 0.26
 ) -> void:
 	if rect.size.x <= 3.0 or rect.size.y <= 3.0:
 		return
@@ -752,7 +898,7 @@ func _add_water_surface(
 	shader_material.set_shader_parameter("foam_color", ThemePalette.WATER_FOAM)
 	shader_material.set_shader_parameter("night_amount", 1.0 if network != null and network.theme_mode == &"lantern_night" else 0.0)
 	shader_material.set_shader_parameter("fade_mask", fade_mask)
-	shader_material.set_shader_parameter("end_fade_length", 0.26)
+	shader_material.set_shader_parameter("end_fade_length", clampf(end_fade_length, 0.10, 0.45))
 	shader_material.set_shader_parameter("shore_strength", shore_strength)
 	var bank_foam := 0.38
 	if kind == &"moat":
@@ -993,26 +1139,25 @@ func _draw_base_layer(canvas: CanvasItem) -> void:
 	# 也避免左侧裁剪边缘形成竖向接缝。
 	if not preview_mode:
 		canvas.draw_rect(background, Color("#101A28") if night else ThemePalette.PAPER)
-	if _static_world_texture == null:
-		# 烘焙完成前的过渡帧：先按旧分层绘制，避免地面短暂空缺。
-		_draw_ink_wash(canvas)
+	# 地形贴图尚未就绪时，以缓存折线做过渡绘制；就绪后完全由单张地形贴图承担。
+	if _terrain_texture == null and (_terrain_sprite == null or _terrain_sprite.texture == null):
 		_draw_contours(canvas)
+	if _static_world_texture == null:
+		# 烘焙完成前的过渡帧：先画地坪，避免地面短暂空缺。
 		_draw_fort_ground(canvas, night)
 
 
 func _draw_static_ground(canvas: CanvasItem) -> void:
-	## 静态世界烘焙顺序：纸面墨晕 → 等高线 → 城内地坪。
+	## 静态世界烘焙顺序：地坪（等高线已独立烘焙为全幅地形贴图）。
 	## 夜色地坪直接使用靛青石色，而不是在米色地坪上盖半透明黑罩：
 	## 后者会透出 18% 的暖米底，混合成发脏的灰褐色。
 	var night: bool = network != null and network.theme_mode == &"lantern_night"
-	_draw_ink_wash(canvas)
-	_draw_contours(canvas)
 	_draw_fort_ground(canvas, night)
 
 
 func _draw_static_moat(canvas: CanvasItem) -> void:
 	## 护城河与四向来水道的静态渠床；波光与潮痕留给 MoatArt 逐帧。
-	var moat_pad: float = 64.0 + _tide_moat_offset
+	var moat_pad: float = MOAT_GAP + _tide_moat_offset
 	var moat := Rect2(
 		fort_rect.position - Vector2(moat_pad, moat_pad),
 		fort_rect.size + Vector2(moat_pad * 2.0, moat_pad * 2.0)
@@ -1084,74 +1229,135 @@ func _draw_world_layer(canvas: CanvasItem) -> void:
 		_draw_towers(canvas)
 
 
-func _draw_ink_wash(canvas: CanvasItem) -> void:
-	var night: bool = network != null and network.theme_mode == &"lantern_night"
-	var wash_color := ThemePalette.ink_alpha(0.017)
-	if night:
-		wash_color = ThemePalette.with_alpha(Color("#B8C6D6"), 0.020)
-	var washes := [
-		{"center": Vector2(90.0, 90.0), "radius": 240.0},
-		{"center": Vector2(1210.0, 120.0), "radius": 220.0},
-		{"center": Vector2(80.0, 650.0), "radius": 260.0},
-		{"center": Vector2(1190.0, 650.0), "radius": 250.0},
-	]
-	for wash in washes:
-		var center: Vector2 = wash["center"]
-		# 主界面沙盘只保留右半边的纸纹，左侧留给竖排标题的干净留白。
-		if preview_mode and center.x < 640.0:
-			continue
-		canvas.draw_circle(center, float(wash["radius"]), wash_color)
+func _build_terrain_contours(tower_position: Vector2) -> void:
+	if network == null:
+		return
+	_terrain_origin = fort_rect.get_center() - TERRAIN_SIZE * 0.5
+	var build_started: int = Time.get_ticks_msec()
+	var data: Dictionary = TERRAIN_CONTOURS.build(
+		Rect2(_terrain_origin, TERRAIN_SIZE),
+		fort_rect,
+		tower_position
+	)
+	terrain_build_ms = Time.get_ticks_msec() - build_started
+	_terrain_major = data.get("major", PackedVector2Array())
+	_terrain_minor = data.get("minor", PackedVector2Array())
+	_terrain_ticks = data.get("ticks", PackedVector2Array())
+	_terrain_tufts = data.get("tufts", PackedVector2Array())
+	_terrain_tidal = data.get("tidal", PackedVector2Array())
+	_request_terrain_bake()
+
+
+func _request_terrain_bake() -> void:
+	## 换关/换昼夜都重新烘焙一张同尺寸地形贴图；旧代次结果回来时直接丢弃。
+	_terrain_bake_generation += 1
+	_terrain_texture = null
+	if _terrain_sprite != null and _terrain_sprite.texture == null:
+		_terrain_sprite.visible = false
+	if _terrain_baking:
+		_terrain_restart_queued = true
+		return
+	call_deferred("_start_terrain_bake")
+
+
+func _start_terrain_bake() -> void:
+	if _terrain_texture != null or _terrain_baking or not is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_terrain_baking = true
+	_terrain_build_started_ms = Time.get_ticks_msec()
+	var generation := _terrain_bake_generation
+	var viewport := SubViewport.new()
+	viewport.name = "TerrainBakeViewport"
+	viewport.size = Vector2i(int(TERRAIN_SIZE.x), int(TERRAIN_SIZE.y))
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.disable_3d = true
+	add_child(viewport)
+	var art := TerrainBakeArt.new()
+	art.name = "TerrainArt"
+	art.loader = self
+	# 折线缓存使用世界坐标，烘焙节点整体平移后正好铺满 0..TERRAIN_SIZE。
+	art.position = -_terrain_origin
+	viewport.add_child(art)
+	RenderingServer.frame_post_draw.connect(
+		_on_terrain_bake_done.bind(viewport, generation),
+		CONNECT_ONE_SHOT
+	)
+
+
+func _on_terrain_bake_done(viewport: SubViewport, generation: int) -> void:
+	_terrain_baking = false
+	if not is_instance_valid(viewport):
+		return
+	if generation != _terrain_bake_generation:
+		# 昼夜/关卡已再次切换，这张贴图的线色属于旧主题。
+		viewport.queue_free()
+		_terrain_restart_queued = false
+		call_deferred("_start_terrain_bake")
+		return
+	var image := viewport.get_texture().get_image()
+	if image != null and not image.is_empty() and _terrain_sprite != null:
+		_terrain_texture = ImageTexture.create_from_image(image)
+		_terrain_sprite.texture = _terrain_texture
+		_terrain_sprite.position = _terrain_origin
+		_terrain_sprite.visible = true
+	terrain_bake_ms = Time.get_ticks_msec() - _terrain_build_started_ms
+	viewport.queue_free()
+	if _base_art != null:
+		# 地形贴图就绪后撤掉过渡帧里临时绘制的折线，避免叠色变深。
+		_base_art.queue_redraw()
+	if _terrain_restart_queued:
+		_terrain_restart_queued = false
+		call_deferred("_start_terrain_bake")
 
 
 func _draw_contours(canvas: CanvasItem) -> void:
+	## 测绘古图等高线：粗计曲线 1.4px、细首曲线 0.7px，全部来自静态缓存。
+	## 河道不参与高度场，等高线因此在水下连续穿过，不会绕河形成矩形拐角。
 	var night: bool = network != null and network.theme_mode == &"lantern_night"
-	var contour_color := ThemePalette.ink_alpha(0.052)
+	var main_color := Color("#7A6A52")
+	main_color.a = 0.24
+	var minor_color := Color("#7A6A52")
+	minor_color.a = 0.11
 	if night:
-		contour_color = ThemePalette.with_alpha(Color("#8FA3B8"), 0.040)
-	var groups := [
-		{"center": Vector2(92.0, 602.0), "rx": 156.0, "ry": 96.0, "rot": -0.18},
-		{"center": Vector2(1194.0, 626.0), "rx": 150.0, "ry": 90.0, "rot": 0.2},
-		{"center": Vector2(116.0, 112.0), "rx": 138.0, "ry": 82.0, "rot": 0.14},
-		{"center": Vector2(1150.0, 96.0), "rx": 168.0, "ry": 102.0, "rot": -0.15},
-	]
-	var contour_segments := PackedVector2Array()
-	for group in groups:
-		var center: Vector2 = group["center"]
-		if preview_mode and center.x < 640.0:
-			continue
-		var rx: float = group["rx"]
-		var ry: float = group["ry"]
-		var rot: float = group["rot"]
-		for k in range(1, 4):
-			var factor: float = 0.46 + float(k) * 0.23
-			var points := DrawKit.ellipse_points(center, rx * factor, ry * factor, rot, 48)
-			for i in range(points.size() - 1):
-				contour_segments.append(points[i])
-				contour_segments.append(points[i + 1])
-	canvas.draw_multiline(contour_segments, contour_color, 1.2, true)
-
-	# 远山塔影：仅作宣纸留白里的景深，不参与玩法
-	var pagoda := Vector2(1078.0, 156.0)
-	var tower_color := ThemePalette.ink_alpha(0.085)
-	if night:
-		tower_color = ThemePalette.with_alpha(Color("#8FA3B8"), 0.065)
-	canvas.draw_rect(Rect2(pagoda.x - 11.0, pagoda.y, 22.0, 3.0), tower_color)
-	canvas.draw_line(Vector2(pagoda.x, pagoda.y - 22.0), Vector2(pagoda.x, pagoda.y), tower_color, 1.4, true)
-	for i in range(3):
-		var y: float = pagoda.y - 4.0 - float(i) * 6.0
-		var half: float = 10.0 - float(i) * 2.2
-		var roof := PackedVector2Array([
-			Vector2(pagoda.x - half, y),
-			Vector2(pagoda.x, y - 6.0),
-			Vector2(pagoda.x + half, y),
-			Vector2(pagoda.x, y + 1.5),
-		])
-		canvas.draw_colored_polygon(roof, tower_color)
-	canvas.draw_line(Vector2(pagoda.x, pagoda.y - 29.0), Vector2(pagoda.x, pagoda.y - 23.0), tower_color, 1.2, true)
+		# 夜间后处理与夜雾会整体压暗，线色 alpha 适当提高以保住 #4D6B82 的可读性。
+		main_color = Color("#4D6B82")
+		main_color.a = 0.40
+		minor_color = Color("#4D6B82")
+		minor_color.a = 0.17
+	if _terrain_major.is_empty() and _terrain_minor.is_empty():
+		return
+	if not _terrain_major.is_empty():
+		canvas.draw_multiline(_terrain_major, main_color, 1.4, true)
+	if not _terrain_minor.is_empty():
+		canvas.draw_multiline(_terrain_minor, minor_color, 0.7, true)
+	if not _terrain_tidal.is_empty():
+		canvas.draw_multiline(
+			_terrain_tidal,
+			Color(minor_color.r, minor_color.g, minor_color.b, minor_color.a * 0.86),
+			0.7,
+			true
+		)
+	if not _terrain_ticks.is_empty():
+		canvas.draw_multiline(
+			_terrain_ticks,
+			Color(main_color.r, main_color.g, main_color.b, main_color.a * 0.72),
+			0.9,
+			true
+		)
+	if not _terrain_tufts.is_empty():
+		canvas.draw_multiline(
+			_terrain_tufts,
+			Color(minor_color.r, minor_color.g, minor_color.b, minor_color.a * 0.94),
+			0.7,
+			true
+		)
 
 
 func _draw_moat_and_waves(canvas: CanvasItem) -> void:
-	var moat_pad: float = 64.0 + _tide_moat_offset
+	var moat_pad: float = MOAT_GAP + _tide_moat_offset
 	var moat := Rect2(
 		fort_rect.position - Vector2(moat_pad, moat_pad),
 		fort_rect.size + Vector2(moat_pad * 2.0, moat_pad * 2.0)
@@ -1299,8 +1505,9 @@ func _draw_canals(canvas: CanvasItem) -> void:
 		# 渠床与墨边已烘进静态世界贴图；这里只保留压差水色与流向水纹。
 		_draw_canal_flow(canvas, x0, x1, canal_y, avg_pressure)
 
-	# 引水支渠不再在此层斜向绘制：改由 IntakeValve.BranchArt 画垂直/水平直连短渠，
-	# 层级低于田埂与阀体，避免斜线压边与 L 形折弯。
+	# 引水支渠不再在此层斜向绘制：阀→田短管由 IntakeValve 的支渠 Shader 绘制，
+	# 主渠→阀供水石渠由 SupplyArt 静态层绘制，两者都低于田埂与阀体，
+	# 避免斜线压边与 L 形折弯。
 
 
 func _draw_canal_flow(canvas: CanvasItem, x0: float, x1: float, canal_y: float, avg_pressure: float) -> void:
@@ -1580,9 +1787,9 @@ func _draw_transfers(canvas: CanvasItem) -> void:
 
 func _draw_reeds(canvas: CanvasItem) -> void:
 	var clusters: Array[Vector2] = [
-		Vector2(292.0, 640.0),
-		Vector2(1006.0, 646.0),
-		Vector2(282.0, 92.0),
+		Vector2(250.0, 700.0),
+		Vector2(1030.0, 700.0),
+		Vector2(250.0, 40.0),
 	]
 	var reed_lines := PackedVector2Array()
 	for cluster in clusters:
