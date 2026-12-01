@@ -12,15 +12,8 @@ const SPAWN_DISTANCE: float = 260.0
 const ENTRY_WARNING_TIME: float = 1.2
 const ENTRY_FADE_DISTANCE: float = 48.0
 
-## 基准抵门耗时：船速不再写死像素值，而是按“从河道末端到水门”的
-## 实际距离换算，横屏/竖屏换河长后四路观察与蓄压窗口保持一致。
-const BASE_TRAVEL_TIME := {
-	&"skiff": 6.0,
-	&"ram": 7.4,
-	&"heavy": 8.8,
-	&"fire": 6.8,
-	&"raid": 4.4,
-}
+## 基准抵门耗时不再写死：GamePlay 从 GameConfig.enemies 读取后注入 setup()，
+## 再按“河道末端 -> 水门”的实际距离换算速度，换河长时航行时间保持一致。
 
 const SPECS := {
 	&"skiff": {
@@ -132,12 +125,6 @@ func setup(
 	surge_slow_factor = 1.0
 	_ram_timer = 0.45
 	queue_redraw()
-
-
-static func get_base_travel_time(p_type: StringName, p_is_raid: bool = false) -> float:
-	if p_is_raid:
-		return float(BASE_TRAVEL_TIME.get(&"raid", 4.4))
-	return float(BASE_TRAVEL_TIME.get(p_type, BASE_TRAVEL_TIME[&"skiff"]))
 
 
 func rebase_speed(spawn_distance: float) -> void:

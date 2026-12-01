@@ -2,7 +2,7 @@
 
 **作品**：《活水围城 · 望田退敌》
 **作者**：Dragonzhi
-**更新日期**：2026-11-30
+**更新日期**：2026-12-01
 
 本台账记录仓库内外部依赖、字体许可、程序化资产与文化元素的转译边界。与 `AI_AND_ASSETS_DECLARATION.md` 配合阅读。
 
@@ -47,7 +47,7 @@
 | 2.5D 城体、水门、敌台、书院、水车、阀门、望楼 | `scripts/core/DrawKit.gd`、`scripts/entities/*`、`LevelLoader` 静态烘焙 | GDScript 几何绘制 + 调色板 | 无外部贴图；静态部分烘焙为 `SubViewport` 贴图 |
 | 宋画水纹 / 护城河 / 外河 / 干渠 | `shaders/water_flow.gdshader`、`LevelLoader` | 单 Pass CanvasItem Shader + 区域局部坐标 | 方向自适应、断续行波、贴岸微沫、河口同相位延长 |
 | 宣纸后处理 | `shaders/xuan_paper_post.gdshader` | 全屏 CanvasItem Shader | 纸色、纤维、墨晕、暗角、昼夜色温 |
-| 测绘古图等高线 | `scripts/core/TerrainContours.gd`、`LevelLoader.gd` 独立地形贴图 | Marching Squares 高度场 + 计/首曲线、示坡线、潮汐浅纹 | 2800×2200 世界画布；折线缓存跨关复用，一次性烘焙为单张地形贴图；河道不参与高度场，等高线自然穿过水底 |
+| 写意测绘底图 | `assets/terrain/yongchang_contours.svg`、`LevelLoader.gd` | 赛期内参照「西山迎川、东望东海」格局手调/工具导出的单色 SVG → Godot 导入为 2046×1395（≤2048）单张纹理 | 2200×1500 逻辑画布，24 条路径（8 条细等高线 + 10 条主等高线 + 6 条海线），内建 0.45/0.92/1.0 分层透明度；原点锚定永昌堡；按游戏护城河 728×628 将 keep-out 扩大为 367×317 半宽 + 20px 零高程 / 105px 过渡，西山整体西移、望楼高丘位于 SVG (520,-324) 对应世界 (1160,48)；层级压在宣纸之上、河道/城体之下；`modulate` 切换昼夜 |
 | 夜雾 / 海雾 / 河灯 / 香火 / 提灯 | `WeatherFX`、`LanternNight`、`LightBloom`、`sea_fog.gdshader` | 程序化绘制 + 预烘焙噪声纹理 + 加色辉光 | 海雾为三层 SDF 纸雕、单 Pass、WebGL2 友好；光标 / 泄洪浪 / 河灯拨雾 |
 | 三级浪花 | `WaterSurge`、`BattleFX`、水体 Shader | 程序化几何/粒子/Shader | 涌流、急流、狂澜三档 |
 | 音效 | `scripts/autoload/AudioManager.gd` | GDScript 合成 16-bit / 22050 Hz PCM，`AudioStreamWAV` | 18 个合成音频流（含静音占位），10 个播放器对象池；无外部音频文件 |
@@ -55,7 +55,9 @@
 | 关卡数据 | `data/levels/*.json` | 手工设计 + JSON 数据驱动 | 6 剧情关 + 无尽模式 |
 | 开发日志截图 | `docs/devlog/*.png` | 实机截图 | 仅文档使用，非运行资产 |
 
-**运行包内资产构成**：程序化绘制/合成资产 + 两套 OFL 字体子集 + Godot 引擎；无第三方图片、音频、视频、3D 模型。第三方素材占比远低于赛事 50% 阈值。
+**运行包内资产构成**：程序化绘制/合成资产 + 两套 OFL 字体子集 + 一张原创手调/工具导出写意地形 SVG + Godot 引擎；无第三方图片、音频、视频、3D 模型。第三方素材占比远低于赛事 50% 阈值。
+
+**地形声明**：`assets/terrain/yongchang_contours.svg` 为 100% 赛期原创的写意测绘矢量，按温州永昌堡「西山迎川、东望东海」的地理格局手调/工具导出山形、望楼高丘与东南海线；并按游戏护城河尺度扩大堡外留白、将望楼高丘独立到东北 `(1160,48)`。非 1:1 DEM 还原，不包含任何第三方 GIS 数据。
 
 ---
 

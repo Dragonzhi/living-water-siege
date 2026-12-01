@@ -1,0 +1,51 @@
+{
+  "layout": {
+    "landscape_river_ew": 235.0,
+    "landscape_river_ns": 155.0,
+    "portrait_river_ew": 150.0,
+    "portrait_river_ns": 230.0,
+    "river_fade_length": 48.0,
+    "camera_padding": 18.0
+  },
+  "terrain": {
+    "svg_scale": 1.0,
+    "svg_offset_x": 0.0,
+    "svg_offset_y": 0.0,
+    "portrait_scale_mult": 1.0,
+    "day_color": "#6E5E48",
+    "day_alpha": 0.95,
+    "night_color": "#587894",
+    "night_alpha": 0.65
+  },
+  "water_network": {
+    "base_pressure_rate": 8.7,
+    "canal_transfer_threshold": 72.0,
+    "canal_transfer_amount": 14.0,
+    "canal_donor_min": 58.0,
+    "surge_thresholds": [30.0, 55.0, 80.0],
+    "surge_range_ratios": [0.50, 0.75, 0.90],
+    "surge_max_pierce": [1, 2, 4]
+  },
+  "field_and_academy": {
+    "safe_water_min": 25.0,
+    "safe_water_max": 78.0,
+    "base_evap_rate": 3.6,
+    "fog_evap_mult": 0.6,
+    "blessing_pressure_bonus": 35.0,
+    "blessing_duration_sec": 6.0,
+    "blessing_repair_bonus": 12.0
+  },
+  "enemies": {
+    "travel_time_light_sec": 6.0,
+    "travel_time_fire_sec": 6.8,
+    "travel_time_ram_sec": 7.4,
+    "travel_time_elite_sec": 8.8,
+    "travel_time_raid_sec": 4.4
+  },
+  "weather": {
+    "tide_phase_sec": 15.0,
+    "fog_cycle_sec": 22.0,
+    "corridor_linger_sec": 1.35,
+    "cursor_clear_radius": 128.0
+  }
+}

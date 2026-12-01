@@ -173,7 +173,6 @@ func _draw() -> void:
 		var fiber_color := Color(fiber_base.r, fiber_base.g, fiber_base.b, 0.030 if _night_mode else 0.040)
 		draw_line(start, start + direction * fiber.z, fiber_color, 1.0, true)
 	_draw_ink_wash()
-	_draw_contours()
 
 
 func _draw_ink_wash() -> void:
@@ -182,27 +181,6 @@ func _draw_ink_wash() -> void:
 	draw_circle(Vector2(1040.0, 640.0), 300.0, color)
 	draw_circle(Vector2(160.0, 96.0), 260.0, color)
 	draw_circle(Vector2(1120.0, 120.0), 210.0, color)
-
-
-func _draw_contours() -> void:
-	# 左侧留给卷轴标题；只保留极淡的右侧纸纹，不抢沙盘。
-	var groups := [
-		{"center": Vector2(1230.0, 650.0), "rx": 132.0, "ry": 80.0, "rot": 0.18},
-		{"center": Vector2(1240.0, 56.0), "rx": 150.0, "ry": 84.0, "rot": -0.16},
-	]
-	var base := ThemePalette.INK if not _night_mode else Color("#8FA3B8")
-	base.a = 0.034 if not _night_mode else 0.038
-	for group in groups:
-		for k in range(1, 4):
-			var factor: float = 0.40 + float(k) * 0.18
-			var points := DrawKit.ellipse_points(
-				group["center"],
-				float(group["rx"]) * factor,
-				float(group["ry"]) * factor,
-				float(group["rot"]),
-				52
-			)
-			draw_polyline(points, base, 1.2, true)
 
 
 func _build_paper() -> void:

@@ -101,7 +101,7 @@ func setup(p_network: WaterNetwork, level_data: Dictionary) -> void:
 	_tide_warned = false
 	current_phase = _parse_phase(tide_phases[0])
 	_next_phase = _parse_phase(tide_phases[1 % maxi(1, tide_phases.size())]) if tide_phases.size() > 1 else current_phase.duplicate(true)
-	tide_timer = float(current_phase.get("duration", 15.0))
+	tide_timer = float(current_phase.get("duration", GameConfig.weather("tide_phase_sec", 15.0)))
 	if tide_enabled and network != null:
 		network.set_tide(
 			float(current_phase.get("pressure_mult", 1.0)),
@@ -182,7 +182,7 @@ func _apply_current_phase() -> void:
 	current_phase = _parse_phase(tide_phases[tide_index])
 	var next_index: int = (tide_index + 1) % tide_phases.size()
 	_next_phase = _parse_phase(tide_phases[next_index]) if tide_phases.size() > 1 else current_phase.duplicate(true)
-	tide_timer = float(current_phase.get("duration", 15.0))
+	tide_timer = float(current_phase.get("duration", GameConfig.weather("tide_phase_sec", 15.0)))
 	if network != null:
 		network.set_tide(
 			float(current_phase.get("pressure_mult", 1.0)),
@@ -221,7 +221,7 @@ func get_wave_number() -> int:
 
 func get_tide_snapshot() -> Dictionary:
 	var enabled := tide_enabled or tide_debug
-	var duration: float = maxf(0.1, float(current_phase.get("duration", 15.0)))
+	var duration: float = maxf(0.1, float(current_phase.get("duration", GameConfig.weather("tide_phase_sec", 15.0))))
 	var next_phase := _peek_next_phase()
 	return {
 		"enabled": enabled,

@@ -71,7 +71,7 @@ func _ready() -> void:
 		print("PROBE pincer gate=", entry.get("gate"), " type=", entry.get("type"), " delay=", snappedf(float(entry.get("time", 0.0)), 0.01))
 
 	# 5) 航速与蓄压核心数值。
-	print("PROBE pressure_fill=", WaterNetwork.PRESSURE_FILL_RATE,
+	print("PROBE pressure_fill=", net.pressure_fill_rate,
 		" skiff=", EnemyBoat.SPECS[&"skiff"]["speed"],
 		" ram=", EnemyBoat.SPECS[&"ram"]["speed"],
 		" heavy=", EnemyBoat.SPECS[&"heavy"]["speed"],

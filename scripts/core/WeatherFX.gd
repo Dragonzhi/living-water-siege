@@ -25,7 +25,7 @@ signal fog_changed(active: bool)
 const MAX_LIGHTS := 16
 const MAX_CLEARERS := 8
 const MAX_CORRIDORS := 4
-const CORRIDOR_FADE_TIME := 1.35
+var _corridor_fade_time: float = 1.35
 const CORRIDOR_START_OFFSET := 22.0
 ## 清晰守望区：护城河 64 + 最大潮位 8 + 外岸 9 + 呼吸边 17。
 const CLEAR_PAD := 98.0
@@ -98,6 +98,7 @@ func setup(
 	watchtower = p_watchtower
 	_post_parent = post_parent
 	fort_rect = p_fort_rect
+	_corridor_fade_time = maxf(0.1, float(GameConfig.weather("corridor_linger_sec", 1.35)))
 	_parse_sea(level_data)
 	_parse_cursor(level_data)
 	_build_night_fog(level_data)
@@ -117,9 +118,11 @@ func _parse_sea(level_data: Dictionary) -> void:
 	_sea_mode = str(config.get("mode", "constant")).to_lower()
 	if _sea_mode != "dynamic" and _sea_mode != "random":
 		_sea_mode = "constant"
-	_sea_cycle = maxf(6.0, float(config.get("cycle_sec", 22.0)))
+	_sea_cycle = maxf(6.0, float(config.get("cycle_sec", GameConfig.weather("fog_cycle_sec", 22.0))))
 	_sea_density = clampf(float(config.get("density", 0.78)), 0.0, 1.5)
-	_sea_evap_mult = clampf(float(config.get("evap_mult", 0.6)), 0.1, 1.0)
+	_sea_evap_mult = clampf(
+		float(config.get("evap_mult", GameConfig.field("fog_evap_mult", 0.6))), 0.1, 1.0
+	)
 	_sea_active = _sea_enabled and _sea_mode == "constant"
 	_sea_timer = _sea_cycle
 	if _sea_enabled and _sea_mode == "dynamic":
@@ -132,14 +135,14 @@ func _parse_sea(level_data: Dictionary) -> void:
 func _parse_cursor(level_data: Dictionary) -> void:
 	_cursor_enabled = false
 	_cursor_mode = "lantern"
-	_cursor_radius = 128.0
+	_cursor_radius = float(GameConfig.weather("cursor_clear_radius", 128.0))
 	_cursor_strength = 0.62
 	var value: Variant = level_data.get("cursor_light", null)
 	if value is Dictionary:
 		var config: Dictionary = value
 		_cursor_enabled = bool(config.get("enabled", true))
 		_cursor_mode = str(config.get("mode", "lantern")).to_lower()
-		_cursor_radius = maxf(48.0, float(config.get("radius", 128.0)))
+		_cursor_radius = maxf(48.0, float(config.get("radius", GameConfig.weather("cursor_clear_radius", 128.0))))
 		_cursor_strength = clampf(float(config.get("strength", 0.62)), 0.0, 1.0)
 	elif value is String:
 		_cursor_enabled = true
@@ -437,7 +440,7 @@ func _collect_corridors(surges: Array[WaterSurge], delta: float) -> void:
 		var trail: Dictionary = _corridor_trails[i]
 		var age: float = float(trail.get("age", 0.0)) + delta
 		trail["age"] = age
-		var t: float = clampf(age / CORRIDOR_FADE_TIME, 0.0, 1.0)
+		var t: float = clampf(age / _corridor_fade_time, 0.0, 1.0)
 		if t >= 1.0:
 			_corridor_trails.remove_at(i)
 			continue

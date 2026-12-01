@@ -40,8 +40,8 @@
 	},
 	"watchtower": {
 		"enabled": true,
-		"x": 1080,
-		"y": 160,
+		"x": 1160,
+		"y": 48,
 		"first_delay": 10.0,
 		"cooldown": 12.0,
 		"warning_duration": 2.2,

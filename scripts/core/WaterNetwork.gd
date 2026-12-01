@@ -19,32 +19,34 @@ signal gate_destroyed(gate_id: StringName)
 signal guardian_order_cast
 signal academy_charge_pulse(origin: Vector2, amount: float, kind: StringName)
 
-const CULVERT_TRIGGER: float = 72.0
 const CULVERT_CHECK_INTERVAL: float = 1.15
-const CULVERT_TRANSFER_AMOUNT: float = 14.0
 const CULVERT_TRANSFER_DURATION: float = 0.72
-const CULVERT_MIN_DONOR: float = 58.0
 
-const PRESSURE_FILL_RATE: float = 8.7
+## 以下手感数值由 GameConfig 统一注入；单关 JSON 的 "water_network" /
+## "field_and_academy" 显式字段可覆盖全局。
+var culvert_trigger: float = 72.0
+var culvert_transfer_amount: float = 14.0
+var culvert_min_donor: float = 58.0
+var pressure_fill_rate: float = 8.7
+var surge_thresholds: Array[float] = [30.0, 55.0, 80.0]
+
 const PRESSURE_DRAIN_BASE: float = 14.5
 const PRESSURE_DRAIN_RATIO: float = 0.14
-const SURGE_READY: float = 30.0
-const TIER2_READY: float = 55.0
-const FURY_READY: float = 80.0
 
-const FIELD_EVAP_RATE: float = 3.6
+var field_evap_rate: float = 3.6
 const FIELD_POUR_BASE: float = 4.2
 const FIELD_POUR_PRESSURE: float = 0.135
-const FIELD_SAFE_MIN: float = 25.0
-const FIELD_SAFE_MAX: float = 78.0
+var field_safe_min: float = 25.0
+var field_safe_max: float = 78.0
 const FIELD_GROW_RATE: float = 1.55
 const FIELD_FLOOD_DECAY: float = 0.75
 const FIELD_DRY_DECAY: float = 0.85
 const FIELD_FIRE_DECAY: float = 2.6
-const GUARDIAN_SHIELD_DURATION: float = 6.0
-const GUARDIAN_PRESSURE_BONUS: float = 35.0
-const GUARDIAN_REPAIR_RATIO: float = 0.12
+var guardian_shield_duration: float = 6.0
+var guardian_pressure_bonus: float = 35.0
+var guardian_repair_ratio: float = 0.12
 const SHIELD_GROWTH_MULT: float = 1.6
+var fog_evap_mult: float = 0.6
 
 const ACADEMY_PULSE_INTERVAL: float = 1.2
 const ACADEMY_PULSE_PER_FIELD: float = 2.0
@@ -207,6 +209,7 @@ func configure(data: Dictionary) -> bool:
 	if data.is_empty():
 		last_error = "关卡 JSON 为空"
 		return false
+	_apply_config(data)
 
 	level_id = StringName(str(data.get("id", "level_01")))
 	level_name = str(data.get("name", "未命名关卡"))
@@ -284,6 +287,62 @@ func configure(data: Dictionary) -> bool:
 	_rebuild_ring_positions()
 	last_error = ""
 	return true
+
+
+func _apply_config(data: Dictionary) -> void:
+	## 全局默认值来自 GameConfig；本关 JSON 的显式字段优先。
+	var water: Dictionary = _as_dict(data.get("water_network", {}))
+	culvert_trigger = clampf(
+		float(water.get("canal_transfer_threshold", GameConfig.water("canal_transfer_threshold", 72.0))),
+		0.0, 100.0
+	)
+	culvert_transfer_amount = maxf(
+		0.0, float(water.get("canal_transfer_amount", GameConfig.water("canal_transfer_amount", 14.0)))
+	)
+	culvert_min_donor = clampf(
+		float(water.get("canal_donor_min", GameConfig.water("canal_donor_min", 58.0))),
+		0.0, 100.0
+	)
+	pressure_fill_rate = maxf(
+		0.0, float(water.get("base_pressure_rate", GameConfig.water("base_pressure_rate", 8.7)))
+	)
+	_read_thresholds(water.get("surge_thresholds", GameConfig.water("surge_thresholds", [30.0, 55.0, 80.0])))
+
+	var field_cfg: Dictionary = _as_dict(data.get("field_and_academy", {}))
+	field_safe_min = clampf(
+		float(field_cfg.get("safe_water_min", GameConfig.field("safe_water_min", 25.0))), 0.0, 100.0
+	)
+	field_safe_max = clampf(
+		float(field_cfg.get("safe_water_max", GameConfig.field("safe_water_max", 78.0))), 0.0, 100.0
+	)
+	if field_safe_max <= field_safe_min:
+		field_safe_max = minf(100.0, field_safe_min + 1.0)
+	field_evap_rate = maxf(
+		0.0, float(field_cfg.get("base_evap_rate", GameConfig.field("base_evap_rate", 3.6)))
+	)
+	fog_evap_mult = clampf(
+		float(field_cfg.get("fog_evap_mult", GameConfig.field("fog_evap_mult", 0.6))), 0.1, 1.0
+	)
+	guardian_pressure_bonus = maxf(
+		0.0, float(field_cfg.get("blessing_pressure_bonus", GameConfig.field("blessing_pressure_bonus", 35.0)))
+	)
+	guardian_shield_duration = maxf(
+		0.1, float(field_cfg.get("blessing_duration_sec", GameConfig.field("blessing_duration_sec", 6.0)))
+	)
+	guardian_repair_ratio = maxf(
+		0.0,
+		float(field_cfg.get("blessing_repair_bonus", GameConfig.field("blessing_repair_bonus", 12.0))) / 100.0
+	)
+
+
+func _read_thresholds(raw: Variant) -> void:
+	var fallback: Array[float] = [30.0, 55.0, 80.0]
+	if raw is Array:
+		var source: Array = raw
+		for i in range(mini(source.size(), surge_thresholds.size())):
+			surge_thresholds[i] = clampf(float(source[i]), 0.0, 100.0)
+	else:
+		surge_thresholds.assign(fallback)
 
 
 func reset_state() -> void:
@@ -464,7 +523,7 @@ func _step_gates(delta: float) -> void:
 		else:
 			gate.pressure = minf(
 				100.0,
-				gate.pressure + PRESSURE_FILL_RATE * tide_pressure_mult * delta
+				gate.pressure + pressure_fill_rate * tide_pressure_mult * delta
 			)
 		gate.repairing = false
 		if repair_enabled and not gate.is_open and gate.pressure >= repair_threshold and gate.durability < gate.max_durability:
@@ -482,7 +541,7 @@ func _step_culvert(delta: float) -> void:
 		var donor := get_gate(donor_id)
 		if donor == null or not donor.enabled or donor.is_open:
 			continue
-		if donor.pressure <= CULVERT_TRIGGER:
+		if donor.pressure <= culvert_trigger:
 			continue
 
 		var best_id: StringName = &""
@@ -511,13 +570,13 @@ func _step_culvert(delta: float) -> void:
 			var path := build_culvert_path(donor_id, best_id)
 			if path.is_empty():
 				continue
-			donor.pressure = maxf(CULVERT_MIN_DONOR, donor.pressure - CULVERT_TRANSFER_AMOUNT * 0.72)
+			donor.pressure = maxf(culvert_min_donor, donor.pressure - culvert_transfer_amount * 0.72)
 			donor.culvert_glow = 0.9
 			var transfer := Transfer.new()
 			transfer.donor_id = donor_id
 			transfer.target_id = best_id
 			transfer.path = path
-			transfer.amount = CULVERT_TRANSFER_AMOUNT
+			transfer.amount = culvert_transfer_amount
 			transfer.duration = CULVERT_TRANSFER_DURATION
 			_transfers.append(transfer)
 			culvert_started.emit(donor_id, best_id, path)
@@ -555,14 +614,14 @@ func _step_fields(delta: float) -> void:
 			# 风调雨顺：水位锁在安全区间内，免疫干裂与涝淹的继续恶化。
 			field.moisture = clampf(
 				field.moisture,
-				WaterNetwork.FIELD_SAFE_MIN + 2.0,
-				WaterNetwork.FIELD_SAFE_MAX - 2.0
+				field_safe_min + 2.0,
+				field_safe_max - 2.0
 			)
 			field.splash_glow = maxf(field.splash_glow, 0.28)
 		else:
 			var supply := get_field_supply(field_id)
 			var fog_evap: float = sea_fog_evap_mult if sea_fog_active else 1.0
-			var evaporation: float = FIELD_EVAP_RATE * tide_evap_mult * fog_evap * (1.0 + field.fire / 100.0 * 1.6)
+			var evaporation: float = field_evap_rate * tide_evap_mult * fog_evap * (1.0 + field.fire / 100.0 * 1.6)
 			var moisture_delta: float = -evaporation
 			if supply > 0.0:
 				moisture_delta += (FIELD_POUR_BASE + supply * FIELD_POUR_PRESSURE) * tide_pour_mult
@@ -577,12 +636,12 @@ func _step_fields(delta: float) -> void:
 				# 湿雾抑火：明火不再蔓延，且在数秒内被水汽压灭。
 				field.fire = maxf(0.0, field.fire - sea_fog_fire_decay * delta)
 			else:
-				field.fire = minf(100.0, field.fire + (7.0 if field.moisture < FIELD_SAFE_MIN else 2.5) * delta)
+				field.fire = minf(100.0, field.fire + (7.0 if field.moisture < field_safe_min else 2.5) * delta)
 			field.maturity = maxf(0.0, field.maturity - FIELD_FIRE_DECAY * delta)
-		elif field.moisture >= FIELD_SAFE_MIN and field.moisture <= FIELD_SAFE_MAX:
+		elif field.moisture >= field_safe_min and field.moisture <= field_safe_max:
 			var growth_mult: float = SHIELD_GROWTH_MULT if rice_shield_timer > 0.0 else 1.0
 			field.maturity = minf(100.0, field.maturity + FIELD_GROW_RATE * growth_mult * delta)
-		elif field.moisture > FIELD_SAFE_MAX:
+		elif field.moisture > field_safe_max:
 			field.maturity = maxf(0.0, field.maturity - FIELD_FLOOD_DECAY * delta)
 		else:
 			field.maturity = maxf(0.0, field.maturity - FIELD_DRY_DECAY * delta)
@@ -639,14 +698,14 @@ func cast_living_water_order() -> bool:
 		return false
 	academy.charge = 0.0
 	academy.shortcut_pulse = 0.6
-	rice_shield_timer = GUARDIAN_SHIELD_DURATION
+	rice_shield_timer = guardian_shield_duration
 	for gate_id in gate_order:
 		var gate := get_gate(gate_id)
 		if gate == null or not gate.enabled:
 			continue
 		# 不再一键满压/满耐久：补 35% 水压，门体只做 12% 微修。
-		gate.pressure = minf(100.0, gate.pressure + GUARDIAN_PRESSURE_BONUS)
-		gate.durability = minf(gate.max_durability, gate.durability + gate.max_durability * GUARDIAN_REPAIR_RATIO)
+		gate.pressure = minf(100.0, gate.pressure + guardian_pressure_bonus)
+		gate.durability = minf(gate.max_durability, gate.durability + gate.max_durability * guardian_repair_ratio)
 		gate.culvert_glow = 1.0
 		gate.hit_flash = 0.0
 	for field_id in field_order:
@@ -760,8 +819,8 @@ func toggle_gate(gate_id: StringName) -> Dictionary:
 		"power": 0.0,
 	}
 
-	if gate.is_open and before >= SURGE_READY:
-		var tier: int = 3 if before >= FURY_READY else (2 if before >= TIER2_READY else 1)
+	if gate.is_open and before >= surge_thresholds[0]:
+		var tier: int = 3 if before >= surge_thresholds[2] else (2 if before >= surge_thresholds[1] else 1)
 		var is_fury: bool = tier == 3
 		var power: float = clampf((before - 24.0) / 76.0, 0.0, 1.0)
 		var drain: float = 0.0
@@ -965,9 +1024,9 @@ func get_culvert_edges() -> Array:
 func _compute_field_state(field: Field) -> StringName:
 	if field.fire > 0.0:
 		return &"fire"
-	if field.moisture < FIELD_SAFE_MIN:
+	if field.moisture < field_safe_min:
 		return &"dry"
-	if field.moisture > FIELD_SAFE_MAX:
+	if field.moisture > field_safe_max:
 		return &"flood"
 	return &"healthy"
 

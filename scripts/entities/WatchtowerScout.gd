@@ -98,7 +98,7 @@ class TowerMotionArt extends Node2D:
 
 func setup(p_network: WaterNetwork, config: Dictionary) -> void:
 	network = p_network
-	position = Vector2(float(config.get("x", 1080.0)), float(config.get("y", 160.0)))
+	position = Vector2(float(config.get("x", 1160.0)), float(config.get("y", 48.0)))
 	first_delay = maxf(1.0, float(config.get("first_delay", 12.5)))
 	cooldown_duration = maxf(2.0, float(config.get("cooldown", 16.0)))
 	warning_duration = maxf(0.5, float(config.get("warning_duration", 2.5)))
@@ -378,8 +378,8 @@ func _detect_fields(progress: float) -> void:
 func _inspect_field(field: WaterNetwork.Field) -> void:
 	var shielded: bool = network.rice_shield_timer > 0.0
 	var burning: bool = field.fire > 0.0
-	var dry: bool = field.moisture < WaterNetwork.FIELD_SAFE_MIN
-	var flooded: bool = field.moisture > WaterNetwork.FIELD_SAFE_MAX
+	var dry: bool = field.moisture < network.field_safe_min
+	var flooded: bool = field.moisture > network.field_safe_max
 	var passed: bool = shielded or (not burning and not dry and not flooded)
 
 	field.inspect_flash = 1.0

@@ -5,15 +5,17 @@ extends Node2D
 ## 水网数值全部在 WaterNetwork 中，视图不反向写模拟。
 
 const WATER_SHADER := preload("res://shaders/water_flow.gdshader")
-const TERRAIN_CONTOURS := preload("res://scripts/core/TerrainContours.gd")
+## 定版手调永昌堡周边写意地形：2200×1500 逻辑画布，单色白线（内建分层透明度），
+## 以一张静态纹理承担全部地形线稿，运行时 1 个 Sprite2D / 1 个 draw call。
+const TERRAIN_TEXTURE := preload("res://assets/terrain/yongchang_contours.svg")
+## SVG viewBox="-1100 -750 2200 1500"，原点即永昌堡中心。
+## 导入时可下调 svg/scale 控制显存；这里按纹理实际宽度自动反算世界尺寸。
+const TERRAIN_SOURCE_SIZE := Vector2(2200.0, 1500.0)
 
 ## 护城河静态堤岸比水面外扩的像素量；水面圆角 = 堤岸圆角 - 该值。
 const MOAT_BANK_GROW := 9.0
 const MOAT_GAP := 64.0
 const RIVER_HALF_WIDTH := 34.0
-## 等高线静态画布：以永昌堡为中心覆盖 2800×2000 世界像素，
-## 保证 21:9 超宽屏与 9:16 竖屏四边都落在画布内部，不出现矩形裁切边。
-const TERRAIN_SIZE := Vector2(2800.0, 2200.0)
 
 
 static func moat_corner_radius(moat_size: Vector2) -> float:
@@ -41,20 +43,17 @@ var _portrait: bool = false
 var _river_ew: float = 235.0
 var _river_ns: float = 155.0
 
-var _terrain_major := PackedVector2Array()
-var _terrain_minor := PackedVector2Array()
-var _terrain_ticks := PackedVector2Array()
-var _terrain_tufts := PackedVector2Array()
-var _terrain_tidal := PackedVector2Array()
-var _terrain_origin: Vector2 = Vector2.ZERO
-var _terrain_texture: ImageTexture = null
 var _terrain_sprite: Sprite2D = null
-var _terrain_baking: bool = false
-var _terrain_bake_generation: int = 0
-var _terrain_restart_queued: bool = false
-var _terrain_build_started_ms: int = 0
-var terrain_build_ms: int = 0
-var terrain_bake_ms: int = 0
+var _terrain_scale: float = 1.0
+var _terrain_base_scale: float = 1.0
+var _terrain_portrait_mult: float = 1.0
+var _terrain_offset: Vector2 = Vector2.ZERO
+var _terrain_day_color: Color = Color("#6E5E48")
+var _terrain_night_color: Color = Color("#587894")
+var _terrain_day_alpha: float = 0.95
+var _terrain_night_alpha: float = 0.65
+var _surge_range_ratios: Array[float] = [0.50, 0.75, 0.90]
+var terrain_ready: bool = false
 
 class StaticWorldArt extends Node2D:
 	var loader: LevelLoader = null
@@ -80,15 +79,6 @@ class BaseArt extends Node2D:
 	func _draw() -> void:
 		if loader != null:
 			loader._draw_base_layer(self)
-
-
-class TerrainBakeArt extends Node2D:
-	## 将缓存折线一次性画进固定尺寸的 SubViewport，之后运行时只采样 1 张地形贴图。
-	var loader: LevelLoader = null
-
-	func _draw() -> void:
-		if loader != null:
-			loader._draw_contours(self)
 
 
 class MoatArt extends Node2D:
@@ -207,12 +197,14 @@ func _ensure_art_layers() -> void:
 	_base_art.loader = self
 	_base_art.z_index = 0
 	add_child(_base_art)
-	# 全幅等高线贴图：单张 Sprite 常驻，位于纸底之上、城体/水体之下。
+	# 定版写意地形贴图：单张 Sprite 常驻，位于纸底之上、城体/水体之下。
+	# SVG 原点即永昌堡中心，局内按 fort_center + 配置偏移摆放。
 	_terrain_sprite = Sprite2D.new()
 	_terrain_sprite.name = "TerrainContours"
-	_terrain_sprite.centered = false
+	_terrain_sprite.centered = true
 	_terrain_sprite.z_index = 1
 	_terrain_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_terrain_sprite.texture = TERRAIN_TEXTURE
 	_terrain_sprite.visible = false
 	add_child(_terrain_sprite)
 	_moat_art = MoatArt.new()
@@ -270,6 +262,7 @@ func load_level(path: String) -> bool:
 		push_error("关卡 JSON 解析失败：%s" % path)
 		return false
 	level_data = parsed
+	_apply_layout_config()
 	network = WaterNetwork.new()
 	if not network.configure(level_data):
 		push_error("水网拓扑校验失败：%s" % network.last_error)
@@ -284,7 +277,8 @@ func load_level(path: String) -> bool:
 	_portrait = _detect_portrait()
 	_apply_river_lengths()
 	_rebuild_playfield_bounds()
-	_build_terrain_contours(_get_tower_position())
+	_ensure_art_layers()
+	_configure_terrain()
 	_clear_actors()
 	_hover_key = ""
 	_hovered = {}
@@ -294,7 +288,6 @@ func load_level(path: String) -> bool:
 	_build_night_ambience()
 	_static_world_texture = null
 	_request_static_world_bake()
-	_ensure_art_layers()
 	_refresh_all_layers()
 	return true
 
@@ -329,7 +322,7 @@ func set_night_preview(enabled: bool, night_config: Dictionary = {}) -> void:
 	else:
 		_clear_night_ambience()
 	_request_static_world_bake()
-	_request_terrain_bake()
+	_apply_terrain_theme()
 	_refresh_all_layers()
 
 
@@ -535,6 +528,7 @@ func set_orientation(value: bool) -> bool:
 		return false
 	_portrait = value
 	_apply_river_lengths()
+	_apply_terrain_transform()
 	_rebuild_playfield_bounds()
 	if network != null:
 		_build_water_surfaces()
@@ -543,14 +537,14 @@ func set_orientation(value: bool) -> bool:
 
 
 func _get_tower_position() -> Vector2:
-	var tower_position := Vector2(1080.0, 160.0)
+	var tower_position := Vector2(1160.0, 48.0)
 	var tower_value: Variant = level_data.get("watchtower", {})
 	if tower_value is Dictionary:
 		var tower_config: Dictionary = tower_value
 		if bool(tower_config.get("enabled", false)):
 			tower_position = Vector2(
-				float(tower_config.get("x", 1080.0)),
-				float(tower_config.get("y", 160.0))
+				float(tower_config.get("x", 1160.0)),
+				float(tower_config.get("y", 48.0))
 			)
 	return tower_position
 
@@ -602,9 +596,9 @@ func get_river_fade_start_distance(gate: WaterNetwork.Gate) -> float:
 
 
 func get_river_surge_distance(gate: WaterNetwork.Gate, tier: int, travel_start_offset: float = 18.0) -> float:
-	## 浪头从水门中心出发，按固定河道 50% / 75% / 90% 收束；
-	## 淡出区内仍在渐显的船由 WaterSurge 免疫，不会被刚露头就清屏。
-	var factor: float = 0.50 if tier <= 1 else (0.75 if tier == 2 else 0.90)
+	## 浪头从水门中心出发，按固定河道比例收束（全局默认 50% / 75% / 90%，
+	## game_config.json 可调）；淡出区内仍在渐显的船由 WaterSurge 免疫。
+	var factor: float = _surge_range_ratios[clampi(tier, 1, 3) - 1]
 	var to_moat: float = maxf(0.0, MOAT_GAP - travel_start_offset)
 	return to_moat + get_river_length_for_direction(gate.facing) * factor
 
@@ -1139,9 +1133,6 @@ func _draw_base_layer(canvas: CanvasItem) -> void:
 	# 也避免左侧裁剪边缘形成竖向接缝。
 	if not preview_mode:
 		canvas.draw_rect(background, Color("#101A28") if night else ThemePalette.PAPER)
-	# 地形贴图尚未就绪时，以缓存折线做过渡绘制；就绪后完全由单张地形贴图承担。
-	if _terrain_texture == null and (_terrain_sprite == null or _terrain_sprite.texture == null):
-		_draw_contours(canvas)
 	if _static_world_texture == null:
 		# 烘焙完成前的过渡帧：先画地坪，避免地面短暂空缺。
 		_draw_fort_ground(canvas, night)
@@ -1229,131 +1220,106 @@ func _draw_world_layer(canvas: CanvasItem) -> void:
 		_draw_towers(canvas)
 
 
-func _build_terrain_contours(tower_position: Vector2) -> void:
-	if network == null:
-		return
-	_terrain_origin = fort_rect.get_center() - TERRAIN_SIZE * 0.5
-	var build_started: int = Time.get_ticks_msec()
-	var data: Dictionary = TERRAIN_CONTOURS.build(
-		Rect2(_terrain_origin, TERRAIN_SIZE),
-		fort_rect,
-		tower_position
+func _apply_layout_config() -> void:
+	## 构图参数：全局 game_config.json 为底，单关 JSON 的 "layout" 显式字段覆盖。
+	var override := _config_dict(level_data.get("layout", {}))
+	landscape_river_ew = maxf(
+		60.0, float(override.get("landscape_river_ew", GameConfig.layout("landscape_river_ew", landscape_river_ew)))
 	)
-	terrain_build_ms = Time.get_ticks_msec() - build_started
-	_terrain_major = data.get("major", PackedVector2Array())
-	_terrain_minor = data.get("minor", PackedVector2Array())
-	_terrain_ticks = data.get("ticks", PackedVector2Array())
-	_terrain_tufts = data.get("tufts", PackedVector2Array())
-	_terrain_tidal = data.get("tidal", PackedVector2Array())
-	_request_terrain_bake()
-
-
-func _request_terrain_bake() -> void:
-	## 换关/换昼夜都重新烘焙一张同尺寸地形贴图；旧代次结果回来时直接丢弃。
-	_terrain_bake_generation += 1
-	_terrain_texture = null
-	if _terrain_sprite != null and _terrain_sprite.texture == null:
-		_terrain_sprite.visible = false
-	if _terrain_baking:
-		_terrain_restart_queued = true
-		return
-	call_deferred("_start_terrain_bake")
-
-
-func _start_terrain_bake() -> void:
-	if _terrain_texture != null or _terrain_baking or not is_inside_tree():
-		return
-	if DisplayServer.get_name() == "headless":
-		return
-	_terrain_baking = true
-	_terrain_build_started_ms = Time.get_ticks_msec()
-	var generation := _terrain_bake_generation
-	var viewport := SubViewport.new()
-	viewport.name = "TerrainBakeViewport"
-	viewport.size = Vector2i(int(TERRAIN_SIZE.x), int(TERRAIN_SIZE.y))
-	viewport.transparent_bg = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	viewport.disable_3d = true
-	add_child(viewport)
-	var art := TerrainBakeArt.new()
-	art.name = "TerrainArt"
-	art.loader = self
-	# 折线缓存使用世界坐标，烘焙节点整体平移后正好铺满 0..TERRAIN_SIZE。
-	art.position = -_terrain_origin
-	viewport.add_child(art)
-	RenderingServer.frame_post_draw.connect(
-		_on_terrain_bake_done.bind(viewport, generation),
-		CONNECT_ONE_SHOT
+	landscape_river_ns = maxf(
+		60.0, float(override.get("landscape_river_ns", GameConfig.layout("landscape_river_ns", landscape_river_ns)))
 	)
+	portrait_river_ew = maxf(
+		60.0, float(override.get("portrait_river_ew", GameConfig.layout("portrait_river_ew", portrait_river_ew)))
+	)
+	portrait_river_ns = maxf(
+		60.0, float(override.get("portrait_river_ns", GameConfig.layout("portrait_river_ns", portrait_river_ns)))
+	)
+	river_fade_length = maxf(
+		0.0, float(override.get("river_fade_length", GameConfig.layout("river_fade_length", river_fade_length)))
+	)
+	camera_padding = maxf(
+		0.0, float(override.get("camera_padding", GameConfig.layout("camera_padding", camera_padding)))
+	)
+	_surge_range_ratios = GameConfig.surge_range_ratios()
+	var water_override := _config_dict(level_data.get("water_network", {}))
+	var ratios: Variant = water_override.get("surge_range_ratios", null)
+	if ratios is Array:
+		var source: Array = ratios
+		for i in range(mini(source.size(), _surge_range_ratios.size())):
+			_surge_range_ratios[i] = clampf(float(source[i]), 0.05, 1.0)
 
 
-func _on_terrain_bake_done(viewport: SubViewport, generation: int) -> void:
-	_terrain_baking = false
-	if not is_instance_valid(viewport):
+func _configure_terrain() -> void:
+	## 定版写意底图：SVG 原点即永昌堡中心；这里只做配置缩放/偏移与昼夜着色。
+	if _terrain_sprite == null:
 		return
-	if generation != _terrain_bake_generation:
-		# 昼夜/关卡已再次切换，这张贴图的线色属于旧主题。
-		viewport.queue_free()
-		_terrain_restart_queued = false
-		call_deferred("_start_terrain_bake")
+	var override := _config_dict(level_data.get("terrain", {}))
+	_terrain_base_scale = clampf(
+		float(override.get("svg_scale", GameConfig.float_value("terrain", "svg_scale", 1.0))), 0.1, 8.0
+	)
+	_terrain_portrait_mult = clampf(
+		float(override.get("portrait_scale_mult", GameConfig.float_value("terrain", "portrait_scale_mult", 1.0))),
+		0.5, 4.0
+	)
+	_terrain_offset = Vector2(
+		float(override.get("svg_offset_x", GameConfig.float_value("terrain", "svg_offset_x", 0.0))),
+		float(override.get("svg_offset_y", GameConfig.float_value("terrain", "svg_offset_y", 0.0)))
+	)
+	_terrain_day_color = _color_or(
+		str(override.get("day_color", GameConfig.value("terrain", "day_color", "#6E5E48"))),
+		Color("#6E5E48")
+	)
+	_terrain_night_color = _color_or(
+		str(override.get("night_color", GameConfig.value("terrain", "night_color", "#587894"))),
+		Color("#587894")
+	)
+	_terrain_day_alpha = clampf(
+		float(override.get("day_alpha", GameConfig.float_value("terrain", "day_alpha", 0.95))), 0.0, 1.0
+	)
+	_terrain_night_alpha = clampf(
+		float(override.get("night_alpha", GameConfig.float_value("terrain", "night_alpha", 0.65))), 0.0, 1.0
+	)
+	_terrain_sprite.texture = TERRAIN_TEXTURE
+	_terrain_sprite.visible = true
+	_apply_terrain_transform()
+	terrain_ready = _terrain_sprite.texture != null
+	_apply_terrain_theme()
+
+
+func _apply_terrain_transform() -> void:
+	if _terrain_sprite == null or network == null:
 		return
-	var image := viewport.get_texture().get_image()
-	if image != null and not image.is_empty() and _terrain_sprite != null:
-		_terrain_texture = ImageTexture.create_from_image(image)
-		_terrain_sprite.texture = _terrain_texture
-		_terrain_sprite.position = _terrain_origin
-		_terrain_sprite.visible = true
-	terrain_bake_ms = Time.get_ticks_msec() - _terrain_build_started_ms
-	viewport.queue_free()
-	if _base_art != null:
-		# 地形贴图就绪后撤掉过渡帧里临时绘制的折线，避免叠色变深。
-		_base_art.queue_redraw()
-	if _terrain_restart_queued:
-		_terrain_restart_queued = false
-		call_deferred("_start_terrain_bake")
+	_terrain_scale = _terrain_base_scale * (_terrain_portrait_mult if _portrait else 1.0)
+	# 导入阶段可能为控显存下调 svg/scale；按实际纹理宽度反算，
+	# 保证 svg_scale=1.0 严格对应 SVG 原始 2200×1500 世界逻辑尺寸。
+	var import_scale: float = 1.0
+	if _terrain_sprite.texture != null:
+		var tex_size: Vector2 = _terrain_sprite.texture.get_size()
+		if tex_size.x > 0.0:
+			import_scale = tex_size.x / TERRAIN_SOURCE_SIZE.x
+	var pixel_scale: float = _terrain_scale / maxf(import_scale, 0.001)
+	_terrain_sprite.position = network.fort_center + _terrain_offset
+	_terrain_sprite.scale = Vector2(pixel_scale, pixel_scale)
 
 
-func _draw_contours(canvas: CanvasItem) -> void:
-	## 测绘古图等高线：粗计曲线 1.4px、细首曲线 0.7px，全部来自静态缓存。
-	## 河道不参与高度场，等高线因此在水下连续穿过，不会绕河形成矩形拐角。
+func _apply_terrain_theme() -> void:
+	if _terrain_sprite == null:
+		return
 	var night: bool = network != null and network.theme_mode == &"lantern_night"
-	var main_color := Color("#7A6A52")
-	main_color.a = 0.24
-	var minor_color := Color("#7A6A52")
-	minor_color.a = 0.11
-	if night:
-		# 夜间后处理与夜雾会整体压暗，线色 alpha 适当提高以保住 #4D6B82 的可读性。
-		main_color = Color("#4D6B82")
-		main_color.a = 0.40
-		minor_color = Color("#4D6B82")
-		minor_color.a = 0.17
-	if _terrain_major.is_empty() and _terrain_minor.is_empty():
-		return
-	if not _terrain_major.is_empty():
-		canvas.draw_multiline(_terrain_major, main_color, 1.4, true)
-	if not _terrain_minor.is_empty():
-		canvas.draw_multiline(_terrain_minor, minor_color, 0.7, true)
-	if not _terrain_tidal.is_empty():
-		canvas.draw_multiline(
-			_terrain_tidal,
-			Color(minor_color.r, minor_color.g, minor_color.b, minor_color.a * 0.86),
-			0.7,
-			true
-		)
-	if not _terrain_ticks.is_empty():
-		canvas.draw_multiline(
-			_terrain_ticks,
-			Color(main_color.r, main_color.g, main_color.b, main_color.a * 0.72),
-			0.9,
-			true
-		)
-	if not _terrain_tufts.is_empty():
-		canvas.draw_multiline(
-			_terrain_tufts,
-			Color(minor_color.r, minor_color.g, minor_color.b, minor_color.a * 0.94),
-			0.7,
-			true
-		)
+	var color: Color = _terrain_night_color if night else _terrain_day_color
+	color.a = _terrain_night_alpha if night else _terrain_day_alpha
+	_terrain_sprite.modulate = color
+
+
+func _color_or(raw: String, fallback: Color) -> Color:
+	if raw.is_empty():
+		return fallback
+	return Color(raw)
+
+
+func _config_dict(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 func _draw_moat_and_waves(canvas: CanvasItem) -> void:

@@ -4,7 +4,8 @@ extends Node2D
 ## 位移与碰撞判定由 GamePlay 驱动；本节点负责木刻卷浪外观、溅射水花与命中记录。
 ## 1 级涌流 / 2 级急流 / 3 级狂澜的破船规则在 EnemyBoat.resolve_surge() 中硬分化。
 
-const MAX_TIER3_HITS: int = 4
+## 三级狂澜最多击穿的船数；由 GameConfig.water_network.surge_max_pierce[2] 注入。
+var tier3_hit_limit: int = 4
 
 var gate_id: StringName = &""
 var direction: Vector2 = Vector2.RIGHT
@@ -54,6 +55,7 @@ func setup(gate: WaterNetwork.Gate, power: float, p_tier: int, p_max_distance: f
 	if p_max_distance > 0.0:
 		max_distance = p_max_distance
 	hit_count = 0
+	tier3_hit_limit = clampi(int(GameConfig.surge_max_pierce()[2]), 1, 99)
 	z_index = 26
 	if tier >= 2:
 		var glow := PulseGlow.new()
@@ -254,7 +256,7 @@ func can_hit(boat: EnemyBoat) -> bool:
 	# 仍在河道末端淡出区渐显的船不参与碰撞：狂澜不会把“刚露头”的船直接清屏。
 	if boat.entry_alpha < 0.98:
 		return false
-	if tier >= 3 and hit_count >= MAX_TIER3_HITS:
+	if tier >= 3 and hit_count >= tier3_hit_limit:
 		return false
 	var id: int = int(boat.get_instance_id())
 	if hit_ids.has(id):
@@ -265,7 +267,7 @@ func can_hit(boat: EnemyBoat) -> bool:
 func register_hit(boat: EnemyBoat) -> void:
 	hit_ids[int(boat.get_instance_id())] = true
 	hit_count += 1
-	if tier >= 3 and hit_count >= MAX_TIER3_HITS:
+	if tier >= 3 and hit_count >= tier3_hit_limit:
 		finished = true
 
 

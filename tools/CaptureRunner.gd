@@ -383,7 +383,7 @@ func _apply_action() -> void:
 				_game._on_spawn_requested(type, &"gate_east", false)
 				var tb: EnemyBoat = _game._boats.back()
 				var tdist: float = (tb.position - travel_gate.position).dot(travel_gate.facing)
-				print("TRAVEL ", type, " base=", snappedf(EnemyBoat.get_base_travel_time(type, false), 0.01),
+				print("TRAVEL ", type, " base=", snappedf(GameConfig.enemy_travel_time(type, false), 0.01),
 					" target=", snappedf(tb.target_travel_time, 0.01),
 					" speed=", snappedf(tb.speed, 0.1),
 					" dist=", snappedf(tdist, 0.1),
@@ -391,21 +391,21 @@ func _apply_action() -> void:
 			_game._on_spawn_requested(&"skiff", &"gate_east", true)
 			var rb: EnemyBoat = _game._boats.back()
 			var rdist: float = (rb.position - travel_gate.position).dot(travel_gate.facing)
-			print("TRAVEL raid base=", snappedf(EnemyBoat.get_base_travel_time(&"skiff", true), 0.01),
+			print("TRAVEL raid base=", snappedf(GameConfig.enemy_travel_time(&"skiff", true), 0.01),
 				" target=", snappedf(rb.target_travel_time, 0.01),
 				" speed=", snappedf(rb.speed, 0.1),
 				" dist=", snappedf(rdist, 0.1),
 				" eta=", snappedf(rdist / maxf(1.0, rb.speed), 0.01))
 		"terrain_cache":
-			# 验收：同一高度场第二次取样应命中静态缓存，不再重复 Marching Squares。
+			# 验收：定版写意地形已替换程序烘焙，只剩一张静态纹理与 1 个 Sprite2D。
 			var loader: LevelLoader = _game.level_loader
-			var cache_rect := Rect2(loader._terrain_origin, LevelLoader.TERRAIN_SIZE)
-			var cache_start: int = Time.get_ticks_usec()
-			var cached: Dictionary = TerrainContours.build(cache_rect, loader.fort_rect, loader._get_tower_position())
-			var cache_usec: int = Time.get_ticks_usec() - cache_start
-			print("TERRAIN_CACHE usec=", cache_usec,
-				" major=", (cached.get("major", PackedVector2Array()) as PackedVector2Array).size(),
-				" minor=", (cached.get("minor", PackedVector2Array()) as PackedVector2Array).size())
+			var tex: Texture2D = loader._terrain_sprite.texture if loader._terrain_sprite != null else null
+			var size := tex.get_size() if tex != null else Vector2.ZERO
+			print("TERRAIN_SVG ready=", loader.terrain_ready,
+				" tex=", size,
+				" scale=", snappedf(loader._terrain_scale, 0.001),
+				" offset=", loader._terrain_offset,
+				" modulate=", loader._terrain_sprite.modulate if loader._terrain_sprite != null else Color.TRANSPARENT)
 			_game.hud._clear_intro()
 		"night_boat":
 			# 验收用：中元夜雾中放两艘静止敌船，一艘在提灯内、一艘在灯外。
@@ -629,10 +629,9 @@ func _report() -> void:
 	if _game == null:
 		return
 	print("BAKE static=", _game.level_loader._static_world_texture != null,
-		" terrain=", _game.level_loader._terrain_texture != null,
-		" terrain_baking=", _game.level_loader._terrain_baking,
-		" terrain_build_ms=", _game.level_loader.terrain_build_ms,
-		" terrain_bake_ms=", _game.level_loader.terrain_bake_ms,
+		" terrain=", _game.level_loader.terrain_ready,
+		" terrain_tex=", _game.level_loader._terrain_sprite.texture.get_size() if _game.level_loader._terrain_sprite != null and _game.level_loader._terrain_sprite.texture != null else Vector2.ZERO,
+		" terrain_scale=", snappedf(_game.level_loader._terrain_scale, 0.001),
 		" academy=", _game.level_loader.academy_view._static_texture != null if _game.level_loader.academy_view != null else false,
 		" fields=", _game.level_loader.field_views.size(),
 		" valves=", _game.level_loader.valve_views.size())
@@ -652,8 +651,8 @@ func _report() -> void:
 		" debug=", _game.get_node("Debug").layer)
 	print("NODES labels=", labels != null, " modal_root=", _game.get_node_or_null("Modals/ModalRoot") != null, " debug=", debug != null)
 	if _game.network != null:
-		print("TUNING fill_rate=", snappedf(WaterNetwork.PRESSURE_FILL_RATE, 0.1),
-			" tier3_hits=", WaterSurge.MAX_TIER3_HITS)
+		print("TUNING fill_rate=", snappedf(_game.network.pressure_fill_rate, 0.1),
+			" tier3_hits=", GameConfig.surge_max_pierce()[2])
 		for gate_id in _game.network.gate_order:
 			var edge_gate = _game.network.get_gate(gate_id)
 			if edge_gate != null and edge_gate.enabled:

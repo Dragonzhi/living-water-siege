@@ -265,8 +265,8 @@ func _draw_base_baked(canvas: CanvasItem, maturity_override: float = 0.52) -> vo
 	if field == null:
 		return
 	var size := field.rect.size
-	var dry := field.moisture < WaterNetwork.FIELD_SAFE_MIN
-	var flooded := field.moisture > WaterNetwork.FIELD_SAFE_MAX
+	var dry := field.moisture < network.field_safe_min
+	var flooded := field.moisture > network.field_safe_max
 	var maturity := maturity_override
 
 	var bund_top := ThemePalette.SOIL_DARK
@@ -309,8 +309,8 @@ func _draw_motion(canvas: CanvasItem) -> void:
 	if field == null:
 		return
 	var size := field.rect.size
-	var dry := field.moisture < WaterNetwork.FIELD_SAFE_MIN
-	var flooded := field.moisture > WaterNetwork.FIELD_SAFE_MAX
+	var dry := field.moisture < network.field_safe_min
+	var flooded := field.moisture > network.field_safe_max
 	var burning := field.fire > 0.0
 	var maturity := clampf(field.maturity / 100.0, 0.0, 1.0)
 	var inner := Rect2(7.0, 7.0, size.x - 14.0, size.y - 14.0)

@@ -510,7 +510,13 @@ func _on_spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: b
 	var spec: Dictionary = spec_value
 	var boat_half_width: float = maxf(8.0, float(spec.get("width", 13.0)) * 0.5)
 	var lane_limit: float = maxf(0.0, LevelLoader.RIVER_HALF_WIDTH - boat_half_width - 3.0)
-	var base_time: float = EnemyBoat.get_base_travel_time(enemy_type, is_raid)
+	var enemy_override: Dictionary = {}
+	if level_loader != null:
+		# 统一安全读取：缺键时 get() 返回空字典，不能再用 [] 二次索引。
+		var enemy_value: Variant = level_loader.level_data.get("enemies", {})
+		if enemy_value is Dictionary:
+			enemy_override = enemy_value
+	var base_time: float = GameConfig.enemy_travel_time(enemy_type, is_raid, enemy_override)
 	var travel_time: float = base_time / _boat_speed_factor()
 	boat.setup(
 		enemy_type,
@@ -758,7 +764,7 @@ func _step_surges(delta: float) -> void:
 				continue
 			surge.register_hit(boat)
 			var result := boat.resolve_surge(surge.tier, surge.knockback)
-			if surge.tier >= 3 and surge.hit_count >= WaterSurge.MAX_TIER3_HITS:
+			if surge.tier >= 3 and surge.hit_count >= surge.tier3_hit_limit:
 				surge.finished = true
 			fx.spawn_water_splash(boat.position, surge.tier >= 3)
 			if result.sunk:
@@ -1074,7 +1080,9 @@ func get_debug_counts() -> Dictionary:
 
 
 func restart_level() -> void:
-	## Backspace 键与 HUD 按钮共用此入口。
+	## Backspace 与 HUD 按钮共用此入口：先热重载 data/game_config.json，
+	## 再重开场景，让构图/地形/船速等全局参数立即生效。
+	GameConfig.reload()
 	## 旧实现从 _unhandled_input / Button.pressed 同步 reload_current_scene，
 	## 会在信号分发过程中释放当前场景，随后同一帧内的 HUD、输入和 await 协程
 	## 仍访问旧节点，触发 "previously freed" / "Invalid call"。
