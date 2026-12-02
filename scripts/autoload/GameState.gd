@@ -13,7 +13,7 @@ var settings: Dictionary = {
 	"muted": false,
 	"reduced_motion": false,
 	"fullscreen": false,
-	"key_hint_mode": "auto",
+	"key_hint_mode": "hover",
 }
 var last_error: String = ""
 
@@ -64,6 +64,9 @@ func load_profile() -> bool:
 			settings[key] = stored_settings[key]
 	if not unlocked_levels.has("level_01"):
 		unlocked_levels.push_front("level_01")
+	if str(settings.get("key_hint_mode", "hover")) == "auto":
+		# 三态开关上线：旧档的「跟随关卡」归并为「悬停显示」。
+		settings["key_hint_mode"] = "hover"
 	return true
 
 

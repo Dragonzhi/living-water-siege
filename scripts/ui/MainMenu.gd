@@ -85,6 +85,14 @@ var _chapter_grid: GridContainer = null
 var _workshop_text: TextEdit = null
 var _workshop_status: Label = null
 var _workshop_source: String = ""
+var _key_hint_buttons: Array[Button] = []
+var _lore_tabs: Array[Button] = []
+var _lore_badge: Label = null
+var _lore_era: Label = null
+var _lore_title: Label = null
+var _lore_text: Label = null
+var _lore_items: Array[Dictionary] = []
+var _lore_index: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -348,7 +356,7 @@ func _build_top_right() -> void:
 	_theme_button.name = "ThemeToggle"
 	_theme_button.focus_mode = Control.FOCUS_ALL
 	_theme_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_theme_button.custom_minimum_size = Vector2(36.0, 36.0) if not _portrait else Vector2(56.0, 56.0)
+	_theme_button.custom_minimum_size = Vector2(38.0, 38.0) if not _portrait else Vector2(56.0, 56.0)
 	_theme_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_theme_button.expand_icon = true
 	_theme_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -370,7 +378,7 @@ func _build_top_right() -> void:
 	_mute_button.name = "MuteButton"
 	_mute_button.focus_mode = Control.FOCUS_ALL
 	_mute_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_mute_button.custom_minimum_size = Vector2(36.0, 36.0) if not _portrait else Vector2(56.0, 56.0)
+	_mute_button.custom_minimum_size = Vector2(38.0, 38.0) if not _portrait else Vector2(56.0, 56.0)
 	_mute_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_mute_button.expand_icon = true
 	_mute_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -422,16 +430,22 @@ func _build_left_column() -> void:
 		_on_endless_pressed,
 	]
 	for i in range(texts.size()):
-		if i > 0:
-			var divider := ColorRect.new()
-			divider.name = "EntryDivider%d" % i
-			divider.color = _divider_color()
-			divider.custom_minimum_size = Vector2(0.0, 1.0)
-			divider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_entry_list.add_child(divider)
+		var divider := ColorRect.new()
+		divider.name = "EntryDivider%d" % i
+		divider.color = UiDesign.hairline(_night_mode)
+		divider.custom_minimum_size = Vector2(0.0, 1.0)
+		divider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_entry_list.add_child(divider)
 		var button := _make_entry_button(i, texts[i], sub_texts[i], callbacks[i])
 		_entry_list.add_child(button)
+	var tail_rule := ColorRect.new()
+	tail_rule.name = "EntryDividerTail"
+	tail_rule.color = UiDesign.hairline(_night_mode)
+	tail_rule.custom_minimum_size = Vector2(0.0, 1.0)
+	tail_rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tail_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_entry_list.add_child(tail_rule)
 
 	var spacer := _spacer(0.0)
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -448,13 +462,13 @@ func _build_left_column() -> void:
 	_add_utility_separator()
 	_add_utility_button("风物志", _on_lore_pressed, "util_lore")
 
-	# 赛事合规：桌面端提供明确的正常退出入口；Web 端不创建该按钮。
+	# 赛事合规：桌面端把退出入口并入同一条底栏；Web 端不创建该按钮。
 	if not OS.has_feature("web"):
-		_left_column.add_child(_spacer(5.0))
+		_add_utility_separator()
 		_quit_button = _make_utility_button("退出游戏", _on_quit_pressed, "quit_game")
 		_quit_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		_quit_button.tooltip_text = "保存进度并退出到桌面"
-		_left_column.add_child(_quit_button)
+		_utility_row.add_child(_quit_button)
 		_focus_widgets["quit_game"] = _quit_button
 
 	_status_label = _label("", META_FONT, _accent_color(), false)
@@ -462,7 +476,7 @@ func _build_left_column() -> void:
 	_status_label.visible = false
 	_left_column.add_child(_status_label)
 
-	_left_column.add_child(_spacer(8.0))
+	_left_column.add_child(_spacer(7.0))
 	_footer_label = _label(
 		"v1.0",
 		META_FONT if not _portrait else 28,
@@ -470,6 +484,7 @@ func _build_left_column() -> void:
 		false
 	)
 	_footer_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_footer_label.modulate = Color(1.0, 1.0, 1.0, 0.72)
 	_left_column.add_child(_footer_label)
 
 
@@ -545,12 +560,29 @@ func _build_seal() -> Control:
 	style.bg_color = _cinnabar_deep()
 	style.border_color = _cinnabar()
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(5)
+	style.set_corner_radius_all(2)
 	style.content_margin_left = 3.0
 	style.content_margin_right = 3.0
 	style.content_margin_top = 3.0
 	style.content_margin_bottom = 3.0
 	seal.add_theme_stylebox_override("panel", style)
+
+	var frame_margin := MarginContainer.new()
+	frame_margin.add_theme_constant_override("margin_left", 4)
+	frame_margin.add_theme_constant_override("margin_right", 4)
+	frame_margin.add_theme_constant_override("margin_top", 4)
+	frame_margin.add_theme_constant_override("margin_bottom", 4)
+	frame_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seal.add_child(frame_margin)
+	var frame := Panel.new()
+	var frame_style := StyleBoxFlat.new()
+	frame_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	frame_style.border_color = Color(1.0, 0.976, 0.953, 0.38)
+	frame_style.set_border_width_all(1)
+	frame_style.set_corner_radius_all(0)
+	frame.add_theme_stylebox_override("panel", frame_style)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_margin.add_child(frame)
 
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -583,7 +615,8 @@ func _make_entry_button(index: int, text: String, sub_text: String, callback: Ca
 	button.add_theme_stylebox_override("normal", _entry_style(false, primary))
 	button.add_theme_stylebox_override("hover", _entry_style(true, primary))
 	button.add_theme_stylebox_override("pressed", _entry_style(true, primary))
-	button.add_theme_stylebox_override("focus", _focus_style(6.0, 2.0))
+	# 键盘焦点由左侧朱砂竖标与淡底晕表达，不再额外套矩形红框。
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.pressed.connect(callback)
 	button.mouse_entered.connect(_on_entry_hover.bind(button, true))
 	button.mouse_exited.connect(_on_entry_hover.bind(button, false))
@@ -606,14 +639,15 @@ func _make_entry_button(index: int, text: String, sub_text: String, callback: Ca
 	button.add_child(content)
 
 	var accent := ColorRect.new()
+	accent.name = "AccentBar"
 	accent.anchor_top = 0.5
 	accent.anchor_bottom = 0.5
 	accent.offset_left = 0.0
-	accent.offset_right = 3.0
-	accent.offset_top = -13.0
-	accent.offset_bottom = 13.0
-	accent.color = _accent_color()
-	accent.modulate.a = 0.55 if primary else 0.0
+	accent.offset_right = 2.0
+	accent.offset_top = -12.0
+	accent.offset_bottom = 12.0
+	accent.color = _cinnabar()
+	accent.modulate.a = 0.34 if primary else 0.0
 	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(accent)
 	button.set_meta("accent", accent)
@@ -672,9 +706,9 @@ func _set_entry_active(button: Button, active: bool) -> void:
 	var primary: bool = bool(button.get_meta("primary", false))
 	var tween := button.create_tween()
 	tween.set_trans(Tween.TRANS_SINE)
-	tween.tween_property(content, "offset_left", base_left + (4.0 if active else 0.0), 0.16)
+	tween.tween_property(content, "offset_left", base_left + (6.0 if active else 0.0), 0.16)
 	if accent != null:
-		var target := 1.0 if active else (0.55 if primary else 0.0)
+		var target := 1.0 if active else (0.34 if primary else 0.0)
 		tween.parallel().tween_property(accent, "modulate:a", target, 0.16)
 	var sub_label := button.get_meta("entry_sub_label", null) as Label
 	if index_label != null:
@@ -716,6 +750,7 @@ func _on_quit_pressed() -> void:
 func _add_utility_separator() -> void:
 	var dot := _label("·", UTILITY_FONT, _soft_color(), false)
 	dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dot.modulate = Color(1.0, 1.0, 1.0, 0.54)
 	_utility_row.add_child(dot)
 
 
@@ -733,29 +768,7 @@ func _refresh_theme_button() -> void:
 
 
 func _theme_toggle_style(hover: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = _surface_color()
-	if _night_mode:
-		# 深靛微透底 + 暖金细描边；悬停时提亮为浅金。
-		style.border_color = Color("#FFD08A") if hover else Color(
-			ACCENT_NIGHT.r, ACCENT_NIGHT.g, ACCENT_NIGHT.b, 0.82
-		)
-		if hover:
-			style.bg_color = Color(0.110, 0.160, 0.230, 0.98)
-	else:
-		# 浅宣纸微透底 + 深墨细描边；悬停时描边转为朱砂。
-		style.border_color = _accent_color() if hover else Color(
-			INK_DAY.r, INK_DAY.g, INK_DAY.b, 0.62
-		)
-		if hover:
-			style.bg_color = Color(0.973, 0.953, 0.914, 0.98)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(999)
-	style.content_margin_left = 3.0
-	style.content_margin_right = 3.0
-	style.content_margin_top = 3.0
-	style.content_margin_bottom = 3.0
-	return style
+	return UiDesign.round_button_style(_night_mode, hover)
 
 
 func _on_theme_toggle_pressed() -> void:
@@ -803,14 +816,7 @@ func _wire_focus_neighbors() -> void:
 			utils[i].focus_neighbor_right = utils[(i + 1) % utils.size()].get_path()
 			if not _entry_buttons.is_empty():
 				utils[i].focus_neighbor_top = _entry_buttons[_entry_buttons.size() - 1].get_path()
-			if _quit_button != null:
-				utils[i].focus_neighbor_bottom = _quit_button.get_path()
-		if _quit_button != null:
-			# 退出键单独一行：上回工具链接，下回第一入口，避免焦点掉出界面。
-			if not utils.is_empty():
-				_quit_button.focus_neighbor_top = utils[0].get_path()
-			if not _entry_buttons.is_empty():
-				_quit_button.focus_neighbor_bottom = _entry_buttons[0].get_path()
+				utils[i].focus_neighbor_bottom = _entry_buttons[0].get_path()
 	if _theme_button != null and _mute_button != null:
 		# 右上两键左右闭环，向下回到第一入口。
 		_theme_button.focus_neighbor_left = _mute_button.get_path()
@@ -1053,22 +1059,29 @@ func _build_modals() -> void:
 		_modal_root.remove_child(child)
 		child.queue_free()
 	_modals.clear()
+	_key_hint_buttons.clear()
+	_lore_tabs.clear()
+	_lore_items.clear()
+	_lore_badge = null
+	_lore_era = null
+	_lore_title = null
+	_lore_text = null
 	_modal_tween = null
 	var width := minf(size.x - 36.0, 900.0)
 	var compact := size.y > size.x * 1.05
 	if compact:
 		width = minf(size.x - 30.0, 1180.0)
-	_build_chapter_modal(width, minf(size.y - 60.0, 2060.0 if compact else 530.0))
-	_build_endless_modal(width, minf(size.y - 60.0, 560.0 if compact else 330.0))
+	_build_chapter_modal(width, minf(size.y - 60.0, 2060.0 if compact else 380.0))
+	_build_endless_modal(width, minf(size.y - 60.0, 560.0 if compact else 300.0))
 	_build_workshop_modal(width, minf(size.y - 60.0, 1240.0 if compact else 530.0))
-	_build_keys_modal(width, minf(size.y - 60.0, 1060.0 if compact else 440.0))
+	_build_keys_modal(width, minf(size.y - 60.0, 820.0 if compact else 370.0))
 	_build_lore_modal(
-		minf(width, 720.0 if not compact else 1120.0),
-		minf(size.y - 60.0, 840.0 if compact else 380.0)
+		minf(width, 760.0 if not compact else 1120.0),
+		minf(size.y - 60.0, 760.0 if compact else 300.0)
 	)
 
 
-func _create_modal(key: String, title: String, seal: String, width: float, height: float) -> VBoxContainer:
+func _create_modal(key: String, title: String, width: float, height: float) -> VBoxContainer:
 	var backdrop := Control.new()
 	backdrop.name = key
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1080,7 +1093,7 @@ func _create_modal(key: String, title: String, seal: String, width: float, heigh
 	_modal_root.add_child(backdrop)
 
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.035, 0.06, 0.42 if not _night_mode else 0.66)
+	shade.color = UiDesign.scrim(_night_mode)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.add_child(shade)
@@ -1090,32 +1103,24 @@ func _create_modal(key: String, title: String, seal: String, width: float, heigh
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.add_child(center)
 
-	var panel := PanelContainer.new()
+	# 古籍雕版画页：2px 锐角 + 1px 淡墨外框 + 内缩 4px 内版框。
+	var panel := UiDesign.make_folio(_night_mode, _s(20.0), _s(18.0))
 	panel.custom_minimum_size = Vector2(width, height)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _modal_style())
 	center.add_child(panel)
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", int(_s(22.0)))
-	margin.add_theme_constant_override("margin_right", int(_s(22.0)))
-	margin.add_theme_constant_override("margin_top", int(_s(18.0)))
-	margin.add_theme_constant_override("margin_bottom", int(_s(18.0)))
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(margin)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(column)
+	var column: VBoxContainer = panel.get_meta("folio_body") as VBoxContainer
+	column.add_theme_constant_override("separation", int(_s(10.0)))
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0.0, maxf(_s(140.0), height - _s(92.0)))
+	scroll.custom_minimum_size = Vector2(0.0, maxf(_s(140.0), height - _s(112.0)))
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.focus_mode = Control.FOCUS_NONE
 	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	UiDesign.style_scrollbar(scroll.get_v_scroll_bar(), _night_mode)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 12)
+	body.add_theme_constant_override("separation", int(_s(12.0)))
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# 先登记弹窗字典，_build_modal_header 才能把「关闭」按钮登记为首个焦点。
 	_modals[key] = {
@@ -1126,30 +1131,27 @@ func _create_modal(key: String, title: String, seal: String, width: float, heigh
 		"first": null,
 		"close": null,
 	}
-	column.add_child(_build_modal_header(title, seal, key))
+	column.add_child(_build_modal_header(title, key))
 	column.add_child(scroll)
 	scroll.add_child(body)
 	return body
 
 
-func _build_modal_header(title: String, seal_text: String, key: String) -> Control:
+func _build_modal_header(title: String, key: String) -> Control:
+	var wrapper := VBoxContainer.new()
+	wrapper.add_theme_constant_override("separation", int(_s(12.0)))
+	wrapper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 12)
+	header.add_theme_constant_override("separation", int(_s(12.0)))
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var seal := PanelContainer.new()
-	seal.custom_minimum_size = Vector2(_s(34.0), _s(34.0))
-	seal.add_theme_stylebox_override("panel", _seal_style())
-	var seal_label := _label(seal_text, _fs(16), ThemePalette.PAPER_LIGHT, true)
-	seal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	seal_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	seal.add_child(seal_label)
-	header.add_child(seal)
+	wrapper.add_child(header)
 	var title_col := VBoxContainer.new()
-	title_col.add_theme_constant_override("separation", 1)
+	title_col.add_theme_constant_override("separation", 2)
 	title_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(title_col)
-	title_col.add_child(_label(title, _fs(22), _ink_color(), true))
-	title_col.add_child(_label(_modal_subtitle(key), _fs(11), _soft_color(), false))
+	var eyebrow := _label(_modal_subtitle(key), _fs(10), _accent_color(), false)
+	title_col.add_child(eyebrow)
+	title_col.add_child(_label(title, _fs(21), _ink_color(), true))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1160,85 +1162,102 @@ func _build_modal_header(title: String, seal_text: String, key: String) -> Contr
 	close.custom_minimum_size = Vector2(_s(34.0), _s(34.0))
 	close.focus_mode = Control.FOCUS_ALL
 	close.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	close.add_theme_font_size_override("font_size", _fs(22))
-	close.add_theme_color_override("font_color", _soft_color())
+	close.add_theme_font_size_override("font_size", _fs(20))
+	close.add_theme_color_override("font_color", _ink_color())
 	close.add_theme_color_override("font_hover_color", _accent_color())
-	close.add_theme_color_override("font_focus_color", _accent_color())
-	close.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	close.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
-	close.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
-	close.add_theme_stylebox_override("focus", _focus_style(999.0, 1.5))
+	close.add_theme_color_override("font_focus_color", _ink_color())
+	close.add_theme_stylebox_override("normal", UiDesign.round_button_style(_night_mode, false))
+	close.add_theme_stylebox_override("hover", UiDesign.round_button_style(_night_mode, true))
+	close.add_theme_stylebox_override("pressed", UiDesign.round_button_style(_night_mode, true))
+	close.add_theme_stylebox_override("focus", UiDesign.focus_style(_night_mode, 999.0, 1.0, 0.0))
 	close.set_meta("focus_id", "modal_close")
 	close.pressed.connect(_close_modal)
 	header.add_child(close)
+	wrapper.add_child(UiDesign.rule(_night_mode))
 	if _modals.has(key):
 		_modals[key]["first"] = close
 		_modals[key]["close"] = close
-	return header
+	return wrapper
 
 
 func _modal_subtitle(key: String) -> String:
 	match key:
 		"chapters":
-			return "全六章开放直选 · 点击即刻启程"
+			return "永昌堡抗倭纪事 · 六章直选"
 		"endless":
-			return "全机制轮转试炼 · 看你能守住几潮风雨"
+			return "潮汐轮转 · 看你能守住几潮风雨"
 		"workshop":
 			return "开源数据驱动拓扑 · JSON 导入与导出"
 		"keys":
-			return "单手左手快捷操控 · 右手从容提灯点闸"
+			return "军情摘要 · 键位与水网要诀"
 		"lore":
-			return "永昌堡与龙湾汤和信俗 · 水网里的守望"
+			return "浙南抗倭水城考 · 三则风物"
 		_:
 			return ""
 
 
 func _build_chapter_modal(width: float, height: float) -> void:
-	var body := _create_modal("chapters", "选择章节", "章", width, height)
+	width = minf(width, 760.0) if not _portrait else width
+	var body := _create_modal("chapters", "选择章节", width, height)
+	# 3×2 书页格：1px 细线由底衬透出，格内不再套灰底卡片。
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _chapter_frame_style())
+	body.add_child(frame)
 	var grid := GridContainer.new()
-	grid.columns = 1 if _portrait else 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.columns = 1 if _portrait else 3
+	grid.add_theme_constant_override("h_separation", 1)
+	grid.add_theme_constant_override("v_separation", 1)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(grid)
+	frame.add_child(grid)
 	_chapter_grid = grid
 	var story := LevelCatalog.story_levels()
 	var first_card: Control = null
-	for entry in story:
-		var card := _make_chapter_card(entry)
+	for index in range(story.size()):
+		var card := _make_chapter_card(story[index], index)
 		grid.add_child(card)
 		if first_card == null:
 			first_card = card
 	if first_card != null and _modals.has("chapters"):
 		_modals["chapters"]["first"] = first_card
-	var hint := _label("第一章标「推荐启程」；已通关章节盖朱砂「已守」小印。", 11, _soft_color(), false)
+	var hint := _label("点击章节即刻启程 · 「已守」为通关印记 · 当前进度以朱砂左标标示", _fs(10), _soft_color(), false)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
 
 
-func _make_chapter_card(entry: Dictionary) -> Button:
+func _make_chapter_card(entry: Dictionary, index: int) -> Button:
 	var level_id := str(entry.get("id", ""))
+	var unlocked := GameState.is_unlocked(level_id)
+	var completed := GameState.is_completed(level_id)
+	var current := GameState.current_level_id == level_id and not completed
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(0.0, _s(114.0))
+	button.custom_minimum_size = Vector2(0.0, _s(112.0))
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.focus_mode = Control.FOCUS_ALL
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_stylebox_override("normal", _chapter_style(false))
-	button.add_theme_stylebox_override("hover", _chapter_style(true))
-	button.add_theme_stylebox_override("pressed", _chapter_style(true))
-	button.add_theme_stylebox_override("focus", _focus_style(6.0, 2.0))
-	button.pressed.connect(_start_entry.bind(entry))
+	button.focus_mode = Control.FOCUS_ALL if unlocked else Control.FOCUS_NONE
+	button.disabled = not unlocked
+	button.mouse_default_cursor_shape = (
+		Control.CURSOR_POINTING_HAND if unlocked else Control.CURSOR_ARROW
+	)
+	button.add_theme_stylebox_override("normal", _chapter_cell_style(false, false))
+	button.add_theme_stylebox_override("hover", _chapter_cell_style(true, false))
+	button.add_theme_stylebox_override("pressed", _chapter_cell_style(false, true))
+	button.add_theme_stylebox_override("disabled", _chapter_cell_style(false, false))
+	button.add_theme_stylebox_override("focus", UiDesign.focus_bar_style(_night_mode, 2.0))
+	if unlocked:
+		button.pressed.connect(_start_entry.bind(entry))
+	else:
+		button.tooltip_text = "尚未解锁"
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", int(_s(12.0)))
 	margin.add_theme_constant_override("margin_right", int(_s(12.0)))
-	margin.add_theme_constant_override("margin_top", int(_s(9.0)))
-	margin.add_theme_constant_override("margin_bottom", int(_s(9.0)))
+	margin.add_theme_constant_override("margin_top", int(_s(10.0)))
+	margin.add_theme_constant_override("margin_bottom", int(_s(10.0)))
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(margin)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", int(_s(3.0)))
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(col)
 	var top := HBoxContainer.new()
@@ -1246,30 +1265,39 @@ func _make_chapter_card(entry: Dictionary) -> Button:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(top)
 	var chapter := _label(
-		"%s · %s" % [str(entry.get("chapter", "")), _theme_text(entry)],
-		_fs(10),
-		_soft_color(),
+		"CH %02d · %s" % [index + 1, str(entry.get("chapter", ""))],
+		_fs(9),
+		UiDesign.muted(_night_mode),
 		false,
 		true
 	)
 	chapter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(chapter)
-	if level_id == "level_01":
-		top.add_child(_tag("推荐启程", _accent_color()))
-	if GameState.is_completed(level_id):
+	if completed:
 		top.add_child(_seal_tag("已守"))
-	var name_label := _label(str(entry.get("name", "未命名")), _fs(18), _ink_color(), true)
+	elif current:
+		top.add_child(_tag("当前", UiDesign.teal(_night_mode)))
+	elif not unlocked:
+		top.add_child(_tag("未解锁", UiDesign.muted(_night_mode)))
+	var title_color := _ink_color() if unlocked else UiDesign.muted(_night_mode)
+	var name_label := _label(str(entry.get("name", "未命名")), _fs(17), title_color, true)
 	col.add_child(name_label)
-	var desc := _label(str(entry.get("blurb", "")), _fs(12), _soft_color(), false)
+	var desc := _label(
+		str(entry.get("blurb", "")),
+		_fs(11),
+		_soft_color() if unlocked else UiDesign.muted(_night_mode),
+		false
+	)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(0.0, _s(38.0))
+	desc.custom_minimum_size = Vector2(0.0, _s(34.0))
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(desc)
 	return button
 
 
 func _build_endless_modal(width: float, height: float) -> void:
-	var body := _create_modal("endless", "无尽守望", "潮", width, height)
+	width = minf(width, 680.0) if not _portrait else width
+	var body := _create_modal("endless", "无尽守望", width, height)
 	body.add_child(_body_text("四门全开、暗渠互通。每当敌军士气溃散，下一潮便来得更凶；海雾、夜守与涨落潮随机轮转。", 12))
 	var list := _label(
 		"· 波次无限，敌军强度与速度逐潮攀升\n· 第 6 潮起，海雾与晴空交替；雾中火箭难燃\n· 记录守城波次、击沉数与稻浪熟度，写入无尽榜",
@@ -1278,18 +1306,20 @@ func _build_endless_modal(width: float, height: float) -> void:
 		false
 	)
 	list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	list.add_theme_constant_override("line_spacing", int(_s(4.0)))
 	body.add_child(list)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(spacer)
+	body.add_child(UiDesign.rule(_night_mode))
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_END
-	actions.add_theme_constant_override("separation", 10)
+	actions.add_theme_constant_override("separation", int(_s(10.0)))
 	body.add_child(actions)
-	var cancel := _modal_button("暂缓", false)
+	var cancel := UiDesign.make_tier_button(_night_mode, "暂缓", "secondary", _fs(12), _s(34.0))
 	cancel.pressed.connect(_close_modal)
 	actions.add_child(cancel)
-	var go := _modal_button("即刻迎潮", true)
+	var go := UiDesign.make_tier_button(_night_mode, "即刻迎潮", "primary", _fs(12), _s(34.0))
 	go.pressed.connect(_on_endless_confirm)
 	actions.add_child(go)
 	if _modals.has("endless"):
@@ -1297,7 +1327,7 @@ func _build_endless_modal(width: float, height: float) -> void:
 
 
 func _build_workshop_modal(width: float, height: float) -> void:
-	var body := _create_modal("workshop", "水网共创", "构", width, height)
+	var body := _create_modal("workshop", "水网共创", width, height)
 	body.add_child(_body_text("粘贴或导入关卡 JSON，校验水网拓扑后即可试玩；导出配置可分享给其他守望者。", 12))
 	_workshop_text = TextEdit.new()
 	_workshop_text.custom_minimum_size = Vector2(0.0, _s(286.0))
@@ -1313,24 +1343,26 @@ func _build_workshop_modal(width: float, height: float) -> void:
 	_workshop_text.add_theme_stylebox_override("focus", _code_style(true))
 	_workshop_text.text = _workshop_source if _workshop_source != "" else _workshop_example()
 	_workshop_text.text_changed.connect(_on_workshop_text_changed)
+	UiDesign.style_scrollbar(_workshop_text.get_v_scroll_bar(), _night_mode)
 	body.add_child(_workshop_text)
 	_workshop_status = _label("", _fs(11), _soft_color(), false)
 	_workshop_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_workshop_status)
+	body.add_child(UiDesign.rule(_night_mode))
 	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 8)
+	actions.add_theme_constant_override("separation", int(_s(8.0)))
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	body.add_child(actions)
-	var reset := _modal_button("重置示例", false)
+	var reset := UiDesign.make_tier_button(_night_mode, "重置示例", "tertiary", _fs(11), _s(32.0))
 	reset.pressed.connect(_on_workshop_reset)
 	actions.add_child(reset)
-	var paste := _modal_button("从剪贴板导入", false)
+	var paste := UiDesign.make_tier_button(_night_mode, "从剪贴板导入", "secondary", _fs(11), _s(32.0))
 	paste.pressed.connect(_on_workshop_paste)
 	actions.add_child(paste)
-	var copy := _modal_button("复制配置", false)
+	var copy := UiDesign.make_tier_button(_night_mode, "复制配置", "secondary", _fs(11), _s(32.0))
 	copy.pressed.connect(_on_workshop_copy)
 	actions.add_child(copy)
-	var play := _modal_button("校验并试玩", true)
+	var play := UiDesign.make_tier_button(_night_mode, "校验并试玩", "primary", _fs(11), _s(32.0))
 	play.pressed.connect(_on_workshop_play)
 	actions.add_child(play)
 	if _modals.has("workshop"):
@@ -1338,111 +1370,303 @@ func _build_workshop_modal(width: float, height: float) -> void:
 
 
 func _build_keys_modal(width: float, height: float) -> void:
-	var body := _create_modal("keys", "键位与规则", "令", width, height)
-	var grid := GridContainer.new()
-	grid.columns = 1 if _portrait else 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 8)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(grid)
-	var rows := [
-		{"title": "四座外水门（上桥下闸）", "desc": "镇山(北) · 迎川(西) · 通市(南) · 环海(东)", "keys": ["W", "A", "S", "D"]},
-		{"title": "左右引水阀（西 / 东）", "desc": "开阀引活水润田灭火，闭阀防涨潮涝淹", "keys": ["Q", "E"]},
-		{"title": "上下引水阀（北 / 南）", "desc": "四田关卡拓展键位，左手顺手不误触", "keys": ["R", "F"]},
-		{"title": "十三进士 · 活水守望令", "desc": "满能释放：灭火、补压与短时风调雨顺", "keys": ["Space"]},
-		{"title": "重开当前关卡", "desc": "移至退格键，彻底杜绝操作阀门时误触", "keys": ["Backspace"]},
-		{"title": "暂停 / 菜单与鼠标交互", "desc": "支持全鼠标点按水闸与夜雾光标提灯", "keys": ["P", "Esc"]},
-	]
-	for row in rows:
-		grid.add_child(_key_item(row))
-	var rule := PanelContainer.new()
-	rule.add_theme_stylebox_override("panel", _note_style())
-	body.add_child(rule)
-	var rule_text := _label(
-		"一水多用核心循环：闭闸截停敌舟并蓄满三节石刻水尺（一级涌流 / 二级急流破甲 / 三级狂澜碎重船）。满压暗渠会自动跨城驰援危急水门；同时维持城内水田处于绿色安全水位区间。当敌酋登高窥望见堡内稻浪连片，便会士气崩溃、不战而退。",
-		_fs(12),
-		_soft_color(),
-		false
+	width = minf(width, 680.0) if not _portrait else width
+	var body := _create_modal("keys", "军情 · 操作", width, height)
+	body.add_child(_callout(
+		"闭闸蓄压、开闸泄洪；东→北→西单向暗渠只可顺流相济，稻田须守在 25%–78% 绿区。"
+	))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 0)
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(cols)
+
+	var left_pad := MarginContainer.new()
+	left_pad.add_theme_constant_override("margin_right", int(_s(18.0)))
+	left_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(left_pad)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", int(_s(2.0)))
+	left_pad.add_child(left)
+	left.add_child(_column_heading("键位操作"))
+	left.add_child(_keys_row("水门开合", ["W", "A", "S", "D"]))
+	left.add_child(_keys_row("引水闸", ["Q", "E", "R", "F"]))
+	left.add_child(_keys_row("活水守望令", ["Space"]))
+	left.add_child(_keys_row("暂歇", ["P", "Esc"]))
+	left.add_child(_keys_row("重开本关", ["Backspace"], true))
+	var touch_hint := _label("亦支持直接点按水门、引水闸与中央书院。", _fs(10), UiDesign.muted(_night_mode), false)
+	touch_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(touch_hint)
+
+	cols.add_child(UiDesign.rule(_night_mode, true))
+
+	var right_pad := MarginContainer.new()
+	right_pad.add_theme_constant_override("margin_left", int(_s(18.0)))
+	right_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right_pad)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", int(_s(8.0)))
+	right_pad.add_child(right)
+	right.add_child(_column_heading("水网要诀"))
+	right.add_child(_surge_grid())
+	right.add_child(_paddy_meter())
+	var right_hint := _label("底部金槽满额即稻浪成熟，稳守可挫敌锐气。", _fs(10), UiDesign.muted(_night_mode), false)
+	right_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(right_hint)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(spacer)
+	body.add_child(UiDesign.rule(_night_mode))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", int(_s(10.0)))
+	body.add_child(foot)
+	var seg_label := _label("键位提示", _fs(12), _ink_color(), true)
+	seg_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(seg_label)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(gap)
+	var group := UiDesign.make_segment_group(
+		_night_mode,
+		[
+			{"mode": "hover", "text": "悬停显示"},
+			{"mode": "always", "text": "常驻显示"},
+			{"mode": "off", "text": "关闭"},
+		],
+		_fs(11)
 	)
-	rule_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rule.add_child(rule_text)
+	foot.add_child(group["root"])
+	_key_hint_buttons.clear()
+	for button in group["buttons"]:
+		var mode_button := button as Button
+		mode_button.pressed.connect(_set_key_hint_mode.bind(str(mode_button.get_meta("mode", ""))))
+		_key_hint_buttons.append(mode_button)
+	_refresh_key_hint_buttons()
+
+
+func _callout(text: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", int(_s(10.0)))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bar := ColorRect.new()
+	bar.color = _cinnabar()
+	bar.custom_minimum_size = Vector2(2.0, 0.0)
+	bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(bar)
+	var label := _label(text, _fs(12), UiDesign.ink_soft(_night_mode), false)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_constant_override("line_spacing", int(_s(3.0)))
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	return row
+
+
+func _column_heading(text: String) -> Label:
+	var label := _label(text, _fs(11), UiDesign.muted(_night_mode), false)
+	label.add_theme_color_override("font_color", UiDesign.muted(_night_mode))
+	return label
+
+
+func _keys_row(title: String, keys: Array, last: bool = false) -> Control:
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", int(_s(4.0)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", int(_s(6.0)))
+	wrap.add_child(row)
+	var label := _label(title, _fs(12), _ink_color(), false)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	var caps := HBoxContainer.new()
+	caps.add_theme_constant_override("separation", 4)
+	caps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(caps)
+	for key in keys:
+		caps.add_child(UiDesign.make_keycap(_night_mode, str(key), _fs(9)))
+	if not last:
+		wrap.add_child(UiDesign.rule(_night_mode))
+	return wrap
+
+
+func _surge_grid() -> Control:
+	return UiDesign.make_surge_grid(_night_mode, _fs(15), _fs(11), _s(50.0))
+
+
+func _paddy_meter() -> Control:
+	return UiDesign.make_paddy_meter(_night_mode, _fs(11), _fs(9))
+
+
+func _key_hint_mode() -> String:
+	var mode := str(GameState.settings.get("key_hint_mode", "hover"))
+	if mode == "always" or mode == "off":
+		return mode
+	return "hover"
+
+
+func _set_key_hint_mode(mode: String) -> void:
+	if mode != "hover" and mode != "always" and mode != "off":
+		return
+	GameState.settings["key_hint_mode"] = mode
+	GameState.save_profile()
+	_refresh_key_hint_buttons()
+
+
+func _refresh_key_hint_buttons() -> void:
+	var current := _key_hint_mode()
+	for button in _key_hint_buttons:
+		if button == null or not is_instance_valid(button):
+			continue
+		var active := str(button.get_meta("mode", "")) == current
+		UiDesign.style_segment_button(
+			button,
+			_night_mode,
+			active,
+			bool(button.get_meta("segment_last", false))
+		)
 
 
 func _build_lore_modal(width: float, height: float) -> void:
-	var body := _create_modal("lore", "龙湾风物志", "志", width, height)
-	var items := [
+	width = minf(width, 760.0) if not _portrait else width
+	var body := _create_modal("lore", "风物志", width, height)
+	_lore_items = [
 		{
+			"tab": "永昌堡",
 			"badge": "望田退敌",
+			"era": "明嘉靖三十七年 · 温州龙湾",
 			"title": "亦堡亦乡的明代永昌堡",
 			"text": "明嘉靖三十七年（1558年），温州龙湾王氏族人兴建永昌堡抗倭。堡内引上下两河开垦百亩水田，史载倭寇登高窥视，「见堡内水田，遂退」——以丰足自给破久困之策，正是本作核心胜利机制的灵感源头。",
 		},
 		{
+			"tab": "活水暗渠",
 			"badge": "水城脉络",
+			"era": "上桥下闸 · 四门守望",
 			"title": "上桥下闸与四门守望",
 			"text": "永昌堡四座陆门（环海、迎川、镇山、通市）与四座「上桥下闸」水门环护城垣，护城河与城内水渠浑然一体；而堡内走出「十三进士」的耕读传家精神，亦化作中央书院水车与活水守望令。",
 		},
 		{
+			"tab": "中元河灯",
 			"badge": "汤和信俗",
+			"era": "七百年灯火 · 中元夜守",
 			"title": "中元河灯与七百年守望",
 			"text": "温州龙湾沿海感念明初筑城御倭名将汤和，每逢中元节沿村路祭迎神、放流河灯。第五章「中元夜守」将活水与河灯相融，让先辈筑堡守疆与当代灯火回望跨越七百年同频共振。",
 		},
 	]
-	for item in items:
-		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", _note_style())
-		body.add_child(panel)
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 4)
-		panel.add_child(col)
-		var head := HBoxContainer.new()
-		head.add_theme_constant_override("separation", 8)
-		col.add_child(head)
-		head.add_child(_tag(str(item["badge"]), _accent_color()))
-		head.add_child(_label(str(item["title"]), _fs(15), _ink_color(), true))
-		var text := _label(str(item["text"]), _fs(12), _soft_color(), false)
-		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(text)
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 0)
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(cols)
+	var index_col := VBoxContainer.new()
+	index_col.custom_minimum_size = Vector2(_s(158.0), 0.0)
+	index_col.add_theme_constant_override("separation", 1)
+	cols.add_child(index_col)
+	for i in range(_lore_items.size()):
+		var tab := _make_lore_tab(str(_lore_items[i]["tab"]))
+		tab.pressed.connect(_select_lore_item.bind(i))
+		_lore_tabs.append(tab)
+		index_col.add_child(tab)
+	cols.add_child(UiDesign.rule(_night_mode, true))
+
+	var pane := VBoxContainer.new()
+	pane.add_theme_constant_override("separation", int(_s(8.0)))
+	pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(pane)
+	var pane_pad := MarginContainer.new()
+	pane_pad.add_theme_constant_override("margin_left", int(_s(20.0)))
+	pane_pad.add_theme_constant_override("margin_right", int(_s(4.0)))
+	pane_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pane.add_child(pane_pad)
+	var pane_body := VBoxContainer.new()
+	pane_body.add_theme_constant_override("separation", int(_s(7.0)))
+	pane_pad.add_child(pane_body)
+
+	_lore_badge = _tag("望田退敌", _accent_color())
+	_lore_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pane_body.add_child(_lore_badge)
+	_lore_era = _label("", _fs(10), _accent_color(), false)
+	pane_body.add_child(_lore_era)
+	_lore_title = _label("", _fs(20), _ink_color(), true)
+	_lore_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pane_body.add_child(_lore_title)
+	pane_body.add_child(UiDesign.rule(_night_mode))
+	_lore_text = _label("", _fs(12), UiDesign.ink_soft(_night_mode), false)
+	_lore_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lore_text.add_theme_constant_override("line_spacing", int(_s(6.0)))
+	pane_body.add_child(_lore_text)
+	_select_lore_item(0)
 
 
-func _key_item(row: Dictionary) -> Control:
-	var panel := PanelContainer.new()
-	# GridContainer 默认按最小宽度排列；显式 EXPAND 才能让单列竖屏时铺满弹窗。
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _note_style())
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 8)
-	panel.add_child(line)
-	var desc := VBoxContainer.new()
-	desc.add_theme_constant_override("separation", 1)
-	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(desc)
-	desc.add_child(_label(str(row["title"]), _fs(12), _ink_color(), true))
-	var detail := _label(str(row["desc"]), _fs(11), _soft_color(), false)
-	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.add_child(detail)
-	var keys := HBoxContainer.new()
-	keys.add_theme_constant_override("separation", 4)
-	keys.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.add_child(keys)
-	for key in row["keys"]:
-		keys.add_child(_keycap(str(key)))
-	return panel
+func _make_lore_tab(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", ThemePalette.serif_font())
+	button.add_theme_font_size_override("font_size", _fs(13))
+	button.custom_minimum_size = Vector2(0.0, _s(38.0))
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.add_theme_stylebox_override("pressed", _lore_tab_style(false, true))
+	button.add_theme_stylebox_override("focus", UiDesign.focus_style(_night_mode, 1.0, 1.0, 0.0))
+	var bar := ColorRect.new()
+	bar.name = "ActiveBar"
+	bar.anchor_top = 0.0
+	bar.anchor_bottom = 1.0
+	bar.offset_left = 0.0
+	bar.offset_right = 2.0
+	bar.offset_top = 8.0
+	bar.offset_bottom = -8.0
+	bar.color = _cinnabar()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(bar)
+	button.set_meta("bar", bar)
+	_apply_lore_tab_state(button, false)
+	return button
 
 
-func _keycap(text: String) -> Control:
-	var panel := PanelContainer.new()
+func _lore_tab_style(active: bool, hover: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.13, 0.16, 0.08) if not _night_mode else Color(0.90, 0.86, 0.76, 0.10)
-	style.border_color = _divider_color()
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 6.0
-	style.content_margin_right = 6.0
-	style.content_margin_top = 2.0
-	style.content_margin_bottom = 2.0
-	panel.add_theme_stylebox_override("panel", style)
-	panel.add_child(_label(text, _fs(11), _ink_color(), false, true))
-	return panel
+	style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	if active:
+		style.bg_color = UiDesign.vermilion_soft(_night_mode)
+	elif hover:
+		style.bg_color = UiDesign.sheet_soft(_night_mode)
+	style.set_border_width_all(0)
+	style.set_corner_radius_all(0)
+	style.content_margin_left = 16.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	return style
+
+
+func _apply_lore_tab_state(button: Button, active: bool) -> void:
+	button.add_theme_stylebox_override("normal", _lore_tab_style(active, false))
+	button.add_theme_stylebox_override("hover", _lore_tab_style(active, true))
+	var bar := button.get_meta("bar", null) as ColorRect
+	if bar != null:
+		bar.visible = active
+	button.add_theme_color_override("font_color", _ink_color() if active else UiDesign.ink_soft(_night_mode))
+	button.add_theme_color_override("font_hover_color", _ink_color())
+	button.add_theme_color_override("font_focus_color", _ink_color())
+	button.add_theme_color_override("font_pressed_color", _accent_color())
+
+
+func _select_lore_item(index: int) -> void:
+	if index < 0 or index >= _lore_items.size():
+		return
+	_lore_index = index
+	var item: Dictionary = _lore_items[index]
+	if _lore_badge != null:
+		_lore_badge.text = str(item.get("badge", ""))
+	if _lore_era != null:
+		_lore_era.text = str(item.get("era", ""))
+	if _lore_title != null:
+		_lore_title.text = str(item.get("title", ""))
+	if _lore_text != null:
+		_lore_text.text = str(item.get("text", ""))
+	for i in range(_lore_tabs.size()):
+		_apply_lore_tab_state(_lore_tabs[i], i == index)
 
 
 # ---------------------------------------------------------------------------
@@ -1623,24 +1847,15 @@ func _focus_style(radius: float, width: float, border_color: Color = Color(0, 0,
 
 
 func _entry_style(hover: bool, primary: bool) -> StyleBoxFlat:
+	## 极简无框列表：不再给「开始守望」套大红框，只保留 1px 分隔线与悬停淡朱砂底晕。
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0)
-	if primary:
-		style.bg_color = Color(0.82, 0.23, 0.18, 0.055) if not _night_mode else Color(0.11, 0.165, 0.243, 0.72)
+	style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 	if hover:
-		style.bg_color = (
-			Color(0.973, 0.953, 0.914, 0.72)
-			if not _night_mode
-			else Color(0.118, 0.176, 0.250, 0.86)
-		)
-	var border := _accent_color()
-	if primary or hover:
-		border.a = 0.45 if primary and not hover else 0.62
-		style.border_color = border
-		style.set_border_width_all(1)
-	else:
-		style.set_border_width_all(0)
-	style.set_corner_radius_all(6)
+		style.bg_color = UiDesign.vermilion_soft(_night_mode)
+	elif primary:
+		style.bg_color = UiDesign.with_alpha(UiDesign.vermilion(_night_mode), 0.035)
+	style.set_border_width_all(0)
+	style.set_corner_radius_all(0)
 	style.content_margin_left = 0.0
 	style.content_margin_right = 0.0
 	style.content_margin_top = 0.0
@@ -1662,42 +1877,32 @@ func _flat_button_style(hover: bool) -> StyleBoxFlat:
 
 
 func _round_style(hover: bool) -> StyleBoxFlat:
+	return UiDesign.round_button_style(_night_mode, hover)
+
+
+func _chapter_frame_style() -> StyleBoxFlat:
+	## 书页格底衬：格与格之间留 1px，让底衬墨线透出，形成真正的细线表格。
 	var style := StyleBoxFlat.new()
-	style.bg_color = _surface_color()
-	style.border_color = _accent_color() if hover else _divider_color()
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(999)
-	style.content_margin_left = 3.0
-	style.content_margin_right = 3.0
-	style.content_margin_top = 3.0
-	style.content_margin_bottom = 3.0
+	style.bg_color = UiDesign.hairline(_night_mode)
+	style.border_color = UiDesign.hairline(_night_mode)
+	style.set_border_width_all(0)
+	style.set_corner_radius_all(2)
+	style.content_margin_left = 1.0
+	style.content_margin_right = 1.0
+	style.content_margin_top = 1.0
+	style.content_margin_bottom = 1.0
 	return style
 
 
-func _modal_style() -> StyleBoxFlat:
+func _chapter_cell_style(hover: bool, pressed: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.961, 0.933, 0.871, 0.98) if not _night_mode else Color(0.063, 0.098, 0.153, 0.98)
-	style.border_color = Color(0.10, 0.125, 0.15, 0.52) if not _night_mode else Color(0.957, 0.925, 0.878, 0.24)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
-	style.shadow_color = Color(0.02, 0.03, 0.04, 0.28)
-	style.shadow_size = 12
-	style.shadow_offset = Vector2(2.0, 6.0)
-	style.content_margin_left = 4.0
-	style.content_margin_right = 4.0
-	style.content_margin_top = 4.0
-	style.content_margin_bottom = 4.0
-	return style
-
-
-func _chapter_style(hover: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.938, 0.906, 0.843, 0.76) if not _night_mode else Color(0.086, 0.130, 0.192, 0.78)
+	style.bg_color = UiDesign.sheet(_night_mode)
 	if hover:
-		style.bg_color = Color(0.973, 0.953, 0.914, 0.96) if not _night_mode else Color(0.125, 0.180, 0.255, 0.96)
-	style.border_color = _divider_color()
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
+		style.bg_color = UiDesign.sheet_soft(_night_mode)
+	if pressed:
+		style.bg_color = UiDesign.vermilion_soft(_night_mode)
+	style.set_border_width_all(0)
+	style.set_corner_radius_all(0)
 	style.content_margin_left = 0.0
 	style.content_margin_right = 0.0
 	style.content_margin_top = 0.0
@@ -1705,34 +1910,12 @@ func _chapter_style(hover: bool) -> StyleBoxFlat:
 	return style
 
 
-func _note_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.945, 0.925, 0.875, 0.52) if not _night_mode else Color(0.086, 0.130, 0.192, 0.62)
-	style.border_color = _divider_color()
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(5)
-	style.content_margin_left = 10.0
-	style.content_margin_right = 10.0
-	style.content_margin_top = 7.0
-	style.content_margin_bottom = 7.0
-	return style
-
-
-func _seal_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = _cinnabar_deep()
-	style.border_color = _cinnabar()
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	return style
-
-
 func _code_style(focused: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.965, 0.945, 0.910, 0.78) if not _night_mode else Color(0.039, 0.067, 0.106, 0.86)
-	style.border_color = _accent_color() if focused else _divider_color()
-	style.set_border_width_all(2 if focused else 1)
-	style.set_corner_radius_all(4)
+	style.bg_color = UiDesign.sheet_soft(_night_mode)
+	style.border_color = UiDesign.vermilion(_night_mode) if focused else UiDesign.hairline_strong(_night_mode)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(2)
 	style.content_margin_left = 8.0
 	style.content_margin_right = 8.0
 	style.content_margin_top = 6.0
@@ -1750,16 +1933,16 @@ func _tag(text: String, color: Color) -> Label:
 func _seal_tag(text: String) -> Control:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = _cinnabar_deep()
-	style.border_color = _cinnabar()
+	style.bg_color = UiDesign.vermilion_soft(_night_mode)
+	style.border_color = UiDesign.with_alpha(_cinnabar(), 0.58)
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
+	style.set_corner_radius_all(2)
 	style.content_margin_left = 4.0
 	style.content_margin_right = 4.0
 	style.content_margin_top = 1.0
 	style.content_margin_bottom = 1.0
 	panel.add_theme_stylebox_override("panel", style)
-	panel.add_child(_label(text, _fs(9), ThemePalette.PAPER_LIGHT, true))
+	panel.add_child(_label(text, _fs(9), _cinnabar(), true))
 	return panel
 
 
@@ -1767,46 +1950,6 @@ func _body_text(text: String, size: int) -> Label:
 	var label := _label(text, _fs(size), _soft_color(), false)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label
-
-
-func _modal_button(text: String, accent: bool) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_ALL
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.custom_minimum_size = Vector2(0.0, _s(32.0))
-	button.add_theme_font_override("font", ThemePalette.sans_font())
-	button.add_theme_font_size_override("font_size", 18 if _portrait else 12)
-	var bg := (_cinnabar_deep() if not _night_mode else ACCENT_NIGHT) if accent else _surface_color()
-	var fg := ThemePalette.PAPER_LIGHT if accent and not _night_mode else (PAPER_NIGHT if accent else _ink_color())
-	button.add_theme_color_override("font_color", fg)
-	button.add_theme_color_override("font_hover_color", fg)
-	button.add_theme_color_override("font_pressed_color", fg)
-	button.add_theme_color_override("font_focus_color", fg)
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = _divider_color()
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = _s(14.0)
-	style.content_margin_right = _s(14.0)
-	style.content_margin_top = _s(5.0)
-	style.content_margin_bottom = _s(5.0)
-	button.add_theme_stylebox_override("normal", style)
-	button.add_theme_stylebox_override("hover", style)
-	button.add_theme_stylebox_override("pressed", style)
-	button.add_theme_stylebox_override("focus", _focus_style(4.0, 2.0, _ink_color() if accent and _night_mode else Color(0, 0, 0, 0)))
-	return button
-
-
-func _theme_text(entry: Dictionary) -> String:
-	match str(entry.get("theme", "day")):
-		"lantern_night":
-			return "夜 · 中元"
-		"dusk":
-			return "暮 · 火矢"
-		_:
-			return "昼 · 宣纸"
 
 
 func _label(

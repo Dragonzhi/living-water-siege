@@ -9,6 +9,7 @@ signal restart_requested
 signal next_level_requested
 signal menu_requested
 signal skill_requested
+signal help_toggled(open: bool)
 
 const HUD_MORALE := preload("res://assets/icons/hud_morale.svg")
 const HUD_PADDY := preload("res://assets/icons/hud_paddy.svg")
@@ -209,14 +210,21 @@ var _tide_banner_sub: Label
 var _tide_banner_tween: Tween = null
 
 var _help_button: RoundIconButton
-var _help_panel: PanelContainer
-var _help_body: Label
+var _help_overlay: Control
+var _help_folio: PanelContainer
+var _help_eyebrow: Label
+var _help_summary: Label
+var _help_close_button: Button
+var _help_key_caps: Dictionary = {}
 var _help_visible: bool = false
 var _key_hint_buttons: Array[Button] = []
 
 var _pause_overlay: Control
 var _pause_level_label: Label
-var _pause_controls_label: Label
+var _pause_resume_button: Button
+var _pause_restart_button: Button
+var _pause_keys_button: Button
+var _pause_menu_button: Button
 
 var _tutorial_root: Control
 var _tutorial_label: Label
@@ -226,6 +234,7 @@ var _tutorial_active: bool = false
 var _tutorial_tween: Tween = null
 
 var _end_overlay: Control
+var _end_seal_panel: PanelContainer
 var _end_seal_label: Label
 var _end_badge_label: Label
 var _end_title_label: Label
@@ -233,6 +242,8 @@ var _end_desc_label: Label
 var _end_stat_values: Array[Label] = []
 var _end_stat_captions: Array[Label] = []
 var _end_next_button: Button
+var _end_restart_button: Button
+var _end_menu_button: Button
 
 var _toast_root: PanelContainer
 var _toast_row: HBoxContainer
@@ -287,6 +298,15 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	call_deferred("_apply_safe_area")
 	call_deferred("_apply_responsive_layout")
+
+
+func _input(event: InputEvent) -> void:
+	## 军情弹窗打开时优先吞掉 P / Esc 关闭，不再触发暂停菜单。
+	if not _help_visible:
+		return
+	if event is InputEventKey and event.is_action_pressed("pause_game"):
+		_set_help_visible(false)
+		get_viewport().set_input_as_handled()
 
 
 func _exit_tree() -> void:
@@ -396,7 +416,10 @@ func set_paused(paused: bool) -> void:
 	if _tutorial_root != null and is_instance_valid(_tutorial_root):
 		_tutorial_root.visible = (not paused) and _tutorial_active
 	if paused:
-		_set_help_visible(false)
+		# 暂停菜单接管时只收起军情页，不触发「军情关闭 → 解除暂停」的回退。
+		_set_help_visible(false, false)
+		if _pause_resume_button != null and is_instance_valid(_pause_resume_button):
+			_pause_resume_button.grab_focus()
 
 
 func update_runtime(network: WaterNetwork, elapsed: float, morale: float, wave_number: int) -> void:
@@ -567,9 +590,38 @@ func show_end(victory: bool, stats: Dictionary, reason: String) -> void:
 			"%d 次" % int(stats.get("culvert", 0)),
 		])
 
+	if _end_seal_panel != null:
+		var seal_color: Color = UiDesign.defeat(_night_mode) if not victory and not endless else _c_accent_deep
+		_end_seal_panel.add_theme_stylebox_override(
+			"panel",
+			_panel_style(seal_color, seal_color.lightened(0.12), 1, 2, false, 0.0, 0.0)
+		)
 	if _end_next_button != null:
 		_end_next_button.visible = _has_next and victory
 		_end_next_button.text = _next_label if _next_label != "" else "下一关"
+	_apply_end_button_tiers(victory)
+	call_deferred("_focus_end_primary")
+
+
+func _apply_end_button_tiers(victory: bool) -> void:
+	## 唯一主钮：有下一关时是「下一关」，否则「再守一局」接替主钮。
+	var next_primary: bool = victory and _has_next and _end_next_button != null and _end_next_button.visible
+	if _end_next_button != null:
+		UiDesign.style_tier_button(_end_next_button, _night_mode, "primary" if next_primary else "secondary")
+	if _end_restart_button != null:
+		UiDesign.style_tier_button(
+			_end_restart_button,
+			_night_mode,
+			"secondary" if next_primary else "primary"
+		)
+	if _end_menu_button != null:
+		UiDesign.style_tier_button(_end_menu_button, _night_mode, "tertiary")
+
+
+func _focus_end_primary() -> void:
+	var target: Button = _end_next_button if _end_next_button != null and _end_next_button.visible else _end_restart_button
+	if target != null and is_instance_valid(target) and target.is_visible_in_tree():
+		target.grab_focus()
 
 
 func show_toast(seal_text: String, title: String, subtitle: String, warn: bool = false) -> void:
@@ -767,7 +819,8 @@ func _rebuild_ui() -> void:
 	_build_help_panel()
 	_build_pause_overlay()
 	_build_end_overlay()
-	_help_panel.visible = false
+	if _help_overlay != null:
+		_help_overlay.visible = false
 	_end_overlay.visible = false
 	_pause_overlay.visible = false
 	_refresh_level_texts()
@@ -1238,43 +1291,212 @@ func mark_tutorial_step(step_id: String) -> void:
 
 
 func _build_help_panel() -> void:
-	_help_panel = PanelContainer.new()
-	_help_panel.anchor_left = 1.0
-	_help_panel.anchor_right = 1.0
-	_help_panel.anchor_top = 1.0
-	_help_panel.anchor_bottom = 1.0
-	_help_panel.offset_left = -332.0
-	_help_panel.offset_right = -16.0
-	_help_panel.offset_top = -292.0
-	_help_panel.offset_bottom = -16.0
-	_help_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_help_panel.add_theme_stylebox_override(
-		"panel",
-		_panel_style(_panel_color(0.94), _c_border, 1, 6, true, 12, 8)
-	)
-	_help_panel.visible = false
-	_modal_root.add_child(_help_panel)
+	_help_key_caps.clear()
+	_key_hint_buttons.clear()
+	_help_overlay = Control.new()
+	_help_overlay.name = "HelpOverlay"
+	_help_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_help_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_help_overlay.visible = false
+	_help_overlay.z_index = 30
+	_help_overlay.gui_input.connect(_on_help_backdrop_input)
+	_modal_root.add_child(_help_overlay)
 
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 5)
-	_help_panel.add_child(col)
-	var title := _make_label("军情 · 操作", 15, _c_text, true)
-	col.add_child(title)
-	var divider := ColorRect.new()
-	divider.color = ThemePalette.with_alpha(_c_border, 0.28)
-	divider.custom_minimum_size = Vector2(0.0, 1.0)
-	col.add_child(divider)
-	_help_body = _make_label("", 10, _c_text_soft, false)
-	_help_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_help_body.custom_minimum_size = Vector2(292.0, 188.0)
-	_help_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	col.add_child(_help_body)
-	var key_hint_button := _make_button("键位提示：跟随关卡")
-	key_hint_button.custom_minimum_size = Vector2(232.0, 26.0)
-	key_hint_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	key_hint_button.pressed.connect(_cycle_key_hint_mode)
-	col.add_child(key_hint_button)
-	_key_hint_buttons.append(key_hint_button)
+	var veil := ColorRect.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.color = UiDesign.scrim(_night_mode)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_help_overlay.add_child(veil)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_help_overlay.add_child(center)
+
+	var view_size := get_viewport_rect().size
+	var k := _ui_scale()
+	var folio := UiDesign.make_folio(_night_mode, 20.0 * k, 18.0 * k)
+	folio.custom_minimum_size = Vector2(
+		minf(680.0 * k, maxf(360.0 * k, view_size.x - 32.0 * k)),
+		0.0
+	)
+	folio.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(folio)
+	_help_folio = folio
+	var body: VBoxContainer = folio.get_meta("folio_body") as VBoxContainer
+	body.add_theme_constant_override("separation", int(10.0 * k))
+
+	# 标题与极简 × 关闭钮
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", int(12.0 * k))
+	body.add_child(header)
+	var title_col := VBoxContainer.new()
+	title_col.add_theme_constant_override("separation", 2)
+	header.add_child(title_col)
+	_help_eyebrow = _make_label("", int(10.0 * k), _c_accent, false)
+	title_col.add_child(_help_eyebrow)
+	title_col.add_child(_make_label("军情 · 操作", int(20.0 * k), _c_text, true))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(spacer)
+	_help_close_button = Button.new()
+	_help_close_button.text = "×"
+	_help_close_button.custom_minimum_size = Vector2(34.0 * k, 34.0 * k)
+	_help_close_button.focus_mode = Control.FOCUS_ALL
+	_help_close_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_help_close_button.add_theme_font_size_override("font_size", int(20.0 * k))
+	_help_close_button.add_theme_color_override("font_color", _c_text)
+	_help_close_button.add_theme_color_override("font_hover_color", _c_accent)
+	_help_close_button.add_theme_color_override("font_focus_color", _c_text)
+	_help_close_button.add_theme_stylebox_override("normal", UiDesign.round_button_style(_night_mode, false))
+	_help_close_button.add_theme_stylebox_override("hover", UiDesign.round_button_style(_night_mode, true))
+	_help_close_button.add_theme_stylebox_override("pressed", UiDesign.round_button_style(_night_mode, true))
+	_help_close_button.add_theme_stylebox_override("focus", UiDesign.focus_style(_night_mode, 999.0, 1.5, 1.0))
+	_help_close_button.pressed.connect(func() -> void: _set_help_visible(false))
+	header.add_child(_help_close_button)
+	body.add_child(UiDesign.rule(_night_mode))
+
+	# 军情摘要：2px 朱砂竖线标出重点
+	var summary_row := HBoxContainer.new()
+	summary_row.add_theme_constant_override("separation", int(10.0 * k))
+	body.add_child(summary_row)
+	var summary_bar := ColorRect.new()
+	summary_bar.color = _c_accent
+	summary_bar.custom_minimum_size = Vector2(2.0 * k, 0.0)
+	summary_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	summary_row.add_child(summary_bar)
+	_help_summary = _make_label("", int(11.0 * k), _c_text_soft, false)
+	_help_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_help_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	summary_row.add_child(_help_summary)
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 0)
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(cols)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 2)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.custom_minimum_size = Vector2(240.0 * k, 0.0)
+	cols.add_child(left)
+	left.add_child(_help_heading("键位操作", k))
+	_help_key_row(left, "水门开合", "gate", k)
+	_help_key_row(left, "引水闸", "valve", k)
+	_help_key_row(left, "活水守望令", "order", k, ["Space"])
+	_help_key_row(left, "暂歇", "pause", k, ["P", "Esc"])
+	_help_key_row(left, "重开本关", "restart", k, ["Backspace"], true)
+	var touch_hint := _make_label("亦可直接点按水门、引水闸与中央书院。", int(10.0 * k), _c_text_mist, false)
+	touch_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(touch_hint)
+
+	cols.add_child(UiDesign.rule(_night_mode, true))
+
+	var right_pad := MarginContainer.new()
+	right_pad.add_theme_constant_override("margin_left", int(20.0 * k))
+	right_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right_pad)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", int(8.0 * k))
+	right_pad.add_child(right)
+	right.add_child(_help_heading("水网要诀", k))
+	right.add_child(UiDesign.make_surge_grid(_night_mode, int(14.0 * k), int(11.0 * k), 48.0 * k))
+	right.add_child(UiDesign.make_paddy_meter(_night_mode, int(11.0 * k), int(9.0 * k)))
+	var right_hint := _make_label("底部金槽满额即稻浪成熟，稳守可挫敌锐气。", int(10.0 * k), _c_text_mist, false)
+	right_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(right_hint)
+
+	body.add_child(UiDesign.rule(_night_mode))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", int(10.0 * k))
+	body.add_child(foot)
+	var seg_label := _make_label("键位提示", int(12.0 * k), _c_text, true)
+	seg_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(seg_label)
+	var foot_gap := Control.new()
+	foot_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(foot_gap)
+	var group := UiDesign.make_segment_group(
+		_night_mode,
+		[
+			{"mode": "hover", "text": "悬停显示"},
+			{"mode": "always", "text": "常驻显示"},
+			{"mode": "off", "text": "关闭"},
+		],
+		int(11.0 * k)
+	)
+	foot.add_child(group["root"])
+	for button in group["buttons"]:
+		var mode_button := button as Button
+		mode_button.pressed.connect(_set_key_hint_mode.bind(str(mode_button.get_meta("mode", ""))))
+		_key_hint_buttons.append(mode_button)
+	_refresh_key_hint_buttons()
+	_refresh_help_content()
+
+
+func _on_help_backdrop_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
+			_set_help_visible(false)
+
+
+func _help_heading(text: String, k: float = 1.0) -> Label:
+	return _make_label(text, int(11.0 * k), _c_text_mist, false)
+
+
+func _help_key_row(
+	parent: VBoxContainer,
+	title: String,
+	id: String,
+	k: float = 1.0,
+	fixed_keys: Array = [],
+	last: bool = false
+) -> void:
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", int(4.0 * k))
+	parent.add_child(wrap)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", int(6.0 * k))
+	wrap.add_child(row)
+	var label := _make_label(title, int(12.0 * k), _c_text, false)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var caps := HBoxContainer.new()
+	caps.add_theme_constant_override("separation", int(4.0 * k))
+	caps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(caps)
+	_help_key_caps[id] = caps
+	if not fixed_keys.is_empty():
+		_fill_help_caps(id, fixed_keys)
+	if not last:
+		wrap.add_child(UiDesign.rule(_night_mode))
+
+
+func _fill_help_caps(id: String, keys: Array) -> void:
+	var caps := _help_key_caps.get(id) as HBoxContainer
+	if caps == null or not is_instance_valid(caps):
+		return
+	for child in caps.get_children():
+		caps.remove_child(child)
+		child.queue_free()
+	for key in keys:
+		var text := str(key)
+		if text == "":
+			continue
+		caps.add_child(UiDesign.make_keycap(_night_mode, text, int(9.0 * _ui_scale())))
+
+
+func _refresh_help_caps() -> void:
+	var gate_keys: Array = []
+	var gate_text := _shortcut_list(true)
+	if gate_text != "":
+		gate_keys = gate_text.split("/")
+	var valve_keys: Array = []
+	var valve_text := _shortcut_list(false)
+	if valve_text != "":
+		valve_keys = valve_text.split("/")
+	_fill_help_caps("gate", gate_keys)
+	_fill_help_caps("valve", valve_keys)
 
 
 func _build_pause_overlay() -> void:
@@ -1286,7 +1508,7 @@ func _build_pause_overlay() -> void:
 
 	var veil := ColorRect.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	veil.color = _c_veil
+	veil.color = UiDesign.scrim(_night_mode)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_overlay.add_child(veil)
 
@@ -1295,53 +1517,49 @@ func _build_pause_overlay() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_overlay.add_child(center)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(460.0, 342.0)
-	card.add_theme_stylebox_override("panel", _panel_style(_c_panel, _c_border, 2, 8, true, 18, 14))
-	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	center.add_child(card)
+	# 窄竖宣纸签：眉题 → 暂歇 → 细分割线 → 三级按钮 → 键位小字。
+	var k := _ui_scale()
+	var folio := UiDesign.make_folio(_night_mode, 26.0 * k, 24.0 * k)
+	folio.custom_minimum_size = Vector2(
+		minf(330.0 * k, maxf(280.0 * k, get_viewport_rect().size.x - 40.0 * k)),
+		0.0
+	)
+	folio.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(folio)
 
-	var col := VBoxContainer.new()
+	var col: VBoxContainer = folio.get_meta("folio_body") as VBoxContainer
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 7)
-	card.add_child(col)
-	var title := _make_label("水枢暂歇", 28, _c_text, true)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
-	_pause_level_label = _make_label("", 11, _c_accent, true)
+	col.add_theme_constant_override("separation", int(9.0 * k))
+	_pause_level_label = _make_label("", int(10.0 * k), _c_accent, false)
 	_pause_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_pause_level_label)
-	_pause_controls_label = _make_label("", 10, _c_text_soft, false)
-	_pause_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pause_controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pause_controls_label.custom_minimum_size = Vector2(400.0, 74.0)
-	col.add_child(_pause_controls_label)
+	var title := _make_label("暂歇", int(26.0 * k), _c_text, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	col.add_child(UiDesign.rule(_night_mode))
 
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 10)
+	var buttons := VBoxContainer.new()
+	buttons.add_theme_constant_override("separation", int(8.0 * k))
 	col.add_child(buttons)
-	var resume := _make_button("继续守城")
-	resume.custom_minimum_size = Vector2(116.0, 34.0)
-	resume.pressed.connect(func() -> void: pause_requested.emit())
-	buttons.add_child(resume)
-	var restart := _make_button("重新开局")
-	restart.custom_minimum_size = Vector2(116.0, 34.0)
-	restart.pressed.connect(func() -> void: restart_requested.emit())
-	buttons.add_child(restart)
-	var menu := _make_button("返回营地")
-	menu.custom_minimum_size = Vector2(116.0, 34.0)
-	menu.pressed.connect(func() -> void: menu_requested.emit())
-	buttons.add_child(menu)
+	_pause_resume_button = UiDesign.make_tier_button(_night_mode, "继续守望", "primary", int(13.0 * k), 38.0 * k)
+	_pause_resume_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_resume_button.pressed.connect(func() -> void: pause_requested.emit())
+	buttons.add_child(_pause_resume_button)
+	_pause_restart_button = UiDesign.make_tier_button(_night_mode, "重开本关", "secondary", int(13.0 * k), 38.0 * k)
+	_pause_restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_restart_button.pressed.connect(func() -> void: restart_requested.emit())
+	buttons.add_child(_pause_restart_button)
+	_pause_keys_button = UiDesign.make_tier_button(_night_mode, "军情与键位", "secondary", int(13.0 * k), 38.0 * k)
+	_pause_keys_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_keys_button.pressed.connect(func() -> void: _set_help_visible(true))
+	buttons.add_child(_pause_keys_button)
+	_pause_menu_button = UiDesign.make_tier_button(_night_mode, "返回营地", "tertiary", int(13.0 * k), 34.0 * k)
+	_pause_menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_menu_button.pressed.connect(func() -> void: menu_requested.emit())
+	buttons.add_child(_pause_menu_button)
 
-	var key_hint_button := _make_button("键位提示：跟随关卡")
-	key_hint_button.custom_minimum_size = Vector2(232.0, 28.0)
-	key_hint_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	key_hint_button.pressed.connect(_cycle_key_hint_mode)
-	col.add_child(key_hint_button)
-	_key_hint_buttons.append(key_hint_button)
-
-	var hint := _make_label("P / Esc 继续", 9, _c_text_mist, false)
+	col.add_child(UiDesign.rule(_night_mode))
+	var hint := _make_label("P / Esc 继续守望", int(9.0 * k), _c_text_mist, false)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(hint)
 
@@ -1355,7 +1573,7 @@ func _build_end_overlay() -> void:
 
 	var veil := ColorRect.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	veil.color = _c_veil
+	veil.color = UiDesign.scrim(_night_mode)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_end_overlay.add_child(veil)
 
@@ -1364,87 +1582,110 @@ func _build_end_overlay() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_end_overlay.add_child(center)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(620.0, 410.0)
-	card.add_theme_stylebox_override("panel", _panel_style(_c_panel, _c_border, 3, 9, true, 18, 14))
-	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	center.add_child(card)
-
-	var col := VBoxContainer.new()
+	var k := _ui_scale()
+	var folio := UiDesign.make_folio(_night_mode, 24.0 * k, 20.0 * k)
+	folio.custom_minimum_size = Vector2(
+		minf(660.0 * k, maxf(320.0 * k, get_viewport_rect().size.x - 32.0 * k)),
+		0.0
+	)
+	folio.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(folio)
+	var col: VBoxContainer = folio.get_meta("folio_body") as VBoxContainer
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 7)
-	card.add_child(col)
+	col.add_theme_constant_override("separation", int(10.0 * k))
 
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 14)
+	header.add_theme_constant_override("separation", int(16.0 * k))
 	header.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(header)
 
-	var seal_panel := PanelContainer.new()
-	seal_panel.add_theme_stylebox_override("panel", _panel_style(_c_accent, _c_accent_deep, 2, 4, false, 10, 8))
-	seal_panel.custom_minimum_size = Vector2(54.0, 54.0)
-	header.add_child(seal_panel)
-	_end_seal_label = _make_label("退", 28, ThemePalette.PAPER_LIGHT, true)
+	_end_seal_panel = PanelContainer.new()
+	_end_seal_panel.custom_minimum_size = Vector2(56.0 * k, 56.0 * k)
+	_end_seal_panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(_c_accent_deep, _c_accent, 1, 2, false, 0.0, 0.0)
+	)
+	header.add_child(_end_seal_panel)
+	var seal_frame_margin := MarginContainer.new()
+	seal_frame_margin.add_theme_constant_override("margin_left", int(4.0 * k))
+	seal_frame_margin.add_theme_constant_override("margin_right", int(4.0 * k))
+	seal_frame_margin.add_theme_constant_override("margin_top", int(4.0 * k))
+	seal_frame_margin.add_theme_constant_override("margin_bottom", int(4.0 * k))
+	seal_frame_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_seal_panel.add_child(seal_frame_margin)
+	var seal_frame := Panel.new()
+	var seal_frame_style := StyleBoxFlat.new()
+	seal_frame_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	seal_frame_style.border_color = Color(1.0, 0.976, 0.953, 0.38)
+	seal_frame_style.set_border_width_all(1)
+	seal_frame.add_theme_stylebox_override("panel", seal_frame_style)
+	seal_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seal_frame_margin.add_child(seal_frame)
+	_end_seal_label = _make_label("退", int(28.0 * k), ThemePalette.PAPER_LIGHT, true)
 	_end_seal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_seal_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	seal_panel.add_child(_end_seal_label)
+	_end_seal_panel.add_child(_end_seal_label)
 
 	var title_col := VBoxContainer.new()
-	title_col.add_theme_constant_override("separation", 0)
+	title_col.add_theme_constant_override("separation", 2)
 	header.add_child(title_col)
-	_end_badge_label = _make_label("明嘉靖史载 · 见堡内水田，遂退", 9, _c_accent, false)
+	_end_badge_label = _make_label("明嘉靖史载 · 见堡内水田，遂退", int(10.0 * k), _c_accent, false)
 	title_col.add_child(_end_badge_label)
-	_end_title_label = _make_label("望田退敌", 32, _c_text, true)
+	_end_title_label = _make_label("望田退敌", int(30.0 * k), _c_text, true)
 	title_col.add_child(_end_title_label)
 
-	_end_desc_label = _make_label("", 11, _c_text_soft, false)
+	_end_desc_label = _make_label("", int(11.0 * k), _c_text_soft, false)
 	_end_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_end_desc_label.custom_minimum_size = Vector2(540.0, 42.0)
+	_end_desc_label.custom_minimum_size = Vector2(540.0 * k, 42.0 * k)
 	_end_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_end_desc_label)
 
+	# 无底框四栏：仅 1px 细竖线分隔，数据大字居中，指标名极轻。
+	var strip := VBoxContainer.new()
+	strip.add_theme_constant_override("separation", int(12.0 * k))
+	col.add_child(strip)
+	strip.add_child(UiDesign.rule(_night_mode))
 	var stats_row := HBoxContainer.new()
-	stats_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	stats_row.add_theme_constant_override("separation", 8)
-	col.add_child(stats_row)
+	stats_row.add_theme_constant_override("separation", 0)
+	strip.add_child(stats_row)
 	var captions := ["稻浪熟度", "慑敌次数", "击沉敌船", "暗渠相济"]
-	for caption in captions:
-		var tile := PanelContainer.new()
-		tile.custom_minimum_size = Vector2(126.0, 58.0)
-		tile.add_theme_stylebox_override("panel", _panel_style(_c_tile_bg, ThemePalette.with_alpha(_c_border, 0.45), 1, 5, false, 10, 6))
-		stats_row.add_child(tile)
-		var tile_col := VBoxContainer.new()
-		tile_col.alignment = BoxContainer.ALIGNMENT_CENTER
-		tile_col.add_theme_constant_override("separation", 1)
-		tile.add_child(tile_col)
-		var caption_label := _make_label(caption, 9, _c_text_soft, false)
+	for i in range(captions.size()):
+		var stat_col := VBoxContainer.new()
+		stat_col.alignment = BoxContainer.ALIGNMENT_CENTER
+		stat_col.add_theme_constant_override("separation", 3)
+		stat_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stats_row.add_child(stat_col)
+		var caption_label := _make_label(captions[i], int(10.0 * k), _c_text_mist, false)
 		caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tile_col.add_child(caption_label)
+		stat_col.add_child(caption_label)
 		_end_stat_captions.append(caption_label)
-		var value_label := _make_label("0", 17, _c_text, false, true)
+		var value_label := _make_label("0", int(24.0 * k), _c_text, false, true)
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tile_col.add_child(value_label)
+		stat_col.add_child(value_label)
 		_end_stat_values.append(value_label)
+		if i < captions.size() - 1:
+			stats_row.add_child(UiDesign.rule(_night_mode, true))
+	strip.add_child(UiDesign.rule(_night_mode))
 
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions.add_theme_constant_override("separation", 10)
+	actions.add_theme_constant_override("separation", int(12.0 * k))
 	col.add_child(actions)
-	_end_next_button = _make_button("下一关")
-	_end_next_button.custom_minimum_size = Vector2(150.0, 36.0)
+	_end_next_button = UiDesign.make_tier_button(_night_mode, "下一关", "primary", int(12.0 * k), 38.0 * k)
+	_end_next_button.custom_minimum_size.x = 132.0 * k
 	_end_next_button.visible = _has_next
 	_end_next_button.pressed.connect(func() -> void: next_level_requested.emit())
 	actions.add_child(_end_next_button)
-	var restart := _make_button("再守一局")
-	restart.custom_minimum_size = Vector2(150.0, 36.0)
-	restart.pressed.connect(func() -> void: restart_requested.emit())
-	actions.add_child(restart)
-	var menu := _make_button("返回营地")
-	menu.custom_minimum_size = Vector2(150.0, 36.0)
-	menu.pressed.connect(func() -> void: menu_requested.emit())
-	actions.add_child(menu)
+	_end_restart_button = UiDesign.make_tier_button(_night_mode, "再守一局", "secondary", int(12.0 * k), 38.0 * k)
+	_end_restart_button.custom_minimum_size.x = 132.0 * k
+	_end_restart_button.pressed.connect(func() -> void: restart_requested.emit())
+	actions.add_child(_end_restart_button)
+	_end_menu_button = UiDesign.make_tier_button(_night_mode, "返回营地", "tertiary", int(12.0 * k), 38.0 * k)
+	_end_menu_button.custom_minimum_size.x = 112.0 * k
+	_end_menu_button.pressed.connect(func() -> void: menu_requested.emit())
+	actions.add_child(_end_menu_button)
 
-	var hint := _make_label("按 Backspace 亦可重开", 9, _c_text_mist, false)
+	var hint := _make_label("按 Backspace 亦可重开", int(9.0 * k), _c_text_mist, false)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(hint)
 
@@ -1472,54 +1713,32 @@ func _chapter_tag_text(wave_number: int) -> String:
 
 
 func _refresh_level_texts() -> void:
+	var prefix := _level_chapter
+	if prefix == "":
+		prefix = "永昌堡"
+	var tag_text := "%s · %s" % [prefix, _level_name]
+	if _endless_mode:
+		tag_text = "无尽守望 · %s" % _level_name
 	if _pause_level_label != null:
-		var prefix := _level_chapter
-		if prefix == "":
-			prefix = "永昌堡"
+		_pause_level_label.text = tag_text
+	_refresh_help_content()
+
+
+func _refresh_help_content() -> void:
+	var prefix := _level_chapter
+	if prefix == "":
+		prefix = "永昌堡"
+	if _help_eyebrow != null:
 		if _endless_mode:
-			_pause_level_label.text = "无尽守望 · %s" % _level_name
+			_help_eyebrow.text = "无尽守望 · %s" % _level_name
 		else:
-			_pause_level_label.text = "%s · %s" % [prefix, _level_name]
-	if _pause_controls_label != null:
-		_pause_controls_label.text = _line_controls()
-	if _help_body != null:
-		_help_body.text = _help_body_text()
-
-
-func _help_body_text() -> String:
-	var lines: Array[String] = []
-	if _level_objective != "":
-		lines.append("军情：%s" % _level_objective)
-		lines.append("")
-	var gate_keys := _shortcut_list(true)
-	var valve_keys := _shortcut_list(false)
-	if gate_keys != "":
-		lines.append("水门开合：%s" % gate_keys)
-	if valve_keys != "":
-		lines.append("引水闸：%s" % valve_keys)
-	lines.append("活水守望令：Space")
-	lines.append("暂歇：P / Esc　重开：Backspace")
-	lines.append("点击水门、引水闸、书院亦可操作。")
-	lines.append("闭闸蓄压；30% 涌流、55% 急流、80% 狂澜。")
-	lines.append("稻田绿区 25%–78%，底部金槽示成熟。")
-	lines.append(_key_hint_mode_description())
-	return "\n".join(lines)
-
-
-func _line_controls() -> String:
-	var gate_keys := _shortcut_list(true)
-	var valve_keys := _shortcut_list(false)
-	var lines: Array[String] = []
-	if gate_keys != "" and valve_keys != "":
-		lines.append("水门 %s　引水闸 %s" % [gate_keys, valve_keys])
-	elif gate_keys != "":
-		lines.append("水门 %s" % gate_keys)
-	elif valve_keys != "":
-		lines.append("引水闸 %s" % valve_keys)
-	else:
-		lines.append("点击水门、引水闸、书院操作")
-	lines.append("Space 守望令　P / Esc 暂歇　Backspace 重开")
-	return "\n".join(lines)
+			_help_eyebrow.text = "%s · %s" % [prefix, _level_name]
+	if _help_summary != null:
+		var objective := _level_objective
+		if objective == "":
+			objective = "闭闸蓄压、开闸泄洪，守住四门与稻田。"
+		_help_summary.text = "军情：%s" % objective
+	_refresh_help_caps()
 
 
 func _shortcut_list(gates: bool) -> String:
@@ -1543,51 +1762,34 @@ func _shortcut_list(gates: bool) -> String:
 
 
 func _key_hint_mode() -> String:
-	var mode := str(GameState.settings.get("key_hint_mode", "auto"))
-	if mode != "always" and mode != "hover":
-		return "auto"
-	return mode
+	var mode := str(GameState.settings.get("key_hint_mode", "hover"))
+	if mode == "always" or mode == "off":
+		return mode
+	return "hover"
 
 
-func _key_hint_mode_text() -> String:
-	match _key_hint_mode():
-		"always":
-			return "键位提示：始终显示"
-		"hover":
-			return "键位提示：悬停显示"
-		_:
-			return "键位提示：跟随关卡"
-
-
-func _key_hint_mode_description() -> String:
-	match _key_hint_mode():
-		"always":
-			return "键位提示：始终显示。"
-		"hover":
-			return "键位提示：悬停显示（首关亦同）。"
-		_:
-			return "键位提示：跟随关卡（首关始终显示，其后悬停显示）。"
+func _set_key_hint_mode(mode: String) -> void:
+	if mode != "hover" and mode != "always" and mode != "off":
+		return
+	GameState.settings["key_hint_mode"] = mode
+	GameState.save_profile()
+	_refresh_key_hint_buttons()
+	if _night_labels != null:
+		_night_labels.queue_redraw()
 
 
 func _refresh_key_hint_buttons() -> void:
-	var text := _key_hint_mode_text()
-	for button in _key_hint_buttons:
-		if button != null and is_instance_valid(button):
-			button.text = text
-
-
-func _cycle_key_hint_mode() -> void:
-	var order: Array[String] = ["auto", "always", "hover"]
 	var current := _key_hint_mode()
-	var index: int = order.find(current)
-	if index < 0:
-		index = 0
-	GameState.settings["key_hint_mode"] = order[(index + 1) % order.size()]
-	GameState.save_profile()
-	_refresh_key_hint_buttons()
-	_refresh_level_texts()
-	if _night_labels != null:
-		_night_labels.queue_redraw()
+	for button in _key_hint_buttons:
+		if button == null or not is_instance_valid(button):
+			continue
+		var active := str(button.get_meta("mode", "")) == current
+		UiDesign.style_segment_button(
+			button,
+			_night_mode,
+			active,
+			bool(button.get_meta("segment_last", false))
+		)
 
 
 # ---------------------------------------------------------------------------
@@ -1657,6 +1859,13 @@ func set_portrait(value: bool) -> void:
 		return
 	_is_portrait = value
 	_apply_responsive_layout()
+
+
+func _ui_scale() -> float:
+	## 竖屏画布逻辑宽仍为 1280，但物理窗口只有约 720px：
+	## 局内弹窗需约 2.2× 放大，触控目标与字号才达到可点可读。
+	var vp := get_viewport_rect().size
+	return 2.2 if vp.y > vp.x * 1.05 else 1.0
 
 
 func _apply_responsive_layout() -> void:
@@ -1734,8 +1943,6 @@ func _apply_responsive_layout() -> void:
 		if _skill_button != null:
 			_skill_button.visible = false
 		_set_portrait_fonts(false)
-	if _help_panel != null:
-		_help_panel.offset_left = -16.0 - minf(316.0, maxf(220.0, width * 0.46))
 
 
 func _set_portrait_fonts(portrait: bool) -> void:
@@ -1772,14 +1979,27 @@ func _toggle_help() -> void:
 	_set_help_visible(not _help_visible)
 
 
-func _set_help_visible(value: bool) -> void:
+func _set_help_visible(value: bool, notify: bool = true) -> void:
+	if _help_visible == value:
+		return
 	_help_visible = value
-	if _help_panel != null:
-		_help_panel.visible = value
+	if _help_overlay != null and is_instance_valid(_help_overlay):
+		_help_overlay.visible = value
+		if value and _modal_root != null:
+			# 从暂停菜单打开时盖在暂停签之上。
+			_modal_root.move_child(_help_overlay, _modal_root.get_child_count() - 1)
 	if _help_button != null:
 		_help_button.active = value
 		_help_button.tooltip_text = "关闭规则" if value else "键位与规则"
 		_help_button.queue_redraw()
+	if value:
+		if _help_close_button != null and is_instance_valid(_help_close_button):
+			_help_close_button.grab_focus()
+	else:
+		if _pause_overlay != null and _pause_overlay.visible and _pause_resume_button != null:
+			_pause_resume_button.grab_focus()
+	if notify:
+		help_toggled.emit(value)
 
 
 func _finish_intro() -> void:

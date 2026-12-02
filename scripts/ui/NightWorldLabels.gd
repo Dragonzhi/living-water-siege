@@ -112,12 +112,11 @@ func _draw() -> void:
 
 
 func _always_show_keys() -> bool:
-	var mode := str(GameState.settings.get("key_hint_mode", "auto"))
-	if mode == "always":
-		return true
-	if mode == "hover":
-		return false
-	return _network != null and String(_network.level_id) == "level_01"
+	return str(GameState.settings.get("key_hint_mode", "hover")) == "always"
+
+
+func _key_hints_enabled() -> bool:
+	return str(GameState.settings.get("key_hint_mode", "hover")) != "off"
 
 
 func _draw_gate_status(
@@ -129,7 +128,9 @@ func _draw_gate_status(
 	var s := label_scale
 	var hover_alpha: float = float(_gate_hover.get(gate.id, 0.0))
 	var flash: float = clampf(gate.shortcut_pulse / KEY_FLASH_TIME, 0.0, 1.0)
-	var key_alpha: float = 1.0 if _always_show_keys() else maxf(hover_alpha, flash)
+	var key_alpha: float = 0.0 if not _key_hints_enabled() else (
+		1.0 if _always_show_keys() else maxf(hover_alpha, flash)
+	)
 	var gauge_world: Vector2 = WaterGate.status_center_for(gate)
 	# 南北门桥体横置，水尺水平；东西门桥体竖置，水尺竖直。
 	var horizontal: bool = absf(gate.facing.y) > 0.5
@@ -154,7 +155,7 @@ func _draw_gate_status(
 		var outward: Vector2 = gate.facing.normalized() * 56.0
 		var name_center: Vector2 = canvas_transform * (gate.position + outward)
 		var text := gate.full_name
-		if gate.shortcut != "":
+		if gate.shortcut != "" and _key_hints_enabled():
 			text = "[%s] %s" % [gate.shortcut, gate.full_name]
 		_draw_name_pill(name_center, text, hover_alpha, s, gate.is_open)
 
@@ -363,7 +364,9 @@ func _draw_valve_status(
 	var s := label_scale
 	var hover_alpha: float = float(_valve_hover.get(valve.id, 0.0))
 	var flash: float = clampf(valve.shortcut_pulse / KEY_FLASH_TIME, 0.0, 1.0)
-	var key_alpha: float = 1.0 if _always_show_keys() else maxf(hover_alpha, flash)
+	var key_alpha: float = 0.0 if not _key_hints_enabled() else (
+		1.0 if _always_show_keys() else maxf(hover_alpha, flash)
+	)
 	if key_alpha > 0.01:
 		_update_keycap(
 			keycap_index,
@@ -388,7 +391,7 @@ func _draw_valve_status(
 		if short_name.ends_with("闸"):
 			short_name = short_name.substr(0, short_name.length() - 1)
 		var text := short_name
-		if valve.shortcut != "":
+		if valve.shortcut != "" and _key_hints_enabled():
 			text = "[%s] %s" % [valve.shortcut, short_name]
 		_draw_name_pill(canvas_transform * (valve.position + offset), text, hover_alpha, s, valve.is_open)
 

@@ -66,6 +66,7 @@ var _next_level_id: String = ""
 var _next_level_path: String = ""
 var _next_level_label: String = ""
 var _scene_change_pending: bool = false
+var _help_pause: bool = false
 
 
 func _ready() -> void:
@@ -75,6 +76,7 @@ func _ready() -> void:
 	hud.next_level_requested.connect(_on_next_level_requested)
 	hud.menu_requested.connect(_on_menu_requested)
 	hud.skill_requested.connect(_cast_academy_order)
+	hud.help_toggled.connect(_on_help_toggled)
 
 	var selection := GameState.take_pending_level()
 	level_path = str(selection.get("path", ""))
@@ -1072,6 +1074,25 @@ func _toggle_pause() -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
+func _on_help_toggled(open: bool) -> void:
+	## 军情弹窗是模态：打开时暂停模拟，关闭时只回退由它触发的暂停。
+	if mode != RunMode.PLAYING:
+		return
+	if open:
+		if not paused:
+			_help_pause = true
+			paused = true
+			fx.set_paused(true)
+			level_loader.update_hover(Vector2(-10000.0, -10000.0))
+			if _boat_warning != null:
+				_boat_warning.set_directions([])
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	elif _help_pause:
+		_help_pause = false
+		paused = false
+		fx.set_paused(false)
+
+
 func _toggle_debug() -> void:
 	if debug_overlay != null:
 		debug_overlay.toggle()
@@ -1104,6 +1125,7 @@ func _reset_runtime_before_scene_change() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	paused = false
+	_help_pause = false
 	if camera != null and is_instance_valid(camera):
 		camera.cancel_hitstop()
 	if hud != null and is_instance_valid(hud):

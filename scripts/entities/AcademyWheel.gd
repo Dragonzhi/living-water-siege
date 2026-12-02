@@ -264,13 +264,8 @@ func _draw() -> void:
 
 
 func _show_space_watermark() -> bool:
-	## 与 NightWorldLabels 的键位提示三态保持一致：第 1 关常显，2 关起悬停。
-	var mode := str(GameState.settings.get("key_hint_mode", "auto"))
-	if mode == "always":
-		return true
-	if mode == "hover":
-		return false
-	return network != null and String(network.level_id) == "level_01"
+	## 与 NightWorldLabels 的键位提示三态保持一致：常驻 / 悬停 / 关闭。
+	return str(GameState.settings.get("key_hint_mode", "hover")) == "always"
 
 
 func _draw_space_seal_overlay(canvas: CanvasItem) -> void:
