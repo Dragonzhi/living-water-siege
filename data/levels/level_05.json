@@ -248,7 +248,6 @@
 				210,
 				96
 			],
-			"moisture": 50,
 			"maturity": 16,
 			"fire": 0
 		},
@@ -262,7 +261,6 @@
 				170,
 				115
 			],
-			"moisture": 52,
 			"maturity": 18,
 			"fire": 0
 		},
@@ -276,7 +274,6 @@
 				170,
 				115
 			],
-			"moisture": 48,
 			"maturity": 14,
 			"fire": 0
 		},

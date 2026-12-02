@@ -79,6 +79,11 @@ func play_gate_toggle(open: bool) -> void:
 	play(&"gate_open" if open else &"gate_close", -6.0, 1.0)
 
 
+func play_gate_thud() -> void:
+	## 水压不足：低沉闷响，不伴随开闸水声。
+	play(&"gate_close", -10.5, 0.72)
+
+
 func play_surge(tier: int = 3) -> void:
 	if tier >= 3:
 		play(&"surge_fury", -2.0, 1.0)

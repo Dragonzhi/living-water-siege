@@ -130,10 +130,16 @@ func _process(delta: float) -> void:
 	if gate == null:
 		return
 	_time += delta
-	var target: float = 1.0 if gate.is_open else 0.0
-	gate.open_anim = lerpf(gate.open_anim, target, minf(1.0, delta * 12.0))
+	var gate_open: bool = gate.is_open or gate.surge_pulse > 0.0
+	if gate.surge_pulse > 0.0:
+		# 单次放浪：0.36s 内完成开闸→回闭，动画与脉冲同源，不依赖 lerp 追赶。
+		var pulse_t: float = 1.0 - gate.surge_pulse / WaterNetwork.GATE_PULSE_DURATION
+		gate.open_anim = clampf(sin(clampf(pulse_t, 0.0, 1.0) * PI), 0.0, 1.0)
+	else:
+		var target: float = 1.0 if gate.is_open else 0.0
+		gate.open_anim = lerpf(gate.open_anim, target, minf(1.0, delta * 20.0))
 	# 三级狂澜阈值 80%：水压逼近满格时才有蒸汽与门体微颤。
-	var wants_steam: bool = gate.enabled and not gate.is_open and gate.pressure >= 85.0
+	var wants_steam: bool = gate.enabled and not gate_open and gate.pressure >= 85.0
 	if _steam_sprite != null:
 		var steam_target: float = 0.0
 		if wants_steam:
@@ -145,9 +151,11 @@ func _process(delta: float) -> void:
 	# 连续正弦微颤直接推动门体节点，静态门体贴图不重绘，只走 transform。
 	var pressure_amp: float = clampf((gate.pressure - 75.0) / 25.0, 0.0, 1.0)
 	var target_amp: float = smoothstep(0.0, 1.0, pressure_amp) * 1.4
-	if gate.is_open or not gate.enabled:
+	if gate_open or not gate.enabled:
 		target_amp = 0.0
-	_jitter_amp = lerpf(_jitter_amp, target_amp, minf(1.0, delta * 9.0))
+	# 水压不足时的一次轻颤：比高压微颤更短促，不改变任何状态。
+	target_amp += gate.deny_pulse * 2.6
+	_jitter_amp = lerpf(_jitter_amp, target_amp, minf(1.0, delta * 14.0))
 	_jitter = Vector2(sin(_time * 48.0), cos(_time * 61.0)) * _jitter_amp
 	position = gate.position + _jitter
 	_update_gate_gauge()
@@ -155,7 +163,7 @@ func _process(delta: float) -> void:
 	if _flow_art != null:
 		_flow_art.queue_redraw()
 	var transitioning: bool = gate.open_anim > 0.08 and gate.open_anim < 0.92
-	var body_key := "%s|%s|%s|%s" % [gate.enabled, gate.is_open, _texture_closed != null, _texture_open != null]
+	var body_key := "%s|%s|%s|%s" % [gate.enabled, gate_open, _texture_closed != null, _texture_open != null]
 	if transitioning or body_key != _body_key:
 		_body_key = body_key
 		queue_redraw()
@@ -287,9 +295,10 @@ func _draw() -> void:
 
 func _draw_body() -> void:
 	var pressure01: float = clampf(gate.pressure / 100.0, 0.0, 1.0)
-	if not gate.is_open and gate.open_anim < 0.08 and _texture_closed != null:
+	var gate_open: bool = gate.is_open or gate.surge_pulse > 0.0
+	if not gate_open and gate.open_anim < 0.08 and _texture_closed != null:
 		draw_texture_rect(_texture_closed, Rect2(-80.0, -80.0, 160.0, 160.0), false)
-	elif gate.is_open and gate.open_anim > 0.92 and _texture_open != null:
+	elif gate_open and gate.open_anim > 0.92 and _texture_open != null:
 		draw_texture_rect(_texture_open, Rect2(-80.0, -80.0, 160.0, 160.0), false)
 	else:
 		# 开合过渡的几帧才走完整动态绘制；静态门体在其余时间不重绘。
@@ -324,7 +333,8 @@ func _draw_flow(canvas: CanvasItem) -> void:
 			2.0,
 			true
 		)
-	if not gate.is_open:
+	var gate_open: bool = gate.is_open or gate.surge_pulse > 0.0
+	if not gate_open:
 		_draw_pressure_foam(canvas, pressure01)
 	else:
 		_draw_open_flow(canvas, pressure01)
@@ -370,7 +380,7 @@ func _draw_structure_dynamic(canvas: CanvasItem) -> void:
 		_draw_static_parts(canvas)
 
 	# 开闸时桥下奔涌的亮水
-	if gate.is_open or gate.open_anim > 0.35:
+	if gate.is_open or gate.surge_pulse > 0.0 or gate.open_anim > 0.35:
 		_draw_open_flow(canvas, closed_pressure)
 
 
@@ -551,8 +561,9 @@ func _on_sealed_bake_done(viewport: SubViewport) -> void:
 
 
 func _draw_channel_water(canvas: CanvasItem, channel_rect: Rect2, pressure01: float) -> void:
+	var gate_open: bool = gate.is_open or gate.surge_pulse > 0.0
 	var flow_phase: float = fposmod(_time * (28.0 + pressure01 * 40.0), 44.0)
-	if gate.is_open:
+	if gate_open:
 		flow_phase = fposmod(_time * 92.0, 44.0)
 	var flow_lines := PackedVector2Array()
 	for i in range(3):
@@ -567,7 +578,7 @@ func _draw_channel_water(canvas: CanvasItem, channel_rect: Rect2, pressure01: fl
 		false
 	)
 
-	if not gate.is_open:
+	if not gate_open:
 		# 闭闸蓄压：水在闸板外侧受阻鼓起，白沫随压力翻涌。
 		var panel_outer := 24.0
 		var half := 22.0

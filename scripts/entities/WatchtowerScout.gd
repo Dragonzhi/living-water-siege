@@ -67,6 +67,9 @@ var _flag_baking: bool = false
 var _last_warning: bool = false
 ## 主界面预览：保留望楼本体与旗帜，隐藏窥望倒计时环、扫田扇面与准星。
 var preview_mode: bool = false
+var _world_baked: bool = false
+var _shake_timer: float = 0.0
+var _shake_strength: float = 0.0
 
 
 class BodyArt extends Node2D:
@@ -218,6 +221,20 @@ func _on_flag_bake_done(viewport: SubViewport) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# 敌酋望田时的一记轻颤：只抖表现子层，望楼世界坐标与窥望判定保持不动。
+	var shake := Vector2.ZERO
+	if _shake_timer > 0.0:
+		_shake_timer = maxf(0.0, _shake_timer - delta)
+		var k: float = _shake_timer / 0.30
+		shake = Vector2(sin(_time * 84.0), cos(_time * 103.0)) * 2.6 * _shake_strength * k
+	if _tower_art != null:
+		_tower_art.position = shake
+		if _world_baked:
+			_tower_art.visible = _shake_timer > 0.0
+	if _motion_art != null:
+		_motion_art.position = shake
+	if _flag_pivot != null:
+		_flag_pivot.position = Vector2(24.0, 2.0) + shake
 	# 扇面角度、旗面飘动与倒计时环全部逐帧更新；写 Shader uniform 的开销极低，不降频。
 	if not preview_mode:
 		_update_beam_overlay()
@@ -248,8 +265,17 @@ func set_preview_mode(value: bool) -> void:
 
 func set_world_baked(value: bool) -> void:
 	## 塔身与倒计时环底槽已烘进静态世界层，运行时只留旗帜与进度弧。
-	if value and _tower_art != null:
-		_tower_art.visible = false
+	_world_baked = value
+	if _tower_art != null:
+		_tower_art.visible = not value or _shake_timer > 0.0
+
+
+func pulse_shake(strength: float = 0.6) -> void:
+	## 粒子抵达望楼时的一记轻颤；若塔身已烘焙，短时显示同贴图子层制造抖动。
+	_shake_timer = 0.30
+	_shake_strength = maxf(0.1, strength)
+	if _world_baked and _tower_art != null:
+		_tower_art.visible = true
 
 
 func bind_beam_overlay(overlay: ScoutBeamOverlay) -> void:

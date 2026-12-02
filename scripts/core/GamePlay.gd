@@ -414,7 +414,7 @@ func _activate_at(world_position: Vector2, from_touch: bool = false) -> void:
 func _toggle_gate(gate_id: StringName) -> void:
 	if network == null:
 		return
-	var result := network.toggle_gate(gate_id)
+	var result := network.trigger_gate(gate_id)
 	if result.is_empty():
 		return
 	var action := str(result.get("action", ""))
@@ -422,33 +422,30 @@ func _toggle_gate(gate_id: StringName) -> void:
 		hud.show_toast("封", "此门封存", "东西二门方为引水入城之本", true)
 		return
 	if action == "broken":
-		hud.show_toast("破", "水门损毁", "需修复后方可开合", true)
+		hud.show_toast("破", "水门损毁", "需修复后方能放浪", true)
+		return
+	if action == "weak":
+		# 水压不足：不发射、不切状态，只给门体一次轻颤与闷响。
+		AudioManager.play_gate_thud()
 		return
 
 	var gate_name := str(result.get("gate_name", "水门"))
-	AudioManager.play_gate_toggle(action == "open")
+	var tier := int(result.get("tier", 1))
+	AudioManager.play_surge(tier)
 	hud.mark_tutorial_step("gate")
-	if action == "open":
-		if bool(result.get("surge", false)):
-			var tier := int(result.get("tier", 1))
-			AudioManager.play_surge(tier)
-			if tier >= 3:
-				camera.request_shake(&"fury", 0.95, 0.16)
-				camera.hitstop(0.045)
-			elif tier == 2:
-				camera.request_shake(&"fury", 0.38, 0.11)
-			var seal := "澜" if tier == 3 else ("流" if tier == 2 else "涌")
-			var title := "狂澜泄洪" if tier == 3 else ("急流泄洪" if tier == 2 else "涌流开闸")
-			var subtitle := "%s门开闸，积压水势倾泻而出" % gate_name
-			if tier == 1:
-				subtitle = "%s门浅浪轻推，可伤轻舟；重甲难破" % gate_name
-			elif tier == 2:
-				subtitle = "%s门双层澄浪，可碎重甲并大幅击退" % gate_name
-			hud.show_toast(seal, title, subtitle, false)
-		else:
-			hud.show_toast("闸", "缓流开闸", "%s门水压尚浅，闭闸可继续蓄势" % gate_name, false)
-	else:
-		hud.show_toast("闸", "闭闸蓄压", "%s门水压渐涨，逾七成可借暗渠相济" % gate_name, false)
+	if tier >= 3:
+		camera.request_shake(&"fury", 0.95, 0.16)
+		camera.hitstop(0.045)
+	elif tier == 2:
+		camera.request_shake(&"fury", 0.38, 0.11)
+	var seal := "澜" if tier == 3 else ("流" if tier == 2 else "涌")
+	var title := "狂澜放浪" if tier == 3 else ("急流放浪" if tier == 2 else "涌流放浪")
+	var subtitle := "%s门开闸放浪，积压水势倾泻而出" % gate_name
+	if tier == 1:
+		subtitle = "%s门开闸放浪，浅浪轻推可伤轻舟；重甲难破" % gate_name
+	elif tier == 2:
+		subtitle = "%s门开闸放浪，双层澄浪可碎重甲并大幅击退" % gate_name
+	hud.show_toast(seal, title, subtitle, false)
 
 
 func _toggle_valve(valve_id: StringName) -> void:
@@ -729,7 +726,7 @@ func _on_boat_gate_attacked(gate_id: StringName, damage: float, world_position: 
 	var gate := network.get_gate(gate_id)
 	if gate != null and gate.durability < 40.0:
 		_low_gate_warned[gate_id] = true
-		hud.show_toast("危", "%s门危殆" % gate.display_name, "耐久不足四成，速闭闸蓄压并以激流清船", true)
+		hud.show_toast("危", "%s门危殆" % gate.display_name, "耐久不足四成，水门自行蓄压，速以激流清船", true)
 
 
 func _on_boat_breach(gate_id: StringName, damage: float, world_position: Vector2) -> void:
@@ -836,11 +833,11 @@ func _on_field_inspected(
 	var field := network.get_field(field_id)
 	if field == null or watchtower == null:
 		return
-	_change_morale(morale_delta)
 	AudioManager.play_chime(passed)
 	var field_center := field.center()
 	fx.spawn_stamp(field_center + Vector2(0.0, -8.0), reason, passed)
-	fx.spawn_morale_orb(field_center, watchtower.position, passed, absf(morale_delta))
+	# 士气数值不瞬间跳变：等「田→望楼→士气条」两段流光走完再结算。
+	_queue_scout_feedback(field_center, passed, morale_delta)
 	if passed:
 		network.add_academy_charge(6.5)
 		network.register_deter()
@@ -852,7 +849,75 @@ func _on_field_inspected(
 			wave_controller.request_raid(raid_gate_id)
 			# 露怯后敌军气焰复振：下一艘常备敌船也提前出港。
 			wave_controller.spawn_timer = minf(wave_controller.spawn_timer, 0.9)
+
+
+func _queue_scout_feedback(field_center: Vector2, passed: bool, morale_delta: float) -> void:
+	if watchtower == null:
+		_apply_morale_hit(morale_delta)
+		return
+	fx.spawn_scout_streak(field_center, watchtower.position, passed)
+	if passed:
+		fx.spawn_ripple(
+			field_center,
+			ThemePalette.with_alpha(ThemePalette.WATER_FOAM, 0.55),
+			58.0,
+			0.52,
+			2.0
+		)
+	else:
+		fx.spawn_dry_smoke(field_center)
+	var tween := create_tween()
+	tween.tween_interval(0.25)
+	tween.tween_callback(_on_scout_streak_arrived.bind(passed, morale_delta))
+	tween.tween_interval(0.40)
+	tween.tween_callback(_apply_morale_hit.bind(morale_delta))
+
+
+func _on_scout_streak_arrived(passed: bool, morale_delta: float) -> void:
+	if mode != RunMode.PLAYING or watchtower == null:
+		return
+	watchtower.pulse_shake(0.65)
+	var color: Color = Color("#8FD8E5") if passed else Color("#C08A52")
+	fx.spawn_ripple(
+		watchtower.position,
+		ThemePalette.with_alpha(color, 0.55),
+		64.0,
+		0.42,
+		1.8
+	)
+	fx.spawn_text(watchtower.position + Vector2(0.0, -78.0), "盛" if passed else "怯", color, 16)
+	# 第二段从望楼当前屏幕坐标出发，终点取士气条右端；HUD 负责换算与弧线。
+	hud.play_morale_link(watchtower.position, morale_delta)
+
+
+func _apply_morale_hit(delta: float) -> void:
+	if mode != RunMode.PLAYING or network == null:
+		return
+	var max_morale: float = network.morale_max
+	var old_value: float = morale
+	var new_value: float = clampf(morale + delta, 0.0, max_morale)
+	if absf(new_value - old_value) > 0.001:
+		morale = new_value
+		hud.play_morale_impact(old_value, new_value, max_morale, delta)
 	_check_victory()
+
+
+func _queue_sweep_bonus(bonus_damage: float) -> void:
+	if bonus_damage <= 0.0:
+		return
+	if watchtower == null:
+		_apply_morale_hit(-bonus_damage)
+		return
+	var tween := create_tween()
+	tween.tween_interval(0.30)
+	tween.tween_callback(func() -> void:
+		if mode != RunMode.PLAYING or watchtower == null:
+			return
+		watchtower.pulse_shake(0.45)
+		hud.play_morale_link(watchtower.position, -bonus_damage)
+	)
+	tween.tween_interval(0.40)
+	tween.tween_callback(_apply_morale_hit.bind(-bonus_damage))
 
 
 func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonus_damage: float) -> void:
@@ -860,7 +925,7 @@ func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonu
 		return
 	hud.mark_tutorial_step("scout")
 	if all_passed:
-		_change_morale(-bonus_damage)
+		_queue_sweep_bonus(bonus_damage)
 		AudioManager.play_chime(true)
 		if network != null:
 			network.add_academy_charge(16.0)
@@ -875,14 +940,8 @@ func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonu
 		if watchtower != null:
 			fx.spawn_ripple(watchtower.position, ThemePalette.AMBER_LIGHT, 160.0, 0.8, 3.4)
 			fx.spawn_gold_motes(watchtower.position)
-		_check_victory()
 	elif fail_count >= 2:
 		hud.show_toast("怯", "稻田露怯", "敌酋窥见荒芜，围城敌军气焰复振", true)
-
-
-func _change_morale(delta: float) -> void:
-	var max_morale: float = network.morale_max if network != null else 100.0
-	morale = clampf(morale + delta, 0.0, max_morale)
 
 
 func _check_victory() -> void:
@@ -938,7 +997,7 @@ func _on_tide_changed(phase: Dictionary) -> void:
 	if phase_id == &"high":
 		hud.show_tide_banner("东海涨潮", "蓄压倍增，谨防淹田", ThemePalette.TIDE_HIGH_NIGHT)
 	elif phase_id == &"low":
-		hud.show_tide_banner("东海落潮", "水脉趋缓，及时闭闸", ThemePalette.TIDE_LOW_NIGHT)
+		hud.show_tide_banner("东海落潮", "水脉趋缓，及时引水", ThemePalette.TIDE_LOW_NIGHT)
 
 
 func _on_tide_warning(next_phase: Dictionary, seconds_left: float) -> void:

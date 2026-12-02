@@ -99,36 +99,36 @@
 
 		{
 			"id": "valve_west", "type": "valve", "name": "西引水闸", "shortcut": "Q",
-			"x": 510, "y": 372, "open": true
+			"x": 510, "y": 372, "open": false
 		},
 		{
 			"id": "valve_east", "type": "valve", "name": "东引水闸", "shortcut": "E",
-			"x": 770, "y": 372, "open": true
+			"x": 770, "y": 372, "open": false
 		},
 		{
 			"id": "valve_north", "type": "valve", "name": "北引水闸", "shortcut": "R",
-			"x": 640, "y": 238, "open": true
+			"x": 640, "y": 238, "open": false
 		},
 		{
 			"id": "valve_south", "type": "valve", "name": "南引水闸", "shortcut": "F",
-			"x": 640, "y": 506, "open": true
+			"x": 640, "y": 506, "open": false
 		},
 
 		{
 			"id": "field_nw", "type": "field", "name": "西北畴", "rect": [380, 150, 160, 100],
-			"moisture": 44, "maturity": 24, "fire": 0
+			"maturity": 24, "fire": 0
 		},
 		{
 			"id": "field_ne", "type": "field", "name": "东北畴", "rect": [740, 150, 160, 100],
-			"moisture": 46, "maturity": 22, "fire": 0
+			"maturity": 22, "fire": 0
 		},
 		{
 			"id": "field_sw", "type": "field", "name": "西南畴", "rect": [380, 494, 160, 100],
-			"moisture": 46, "maturity": 20, "fire": 0
+			"maturity": 20, "fire": 0
 		},
 		{
 			"id": "field_se", "type": "field", "name": "东南畴", "rect": [740, 494, 160, 100],
-			"moisture": 42, "maturity": 23, "fire": 0
+			"maturity": 23, "fire": 0
 		},
 
 		{
@@ -160,7 +160,7 @@
 		"intro": "无尽守望没有稻田成熟终点；敌军士气每溃散一次，潮水与敌势都会更凶。",
 		"steps": [
 			"士气归零会振奋守军并修补城门，但下一潮敌船更快、更多",
-			"闭门蓄压可修补城门；开闸激流可清船",
+			"水门蓄压可修补城门；开闸放浪可清船",
 			"活得越久，结算潮数与击沉数越高"
 		]
 	}

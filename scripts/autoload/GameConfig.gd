@@ -43,6 +43,8 @@ const DEFAULT_DATA := {
 	"field_and_academy": {
 		"safe_water_min": 25.0,
 		"safe_water_max": 78.0,
+		"initial_water_level": 36.0,
+		"initial_water_grace_sec": 2.0,
 		"base_evap_rate": 3.6,
 		"fog_evap_mult": 0.6,
 		"blessing_pressure_bonus": 35.0,

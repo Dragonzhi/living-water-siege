@@ -21,6 +21,8 @@ signal academy_charge_pulse(origin: Vector2, amount: float, kind: StringName)
 
 const CULVERT_CHECK_INTERVAL: float = 1.15
 const CULVERT_TRANSFER_DURATION: float = 0.72
+## 单次放浪的开闸→回闭视觉脉冲；水门平时始终闭闸蓄压，不再保留常开态。
+const GATE_PULSE_DURATION: float = 0.36
 
 ## 以下手感数值由 GameConfig 统一注入；单关 JSON 的 "water_network" /
 ## "field_and_academy" 显式字段可覆盖全局。
@@ -30,10 +32,10 @@ var culvert_min_donor: float = 58.0
 var pressure_fill_rate: float = 8.7
 var surge_thresholds: Array[float] = [30.0, 55.0, 80.0]
 
-const PRESSURE_DRAIN_BASE: float = 14.5
-const PRESSURE_DRAIN_RATIO: float = 0.14
-
 var field_evap_rate: float = 3.6
+var field_initial_water: float = 36.0
+var field_initial_grace: float = 2.0
+const FIELD_GRACE_EVAP_MULT: float = 0.35
 const FIELD_POUR_BASE: float = 4.2
 const FIELD_POUR_PRESSURE: float = 0.135
 var field_safe_min: float = 25.0
@@ -77,6 +79,10 @@ class Gate:
 	var hovered: bool = false
 	## 按下 W/A/S/D 后 0.6 秒的键位印确认闪光。
 	var shortcut_pulse: float = 0.0
+	## 单次放浪的开闸视觉脉冲；归零后门体自动回闭。
+	var surge_pulse: float = 0.0
+	## 水压不足时的一次轻颤。
+	var deny_pulse: float = 0.0
 
 
 class Valve:
@@ -190,6 +196,7 @@ var _gate_ring_t: Dictionary = {}
 var _time: float = 0.0
 var _culvert_timer: float = 0.6
 var _academy_pulse_timer: float = 0.6
+var _field_grace_timer: float = 0.0
 var _rice_tier: int = 0
 var _healthy_count: int = 0
 
@@ -210,6 +217,7 @@ func configure(data: Dictionary) -> bool:
 		last_error = "关卡 JSON 为空"
 		return false
 	_apply_config(data)
+	_field_grace_timer = field_initial_grace
 
 	level_id = StringName(str(data.get("id", "level_01")))
 	level_name = str(data.get("name", "未命名关卡"))
@@ -317,6 +325,13 @@ func _apply_config(data: Dictionary) -> void:
 	)
 	if field_safe_max <= field_safe_min:
 		field_safe_max = minf(100.0, field_safe_min + 1.0)
+	field_initial_water = clampf(
+		float(field_cfg.get("initial_water_level", GameConfig.field("initial_water_level", 36.0))),
+		0.0, 100.0
+	)
+	field_initial_grace = maxf(
+		0.0, float(field_cfg.get("initial_water_grace_sec", GameConfig.field("initial_water_grace_sec", 2.0)))
+	)
 	field_evap_rate = maxf(
 		0.0, float(field_cfg.get("base_evap_rate", GameConfig.field("base_evap_rate", 3.6)))
 	)
@@ -378,6 +393,7 @@ func reset_state() -> void:
 	_time = 0.0
 	_culvert_timer = 0.6
 	_academy_pulse_timer = 0.6
+	_field_grace_timer = 0.0
 	_rice_tier = 0
 	_healthy_count = 0
 	last_error = ""
@@ -401,7 +417,8 @@ func _parse_gate(entry: Dictionary) -> void:
 	gate.position = _node_position(entry)
 	gate.facing = _vec2(entry.get("facing", [0.0, -1.0]), Vector2.UP).normalized()
 	gate.enabled = bool(entry.get("enabled", true))
-	gate.is_open = bool(entry.get("open", false))
+	## 四门平时始终闭闸蓄压；"open" 仅保留为旧数据兼容字段，不再生效。
+	gate.is_open = false
 	gate.pressure = clampf(float(entry.get("pressure", 50.0)), 0.0, 100.0)
 	gate.max_durability = maxf(1.0, float(entry.get("max_durability", 100.0)))
 	gate.durability = clampf(float(entry.get("durability", gate.max_durability)), 0.0, gate.max_durability)
@@ -419,7 +436,8 @@ func _parse_valve(entry: Dictionary) -> void:
 	valve.display_name = str(entry.get("name", str(id)))
 	valve.shortcut = str(entry.get("shortcut", "")).to_upper()
 	valve.position = _node_position(entry)
-	valve.is_open = bool(entry.get("open", true))
+	## 全关卡开局默认闭阀：先由玩家主动开闸引水，避免开局稻田自动满水。
+	valve.is_open = bool(entry.get("open", false))
 	valve.open_anim = 1.0 if valve.is_open else 0.0
 	valves[id] = valve
 	valve_order.append(id)
@@ -433,7 +451,7 @@ func _parse_field(entry: Dictionary) -> void:
 	field.id = id
 	field.display_name = str(entry.get("name", str(id)))
 	field.rect = _rect_from(entry)
-	field.moisture = clampf(float(entry.get("moisture", 48.0)), 0.0, 100.0)
+	field.moisture = clampf(float(entry.get("moisture", field_initial_water)), 0.0, 100.0)
 	field.maturity = clampf(float(entry.get("maturity", 16.0)), 0.0, 100.0)
 	field.fire = clampf(float(entry.get("fire", 0.0)), 0.0, 100.0)
 	fields[id] = field
@@ -515,18 +533,17 @@ func _step_gates(delta: float) -> void:
 		var gate := get_gate(gate_id)
 		if gate == null or not gate.enabled:
 			continue
-		if gate.is_open:
-			gate.pressure = maxf(
-				0.0,
-				gate.pressure - (PRESSURE_DRAIN_BASE + gate.pressure * PRESSURE_DRAIN_RATIO) * delta
-			)
-		else:
-			gate.pressure = minf(
-				100.0,
-				gate.pressure + pressure_fill_rate * tide_pressure_mult * delta
-			)
+		# 水门无手动常开态：平时一律闭闸蓄压，只有 0.36s 放浪脉冲改变外观。
+		gate.is_open = false
+		if gate.surge_pulse > 0.0:
+			gate.repairing = false
+			continue
+		gate.pressure = minf(
+			100.0,
+			gate.pressure + pressure_fill_rate * tide_pressure_mult * delta
+		)
 		gate.repairing = false
-		if repair_enabled and not gate.is_open and gate.pressure >= repair_threshold and gate.durability < gate.max_durability:
+		if repair_enabled and gate.pressure >= repair_threshold and gate.durability < gate.max_durability:
 			gate.durability = minf(gate.max_durability, gate.durability + repair_rate * delta)
 			gate.repairing = true
 
@@ -599,6 +616,11 @@ func _step_transfers(delta: float) -> void:
 
 func _step_fields(delta: float) -> void:
 	_healthy_count = 0
+	# 开局短暂缓冲：让 36% 初始水位自然缓降至干旱预警，而不是一两秒内见底。
+	var grace_mult: float = 1.0
+	if _field_grace_timer > 0.0:
+		_field_grace_timer = maxf(0.0, _field_grace_timer - delta)
+		grace_mult = FIELD_GRACE_EVAP_MULT
 	for field_id in field_order:
 		var field := get_field(field_id)
 		if field == null:
@@ -621,7 +643,7 @@ func _step_fields(delta: float) -> void:
 		else:
 			var supply := get_field_supply(field_id)
 			var fog_evap: float = sea_fog_evap_mult if sea_fog_active else 1.0
-			var evaporation: float = field_evap_rate * tide_evap_mult * fog_evap * (1.0 + field.fire / 100.0 * 1.6)
+			var evaporation: float = field_evap_rate * tide_evap_mult * fog_evap * grace_mult * (1.0 + field.fire / 100.0 * 1.6)
 			var moisture_delta: float = -evaporation
 			if supply > 0.0:
 				moisture_delta += (FIELD_POUR_BASE + supply * FIELD_POUR_PRESSURE) * tide_pour_mult
@@ -781,6 +803,8 @@ func _decay_glow(delta: float) -> void:
 		gate.culvert_glow = maxf(0.0, gate.culvert_glow - delta * 1.8)
 		gate.hit_flash = maxf(0.0, gate.hit_flash - delta * 3.0)
 		gate.surge_anim = maxf(0.0, gate.surge_anim - delta * 2.2)
+		gate.surge_pulse = maxf(0.0, gate.surge_pulse - delta)
+		gate.deny_pulse = maxf(0.0, gate.deny_pulse - delta * 3.8)
 		gate.shortcut_pulse = maxf(0.0, gate.shortcut_pulse - delta)
 	for valve_id in valve_order:
 		var valve := get_valve(valve_id)
@@ -794,7 +818,9 @@ func _decay_glow(delta: float) -> void:
 # ---------------------------------------------------------------------------
 # 操作
 # ---------------------------------------------------------------------------
-func toggle_gate(gate_id: StringName) -> Dictionary:
+func trigger_gate(gate_id: StringName) -> Dictionary:
+	## 单次放浪：水压 ≥ 30% 时立即发射对应档位水波并扣除水压，
+	## 门体只做一次 0.36s 的开闸→回闭脉冲；不足 30% 仅轻颤与闷响。
 	var gate := get_gate(gate_id)
 	if gate == null:
 		return {}
@@ -804,43 +830,49 @@ func toggle_gate(gate_id: StringName) -> Dictionary:
 		return {"action": "broken", "gate_name": gate.display_name}
 
 	var before := gate.pressure
-	gate.is_open = not gate.is_open
 	gate.shortcut_pulse = 0.6
-	stats[KEY_GATE_TOGGLES] = int(stats.get(KEY_GATE_TOGGLES, 0)) + 1
+	gate.is_open = false
 
-	var result: Dictionary = {
-		"action": "open" if gate.is_open else "close",
+	if before < surge_thresholds[0]:
+		gate.deny_pulse = 1.0
+		return {
+			"action": "weak",
+			"gate_name": gate.display_name,
+			"pressure_before": before,
+			"pressure_after": before,
+			"surge": false,
+			"fury": false,
+			"tier": 0,
+			"power": 0.0,
+		}
+
+	var tier: int = 3 if before >= surge_thresholds[2] else (2 if before >= surge_thresholds[1] else 1)
+	var is_fury: bool = tier == 3
+	var power: float = clampf((before - 24.0) / 76.0, 0.0, 1.0)
+	var drain: float = 0.0
+	if tier == 3:
+		drain = before * 0.78
+	elif tier == 2:
+		drain = minf(before, 30.0 + power * 20.0)
+	else:
+		drain = minf(before, 14.0 + power * 14.0)
+	gate.pressure = maxf(4.0, before - drain)
+	gate.surge_anim = 1.0
+	gate.surge_pulse = GATE_PULSE_DURATION
+	stats[KEY_GATE_TOGGLES] = int(stats.get(KEY_GATE_TOGGLES, 0)) + 1
+	surge_requested.emit(gate_id, power, tier, before)
+	gate_toggled.emit(gate_id, true, gate.pressure)
+
+	return {
+		"action": "surge",
 		"gate_name": gate.display_name,
 		"pressure_before": before,
 		"pressure_after": gate.pressure,
-		"surge": false,
-		"fury": false,
-		"tier": 0,
-		"power": 0.0,
+		"surge": true,
+		"fury": is_fury,
+		"tier": tier,
+		"power": power,
 	}
-
-	if gate.is_open and before >= surge_thresholds[0]:
-		var tier: int = 3 if before >= surge_thresholds[2] else (2 if before >= surge_thresholds[1] else 1)
-		var is_fury: bool = tier == 3
-		var power: float = clampf((before - 24.0) / 76.0, 0.0, 1.0)
-		var drain: float = 0.0
-		if tier == 3:
-			drain = before * 0.78
-		elif tier == 2:
-			drain = minf(before, 30.0 + power * 20.0)
-		else:
-			drain = minf(before, 14.0 + power * 14.0)
-		gate.pressure = maxf(4.0, before - drain)
-		gate.surge_anim = 1.0
-		result["surge"] = true
-		result["fury"] = is_fury
-		result["tier"] = tier
-		result["power"] = power
-		result["pressure_after"] = gate.pressure
-		surge_requested.emit(gate_id, power, tier, before)
-
-	gate_toggled.emit(gate_id, gate.is_open, gate.pressure)
-	return result
 
 
 func toggle_valve(valve_id: StringName) -> Dictionary:

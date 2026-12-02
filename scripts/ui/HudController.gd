@@ -32,10 +32,16 @@ class HudMeter extends Control:
 	var track_color: Color = Color(0.1, 0.12, 0.15, 0.16)
 	var tick_color: Color = Color(0.1, 0.12, 0.15, 0.32)
 	var track_height: float = 4.0
+	## 受击延迟白条：主红条先截断，暖白残影停留 0.20s 后平滑缩回。
+	var ghost_ratio: float = -1.0
+	var ghost_hold: float = 0.0
+	var flash_timer: float = 0.0
+	var _ghost_active: bool = false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_PASS
 		custom_minimum_size = Vector2(60.0, 8.0)
+		set_process(false)
 
 	func set_value(p_value: float, p_max: float = max_value) -> void:
 		max_value = maxf(0.001, p_max)
@@ -48,13 +54,58 @@ class HudMeter extends Control:
 		tick_color = p_tick
 		queue_redraw()
 
+	func play_hit(p_old_value: float, p_new_value: float, p_max_value: float, delta: float) -> void:
+		var maxv: float = maxf(0.001, p_max_value)
+		var old_ratio: float = clampf(p_old_value / maxv, 0.0, 1.0)
+		var new_ratio: float = clampf(p_new_value / maxv, 0.0, 1.0)
+		set_value(p_new_value, maxv)
+		if delta < -0.001 and old_ratio > new_ratio + 0.001:
+			ghost_ratio = old_ratio
+			ghost_hold = 0.20
+			_ghost_active = true
+		elif delta > 0.001:
+			flash_timer = 0.34
+		if _ghost_active or flash_timer > 0.0:
+			set_process(true)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if _ghost_active:
+			if ghost_hold > 0.0:
+				ghost_hold = maxf(0.0, ghost_hold - delta)
+			else:
+				var target: float = clampf(value / maxf(0.001, max_value), 0.0, 1.0)
+				ghost_ratio = move_toward(ghost_ratio, target, delta * 0.62)
+				if ghost_ratio <= target + 0.001:
+					ghost_ratio = target
+					_ghost_active = false
+		if flash_timer > 0.0:
+			flash_timer = maxf(0.0, flash_timer - delta)
+		if not _ghost_active and flash_timer <= 0.0:
+			set_process(false)
+		queue_redraw()
+
 	func _draw() -> void:
 		var h: float = minf(track_height, size.y)
 		var y: float = (size.y - h) * 0.5
 		draw_rect(Rect2(0.0, y, size.x, h), track_color, true)
 		var ratio: float = clampf(value / maxf(0.001, max_value), 0.0, 1.0)
+		if _ghost_active and ghost_ratio > ratio:
+			draw_rect(
+				Rect2(0.0, y, size.x * ghost_ratio, h),
+				Color(1.0, 0.945, 0.855, 0.5),
+				true
+			)
 		if ratio > 0.0:
 			draw_rect(Rect2(0.0, y, size.x * ratio, h), fill_color, true)
+		if flash_timer > 0.0:
+			# 士气回升：整条红轨一次短促朱砂高光。
+			var glow: float = clampf(flash_timer / 0.34, 0.0, 1.0)
+			draw_rect(
+				Rect2(0.0, y, size.x, h),
+				Color(0.86, 0.27, 0.19, 0.48 * glow),
+				true
+			)
 		for step in [0.25, 0.5, 0.75]:
 			var x: float = size.x * float(step)
 			draw_line(Vector2(x, y), Vector2(x, y + h), tick_color, 1.0)
@@ -113,6 +164,70 @@ class TideRing extends Control:
 			var side: float = minf(size.x, size.y) * 0.47
 			var icon_color := Color(tint.r, tint.g, tint.b, (1.0 if enabled else 0.82) * alpha)
 			draw_texture_rect(icon, Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side)), false, icon_color)
+
+
+class MoraleLink extends Control:
+	## 望楼→左上角士气条末端的 2px 纤细抛物线流光，0.40 秒抵达。
+	var start: Vector2 = Vector2.ZERO
+	var target: Vector2 = Vector2.ZERO
+	var control: Vector2 = Vector2.ZERO
+	var main_color: Color = Color.WHITE
+	var tail_color: Color = Color.WHITE
+	var elapsed: float = 0.0
+	var duration: float = 0.40
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		set_process(true)
+
+	func setup(p_start: Vector2, p_target: Vector2, morale_up: bool) -> void:
+		start = p_start
+		target = p_target
+		var distance: float = start.distance_to(target)
+		var peak_y: float = minf(start.y, target.y) - clampf(distance * 0.18, 42.0, 150.0)
+		peak_y = maxf(14.0, peak_y)
+		control = Vector2((start.x + target.x) * 0.5, 2.0 * peak_y - 0.5 * (start.y + target.y))
+		if morale_up:
+			main_color = ThemePalette.CRIMSON_LIGHT
+			tail_color = ThemePalette.CRIMSON
+		else:
+			main_color = ThemePalette.AMBER_LIGHT
+			tail_color = Color("#BFE8E6")
+
+	func _process(delta: float) -> void:
+		elapsed += delta
+		if elapsed >= duration:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var head: float = clampf(elapsed / maxf(0.01, duration), 0.0, 1.0)
+		if head <= 0.001:
+			return
+		var tail: float = maxf(0.0, head - 0.32)
+		var steps := 20
+		for i in range(steps):
+			var t0: float = lerpf(tail, head, float(i) / float(steps))
+			var t1: float = lerpf(tail, head, float(i + 1) / float(steps))
+			var weight: float = float(i + 1) / float(steps)
+			var color: Color = tail_color.lerp(main_color, weight)
+			draw_line(
+				_bezier(t0),
+				_bezier(t1),
+				ThemePalette.with_alpha(color, 0.06 + 0.84 * weight),
+				2.0,
+				true
+			)
+		var head_pos: Vector2 = _bezier(head)
+		draw_circle(head_pos, 4.6, ThemePalette.with_alpha(main_color, 0.18))
+		draw_circle(head_pos, 2.4, main_color)
+		draw_circle(head_pos, 1.0, ThemePalette.PAPER_LIGHT)
+
+	func _bezier(t: float) -> Vector2:
+		var u: float = 1.0 - t
+		return u * u * start + 2.0 * u * t * control + t * t * target
 
 
 class RoundIconButton extends Button:
@@ -195,6 +310,9 @@ var _morale_icon: TextureRect
 var _paddy_icon: TextureRect
 var _morale_row: HBoxContainer
 var _rice_row: HBoxContainer
+var _morale_link_layer: Control
+var _morale_bounce_tween: Tween
+var _morale_icon_tween: Tween
 var _tide_panel: TideRing
 var _pause_button: RoundIconButton
 var _restart_button: RoundIconButton
@@ -326,6 +444,16 @@ func prepare_scene_exit() -> void:
 	## 场景重载前主动收束 HUD 上的 Tween 与临时节点，避免旧 UI 在释放后回写。
 	_toast_queue.clear()
 	_toast_busy = false
+	if _morale_bounce_tween != null and _morale_bounce_tween.is_valid():
+		_morale_bounce_tween.kill()
+	_morale_bounce_tween = null
+	if _morale_icon_tween != null and _morale_icon_tween.is_valid():
+		_morale_icon_tween.kill()
+	_morale_icon_tween = null
+	if _morale_link_layer != null:
+		for child in _morale_link_layer.get_children():
+			_morale_link_layer.remove_child(child)
+			child.queue_free()
 	if _toast_tween != null and _toast_tween.is_valid():
 		_toast_tween.kill()
 	_toast_tween = null
@@ -441,6 +569,87 @@ func update_runtime(network: WaterNetwork, elapsed: float, morale: float, wave_n
 		_shown_wave = wave_number
 		_wave_label.text = _chapter_tag_text(wave_number)
 	_update_skill_state(network)
+
+
+func play_morale_link(world_start: Vector2, morale_delta: float) -> void:
+	## 望楼世界坐标 → 视口坐标 → 士气条右端；弧线走高处方留白，不压城堡主体。
+	if _morale_link_layer == null or _morale_bar == null or not is_instance_valid(_morale_bar):
+		return
+	var canvas_start: Vector2 = get_viewport().get_canvas_transform() * world_start
+	var bar_transform: Transform2D = _morale_bar.get_global_transform_with_canvas()
+	var canvas_target: Vector2 = bar_transform * Vector2(_morale_bar.size.x, _morale_bar.size.y * 0.5)
+	var to_layer: Transform2D = _morale_link_layer.get_global_transform_with_canvas().affine_inverse()
+	var link := MoraleLink.new()
+	link.setup(to_layer * canvas_start, to_layer * canvas_target, morale_delta > 0.0)
+	_morale_link_layer.add_child(link)
+
+
+func play_morale_impact(old_value: float, new_value: float, max_value: float, delta: float) -> void:
+	## 流光抵达瞬间：主条截断、延迟白条、数字弹跳、战旗轻抖与浮字。
+	if _morale_bar == null or _morale_value == null:
+		return
+	var maxv: float = maxf(1.0, max_value)
+	var clamped_new: float = clampf(new_value, 0.0, maxv)
+	_morale_bar.play_hit(old_value, clamped_new, maxv, delta)
+	_shown_morale = int(round(clamped_new))
+	_morale_value.text = "%d%%" % int(round(clamped_new / maxv * 100.0))
+	_bounce_morale_value()
+	_shake_morale_icon()
+	_spawn_morale_delta_text(delta, maxv)
+
+
+func _bounce_morale_value() -> void:
+	if _morale_value == null:
+		return
+	if _morale_bounce_tween != null and _morale_bounce_tween.is_valid():
+		_morale_bounce_tween.kill()
+	_morale_value.pivot_offset = _morale_value.size * 0.5
+	_morale_value.scale = Vector2.ONE
+	_morale_bounce_tween = create_tween()
+	_morale_bounce_tween.tween_property(_morale_value, "scale", Vector2(1.28, 1.28), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_morale_bounce_tween.tween_property(_morale_value, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+
+func _shake_morale_icon() -> void:
+	if _morale_icon == null:
+		return
+	if _morale_icon_tween != null and _morale_icon_tween.is_valid():
+		_morale_icon_tween.kill()
+	_morale_icon.pivot_offset = _morale_icon.size * 0.5
+	_morale_icon.rotation = 0.0
+	_morale_icon_tween = create_tween()
+	_morale_icon_tween.tween_property(_morale_icon, "rotation", 0.13, 0.045)
+	_morale_icon_tween.tween_property(_morale_icon, "rotation", -0.11, 0.06)
+	_morale_icon_tween.tween_property(_morale_icon, "rotation", 0.06, 0.055)
+	_morale_icon_tween.tween_property(_morale_icon, "rotation", 0.0, 0.055)
+
+
+func _spawn_morale_delta_text(delta: float, max_value: float) -> void:
+	if _ui_stage == null or _morale_value == null or absf(delta) < 0.05:
+		return
+	var percent: int = int(round(absf(delta) / maxf(1.0, max_value) * 100.0))
+	if percent <= 0:
+		percent = 1
+	var color: Color = ThemePalette.AMBER_LIGHT if delta < 0.0 else ThemePalette.CRIMSON_LIGHT
+	var label := Label.new()
+	label.name = "MoraleDelta"
+	label.text = "%s%d%%" % ["-" if delta < 0.0 else "+", percent]
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", ThemePalette.serif_font())
+	var font_size: int = 15 if _is_portrait else 10
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", _c_panel)
+	label.add_theme_constant_override("outline_size", 3)
+	_ui_stage.add_child(label)
+	label.global_position = _morale_value.global_position + Vector2(-4.0, _morale_value.size.y - 1.0)
+	var start_pos: Vector2 = label.position
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position", start_pos + Vector2(0.0, 18.0), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.52).set_delay(0.20)
+	tween.set_parallel(false)
+	tween.tween_callback(label.queue_free)
 
 
 func _update_skill_state(network: WaterNetwork) -> void:
@@ -581,7 +790,7 @@ func show_end(victory: bool, stats: Dictionary, reason: String) -> void:
 		else:
 			_end_badge_label.text = "水门告破 · %s" % (reason if reason != "" else "城防失守")
 			_end_title_label.text = "城门失守"
-			_end_desc_label.text = "闭闸可蓄压，暗渠会自动驰援危门。30% 涌流、55% 急流、80% 狂澜三段分化；留意望楼号角，及时稳田。"
+			_end_desc_label.text = "水门自行蓄压，暗渠会自动驰援危门。30% 涌流、55% 急流、80% 狂澜三段分化；留意望楼号角，及时稳田。"
 		_set_end_captions(["稻浪熟度", "慑敌次数", "击沉敌船", "暗渠相济"])
 		_set_end_values([
 			"%d%%" % int(stats.get("rice", 0)),
@@ -747,6 +956,12 @@ func _build_safe_shell() -> void:
 	_ui_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ui_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_safe_margin.add_child(_ui_stage)
+	# 士气流光层直接挂全屏 HUD 根：坐标即视口坐标，不受安全区边距影响。
+	_morale_link_layer = Control.new()
+	_morale_link_layer.name = "MoraleLinkLayer"
+	_morale_link_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_morale_link_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_morale_link_layer)
 
 
 func _apply_safe_area() -> void:
@@ -795,6 +1010,16 @@ func _rebuild_ui() -> void:
 	_tide_warning = false
 	_tide_pulse = 0.0
 	_clear_modal_root()
+	if _morale_bounce_tween != null and _morale_bounce_tween.is_valid():
+		_morale_bounce_tween.kill()
+	_morale_bounce_tween = null
+	if _morale_icon_tween != null and _morale_icon_tween.is_valid():
+		_morale_icon_tween.kill()
+	_morale_icon_tween = null
+	if _morale_link_layer != null:
+		for child in _morale_link_layer.get_children():
+			_morale_link_layer.remove_child(child)
+			child.queue_free()
 	if _ui_stage != null:
 		for child in _ui_stage.get_children():
 			_ui_stage.remove_child(child)
@@ -1213,7 +1438,7 @@ func _setup_tutorial() -> void:
 		return
 	_tutorial_active = true
 	_tutorial_steps = [
-		{"id": "gate", "text": "闭闸蓄压 → 开闸泄洪", "done": false},
+		{"id": "gate", "text": "水门自行蓄压 → 满 30% 开闸放浪", "done": false},
 		{"id": "valve", "text": "引水入田，保持绿区水位", "done": false},
 		{"id": "scout", "text": "待敌酋窥望稻丰即可慑敌", "done": false},
 	]
@@ -1380,7 +1605,7 @@ func _build_help_panel() -> void:
 	left.custom_minimum_size = Vector2(240.0 * k, 0.0)
 	cols.add_child(left)
 	left.add_child(_help_heading("键位操作", k))
-	_help_key_row(left, "水门开合", "gate", k)
+	_help_key_row(left, "开闸放浪", "gate", k)
 	_help_key_row(left, "引水闸", "valve", k)
 	_help_key_row(left, "活水守望令", "order", k, ["Space"])
 	_help_key_row(left, "暂歇", "pause", k, ["P", "Esc"])
@@ -1736,7 +1961,7 @@ func _refresh_help_content() -> void:
 	if _help_summary != null:
 		var objective := _level_objective
 		if objective == "":
-			objective = "闭闸蓄压、开闸泄洪，守住四门与稻田。"
+			objective = "水门自行蓄压，开闸放浪，守住四门与稻田。"
 		_help_summary.text = "军情：%s" % objective
 	_refresh_help_caps()
 

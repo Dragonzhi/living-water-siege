@@ -1373,7 +1373,7 @@ func _build_keys_modal(width: float, height: float) -> void:
 	width = minf(width, 680.0) if not _portrait else width
 	var body := _create_modal("keys", "军情 · 操作", width, height)
 	body.add_child(_callout(
-		"闭闸蓄压、开闸泄洪；东→北→西单向暗渠只可顺流相济，稻田须守在 25%–78% 绿区。"
+		"水门自行蓄压，点击或按 W/A/S/D 开闸放浪；东→北→西单向暗渠只可顺流相济，稻田须守在 25%–78% 绿区。"
 	))
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 0)
@@ -1388,7 +1388,7 @@ func _build_keys_modal(width: float, height: float) -> void:
 	left.add_theme_constant_override("separation", int(_s(2.0)))
 	left_pad.add_child(left)
 	left.add_child(_column_heading("键位操作"))
-	left.add_child(_keys_row("水门开合", ["W", "A", "S", "D"]))
+	left.add_child(_keys_row("开闸放浪", ["W", "A", "S", "D"]))
 	left.add_child(_keys_row("引水闸", ["Q", "E", "R", "F"]))
 	left.add_child(_keys_row("活水守望令", ["Space"]))
 	left.add_child(_keys_row("暂歇", ["P", "Esc"]))

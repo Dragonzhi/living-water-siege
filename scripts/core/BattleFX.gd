@@ -48,11 +48,21 @@ class ChargeOrb:
 	var size: float = 3.4
 
 
+class ScoutStreak:
+	## 望楼窥望第一段：稻田→望楼的一缕细粒子流光，0.25 秒抵达。
+	var start: Vector2 = Vector2.ZERO
+	var end: Vector2 = Vector2.ZERO
+	var elapsed: float = 0.0
+	var duration: float = 0.25
+	var passed: bool = true
+
+
 var _orbs: Array[Orb] = []
 var _ripples: Array[Ripple] = []
 var _texts: Array[FloatingText] = []
 var _stamps: Array[Stamp] = []
 var _charge_orbs: Array[ChargeOrb] = []
+var _scout_streaks: Array[ScoutStreak] = []
 
 var _paused: bool = false
 var _time: float = 0.0
@@ -97,6 +107,31 @@ func spawn_morale_orb(start: Vector2, end: Vector2, good: bool, amount: float) -
 	orb.duration = 0.78
 	orb.arc_height = 72.0
 	_orbs.append(orb)
+
+
+func spawn_scout_streak(start: Vector2, end: Vector2, passed: bool) -> void:
+	## 轻盈细粒子：绿区稻浪为青白水光，旱涝露怯为暖褐枯烟。
+	var streak := ScoutStreak.new()
+	streak.start = start
+	streak.end = end
+	streak.passed = passed
+	streak.duration = 0.25
+	_scout_streaks.append(streak)
+
+
+func spawn_dry_smoke(position: Vector2) -> void:
+	_emit_cpu_particles(
+		position,
+		Color("#9A774F"),
+		10,
+		0.8,
+		18.0,
+		62.0,
+		-38.0,
+		2.6,
+		5.4,
+		70.0
+	)
 
 
 func spawn_ripple(
@@ -341,6 +376,7 @@ func clear_all() -> void:
 	_texts.clear()
 	_stamps.clear()
 	_charge_orbs.clear()
+	_scout_streaks.clear()
 	queue_redraw()
 
 
@@ -381,6 +417,12 @@ func _update_effects(delta: float) -> void:
 			spawn_ripple(end_point, charge_orb.color, 24.0, 0.34, 1.2)
 			_charge_orbs.remove_at(i)
 
+	for i in range(_scout_streaks.size() - 1, -1, -1):
+		var streak: ScoutStreak = _scout_streaks[i]
+		streak.elapsed += delta
+		if streak.elapsed >= streak.duration:
+			_scout_streaks.remove_at(i)
+
 
 func _draw() -> void:
 	for ripple in _ripples:
@@ -398,6 +440,9 @@ func _draw() -> void:
 
 	for charge_orb in _charge_orbs:
 		_draw_charge_orb(charge_orb)
+
+	for streak in _scout_streaks:
+		_draw_scout_streak(streak)
 
 	for text in _texts:
 		_draw_text(text)
@@ -418,6 +463,28 @@ func _draw_charge_orb(orb: ChargeOrb) -> void:
 	draw_circle(pos, orb.size * 1.9, ThemePalette.with_alpha(orb.color, 0.5))
 	draw_circle(pos, orb.size, orb.color)
 	draw_circle(pos, maxf(1.0, orb.size * 0.42), ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.9))
+
+
+func _draw_scout_streak(streak: ScoutStreak) -> void:
+	var t: float = clampf(streak.elapsed / maxf(0.01, streak.duration), 0.0, 1.0)
+	var color: Color = Color("#8FD8E5") if streak.passed else Color("#C08A52")
+	var pos: Vector2 = _scout_point(streak, t)
+	for i in range(1, 5):
+		var trail_t: float = maxf(0.0, t - float(i) * 0.055)
+		var trail_pos: Vector2 = _scout_point(streak, trail_t)
+		draw_circle(
+			trail_pos,
+			maxf(0.8, 2.6 - float(i) * 0.42),
+			ThemePalette.with_alpha(color, 0.34 - float(i) * 0.06)
+		)
+	DrawKit.glow_circle(self, pos, 16.0, ThemePalette.with_alpha(color, 0.24), 4)
+	draw_circle(pos, 5.0, ThemePalette.with_alpha(color, 0.52))
+	draw_circle(pos, 2.2, color)
+	draw_circle(pos, 0.9, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.92))
+
+
+func _scout_point(streak: ScoutStreak, t: float) -> Vector2:
+	return streak.start.lerp(streak.end, t) + Vector2(0.0, -sin(t * PI) * 28.0)
 
 
 func _draw_orb(orb: Orb) -> void:

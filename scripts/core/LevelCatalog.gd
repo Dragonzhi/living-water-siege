@@ -11,7 +11,7 @@ const FALLBACK_ENTRY := {
 	"name": "引水入城",
 	"path": "res://data/levels/level_01.json",
 	"theme": "day",
-	"blurb": "闭闸蓄压，引水润田。",
+	"blurb": "蓄压放浪，引水润田。",
 	"endless": false,
 }
 

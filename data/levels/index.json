@@ -7,7 +7,7 @@
 			"name": "引水入城",
 			"path": "res://data/levels/level_01.json",
 			"theme": "day",
-			"blurb": "闭闸蓄压，引水润田，学会以激流退敌。",
+			"blurb": "蓄压放浪，引水润田，学会以激流退敌。",
 			"endless": false
 		},
 		{
@@ -52,7 +52,7 @@
 			"name": "四门终局",
 			"path": "res://data/levels/level_06.json",
 			"theme": "day",
-			"blurb": "潮、火、撞角齐至；海雾与晴空轮转，提灯照敌、闭门修堤。",
+			"blurb": "潮、火、撞角齐至；海雾与晴空轮转，提灯照敌、水门蓄压修堤。",
 			"endless": false
 		},
 		{

@@ -147,7 +147,7 @@ func _draw_gate_status(
 			key_alpha,
 			s,
 			flash,
-			gate.is_open,
+			gate.is_open or gate.surge_pulse > 0.0,
 			false
 		)
 
@@ -157,7 +157,7 @@ func _draw_gate_status(
 		var text := gate.full_name
 		if gate.shortcut != "" and _key_hints_enabled():
 			text = "[%s] %s" % [gate.shortcut, gate.full_name]
-		_draw_name_pill(name_center, text, hover_alpha, s, gate.is_open)
+		_draw_name_pill(name_center, text, hover_alpha, s, gate.is_open or gate.surge_pulse > 0.0)
 
 
 func _draw_gate_hp_line(
