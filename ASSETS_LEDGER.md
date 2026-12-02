@@ -50,7 +50,7 @@
 | 写意测绘底图 | `assets/terrain/yongchang_contours.svg`、`LevelLoader.gd` | 赛期内参照「西山迎川、东望东海」格局手调/工具导出的单色 SVG → Godot 导入为 2046×1395（≤2048）单张纹理 | 2200×1500 逻辑画布，24 条路径（8 条细等高线 + 10 条主等高线 + 6 条海线），内建 0.45/0.92/1.0 分层透明度；原点锚定永昌堡；按游戏护城河 728×628 将 keep-out 扩大为 367×317 半宽 + 20px 零高程 / 105px 过渡，西山整体西移、望楼高丘位于 SVG (520,-324) 对应世界 (1160,48)；层级压在宣纸之上、河道/城体之下；`modulate` 切换昼夜 |
 | 夜雾 / 海雾 / 河灯 / 香火 / 提灯 | `WeatherFX`、`LanternNight`、`LightBloom`、`sea_fog.gdshader` | 程序化绘制 + 预烘焙噪声纹理 + 加色辉光 | 海雾为三层 SDF 纸雕、单 Pass、WebGL2 友好；光标 / 泄洪浪 / 河灯拨雾 |
 | 三级浪花 | `WaterSurge`、`BattleFX`、水体 Shader | 程序化几何/粒子/Shader | 涌流、急流、狂澜三档 |
-| 音效 | `scripts/autoload/AudioManager.gd` | GDScript 合成 16-bit / 22050 Hz PCM，`AudioStreamWAV` | 18 个合成音频流（含静音占位），10 个播放器对象池；无外部音频文件 |
+| 音效 / 环境 / BGM | `scripts/autoload/AudioManager.gd` | GDScript 合成 16-bit / 22050 Hz PCM，`AudioStreamWAV`；Karplus-Strong 拨弦与交叉淡化循环 | 25 个常驻合成音频流（含静音占位、4s 流水环境与 6 种新反馈音）+ 8 个古琴音；BGM / Ambience / SFX 三轨总线，16 路 SFX 池 + 6 声部古琴 + 1 环境播放器；无外部音频文件 |
 | SVG 图标（主界面） | `assets/icons/volume_on.svg`、`volume_off.svg`、`theme_day.svg`、`theme_night.svg` | 手写 24×24 路径，1.9px 圆帽描边 | 导入倍率 4×；颜色由 Godot 主题调制 |
 | SVG 图标（局内 HUD） | `assets/icons/hud_morale.svg`、`hud_paddy.svg`、`hud_tide_rise.svg`、`hud_tide_flat.svg`、`hud_tide_ebb.svg`、`hud_pause.svg`、`hud_restart.svg`、`hud_help.svg` | 手写 24×24 路径，1.9px 圆帽描边 | 与主界面同规格；导入倍率 4×；由 HUD 昼夜色动态调制；不含第三方图标库 |
 | 关卡数据 | `data/levels/*.json` | 手工设计 + JSON 数据驱动 | 6 剧情关 + 无尽模式 |

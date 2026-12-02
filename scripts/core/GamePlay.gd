@@ -60,6 +60,7 @@ var _heavy_warned: bool = false
 var _skill_ready_notified: bool = false
 var _low_gate_warned: Dictionary = {}
 var _audio_unlocked: bool = false
+var _sea_fog_active: bool = false
 var _blessing_toast_cooldown: float = 0.0
 var _morale_break_cooldown: float = 0.0
 var _next_level_id: String = ""
@@ -104,6 +105,7 @@ func _ready() -> void:
 	_boat_warning.setup(level_loader.get_playfield_bounds(), network.fort_center)
 
 	hud.set_night_mode(network.theme_mode == &"lantern_night")
+	AudioManager.set_music_mood(_base_music_mood())
 	hud.set_level_info(network.chapter, network.level_name, network.objective, endless)
 	hud.set_control_hints(network)
 	hud.set_watchtower(watchtower)
@@ -811,6 +813,8 @@ func _step_surges(delta: float) -> void:
 # ---------------------------------------------------------------------------
 func _on_watch_warning() -> void:
 	AudioManager.play_horn()
+	# 高压窥望时古琴压低音域、收紧间隔，号角之后氛围立即转紧。
+	AudioManager.set_music_mood(&"tense")
 	hud.show_toast("望", "敌酋登高窥望！", "速稳水田，灭明火、防干防涝，勿使敌酋窥见虚实", true)
 	if watchtower != null:
 		fx.spawn_ripple(watchtower.position, ThemePalette.AMBER, 120.0, 0.62, 2.4)
@@ -942,6 +946,7 @@ func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonu
 			fx.spawn_gold_motes(watchtower.position)
 	elif fail_count >= 2:
 		hud.show_toast("怯", "稻田露怯", "敌酋窥见荒芜，围城敌军气焰复振", true)
+	AudioManager.set_music_mood(_base_music_mood())
 
 
 func _check_victory() -> void:
@@ -1124,6 +1129,8 @@ func _toggle_pause() -> void:
 	if network == null or mode != RunMode.PLAYING:
 		return
 	paused = not paused
+	AudioManager.play_ui_paper()
+	_sync_audio_muffle()
 	hud.set_paused(paused)
 	fx.set_paused(paused)
 	if paused:
@@ -1137,6 +1144,7 @@ func _on_help_toggled(open: bool) -> void:
 	## 军情弹窗是模态：打开时暂停模拟，关闭时只回退由它触发的暂停。
 	if mode != RunMode.PLAYING:
 		return
+	AudioManager.play_ui_paper()
 	if open:
 		if not paused:
 			_help_pause = true
@@ -1150,6 +1158,18 @@ func _on_help_toggled(open: bool) -> void:
 		_help_pause = false
 		paused = false
 		fx.set_paused(false)
+	_sync_audio_muffle()
+
+
+func _sync_audio_muffle() -> void:
+	## 暂停或浓海雾任一成立就压低 BGM/环境音；两者都解除才恢复通透。
+	AudioManager.set_muffled(paused or _sea_fog_active)
+
+
+func _base_music_mood() -> StringName:
+	if network != null and network.theme_mode == &"lantern_night":
+		return &"night"
+	return &"day"
 
 
 func _toggle_debug() -> void:
@@ -1250,8 +1270,11 @@ func _build_weather() -> void:
 		level_loader.fort_rect,
 		watchtower
 	)
-	if _weather.is_sea_fog_active():
+	_sea_fog_active = _weather.is_sea_fog_active()
+	if _sea_fog_active:
 		hud.show_toast("雾", "海雾弥江", "火箭难燃，敌船隐于雾中；移动鼠标提灯照敌", true)
+	# 重开/切关后无条件回正，避免上一局的海雾或暂停低通残留。
+	_sync_audio_muffle()
 
 
 func _set_touch_cursor(screen_position: Vector2) -> void:
@@ -1294,6 +1317,9 @@ func _update_cursor_state(delta: float) -> void:
 func _on_sea_fog_changed(active: bool) -> void:
 	if network == null or mode != RunMode.PLAYING:
 		return
+	_sea_fog_active = active
+	AudioManager.play_fog_shift()
+	_sync_audio_muffle()
 	if active:
 		hud.show_toast("雾", "海雾弥江", "火箭难燃，水田蒸发减缓；提灯照出雾中敌船", true)
 	else:
@@ -1330,8 +1356,12 @@ func _on_field_state_changed(field_id: StringName, previous_state: StringName, n
 	var field_name := field.display_name
 	match new_state:
 		&"dry":
+			if mode == RunMode.PLAYING:
+				AudioManager.play_field_warn()
 			hud.show_toast("旱", "%s干裂" % field_name, "开启对应引水闸，引活水润田", true)
 		&"flood":
+			if mode == RunMode.PLAYING:
+				AudioManager.play_field_warn()
 			hud.show_toast("涝", "%s涝淹" % field_name, "暂闭引水闸排水，谨防敌酋窥望露怯", true)
 		&"fire":
 			# 点燃时的镜头、音效与播报统一由 field_ignited 处理，避免重复。

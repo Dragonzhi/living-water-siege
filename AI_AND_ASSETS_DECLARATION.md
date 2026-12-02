@@ -64,7 +64,7 @@
 | 三级浪花 | `WaterSurge` / `scripts/entities/WaterSurge.gd` + Shader/绘制 | 涌流、急流、狂澜的形态、颜色与冲沉反馈由代码生成 |
 | 夜雾 / 海雾 / 河灯 | `WeatherFX`、`LanternNight`、`LightBloom` | 夜雾、海雾、河灯、香火、光晕与光标提灯均为程序化绘制/合成 |
 | 写意测绘底图 | `assets/terrain/yongchang_contours.svg`、`LevelLoader` | 赛期内参照「西山迎川、东望东海」格局手调/工具导出的单色 SVG（2200×1500 逻辑画布、24 条路径：8 条细等高线 + 10 条主等高线 + 6 条海线，内建分层透明度）→ Godot 导入 2046×1395 单张纹理 | 以永昌堡为画布中心；按游戏护城河 728×628 扩大 keep-out，西山整体西移、望楼高丘独立于 SVG (520,-324) / 世界 (1160,48)；西北/西南双山、迎川鞍部与东南海线；层级压在宣纸之上、水体/城体之下；`modulate` 切换昼夜 |
-| 音效 | `scripts/autoload/AudioManager.gd` | 18 个合成音频流（含 1 个静音占位，17 种可听音色）在 `_ready()` 中用 GDScript 合成 **16-bit / 22050 Hz PCM**，封装为 `AudioStreamWAV`，使用 10 个播放器对象池；无外部音频文件 |
+| 音效 / 环境 / BGM | `scripts/autoload/AudioManager.gd` | 25 个常驻合成音频流（含静音占位、4s 无缝流水环境与 6 种新 UI/反馈音）+ 8 个 Karplus-Strong 古琴音，共 33 个，在 `_ready()` 中用 GDScript 合成 **16-bit / 22050 Hz PCM**，封装为 `AudioStreamWAV`；`BGM / Ambience / SFX` 三轨总线，16 路 SFX 池 + 6 声部古琴 + 1 环境播放器；无外部音频文件（`assets/audio/bgm_day.ogg` 为未来可选外挂） |
 | SVG 图标 | `assets/icons/*.svg` | 手写 `24×24` 路径：主界面音量开/关、昼/夜主题，局内士气/稻穗/潮汐三态/暂停/重开/帮助；`1.9px` 圆帽描边，导入倍率 `4×`，由 Godot 主题色调制 |
 | 字体子集 | `tools/subset_fonts.py` | 扫描项目中文文本，用 fontTools 生成子集并重命名字体；源字体为 OFL（见第 5 节） |
 | 关卡 | `data/levels/*.json` | 6 个剧情关 + 无尽模式；节点/边/波次/潮汐/夜守参数数据驱动 |

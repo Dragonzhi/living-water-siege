@@ -167,7 +167,10 @@ class TideRing extends Control:
 
 
 class MoraleLink extends Control:
-	## 望楼→左上角士气条末端的 2px 纤细抛物线流光，0.40 秒抵达。
+	## 望楼→左上角士气条末端的 2.5px 稻金抛物线流光，0.40 秒抵达；抵达瞬间发声。
+	const TRAIL_SPAN: float = 0.32
+	const FADE_TIME: float = 0.14
+
 	var start: Vector2 = Vector2.ZERO
 	var target: Vector2 = Vector2.ZERO
 	var control: Vector2 = Vector2.ZERO
@@ -175,19 +178,26 @@ class MoraleLink extends Control:
 	var tail_color: Color = Color.WHITE
 	var elapsed: float = 0.0
 	var duration: float = 0.40
+	var morale_up: bool = true
+	var _impact_played: bool = false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		set_process(true)
 
-	func setup(p_start: Vector2, p_target: Vector2, morale_up: bool) -> void:
+	func setup(p_start: Vector2, p_target: Vector2, p_morale_up: bool, p_viewport_size: Vector2) -> void:
 		start = p_start
 		target = p_target
-		var distance: float = start.distance_to(target)
-		var peak_y: float = minf(start.y, target.y) - clampf(distance * 0.18, 42.0, 150.0)
-		peak_y = maxf(14.0, peak_y)
-		control = Vector2((start.x + target.x) * 0.5, 2.0 * peak_y - 0.5 * (start.y + target.y))
+		morale_up = p_morale_up
+		var bounds: Vector2 = p_viewport_size
+		if bounds.x < 1.0 or bounds.y < 1.0:
+			bounds = get_viewport_rect().size
+		# 控制点钳在屏幕安全区内：端点都在屏内时，弧线整体不会越过顶边。
+		control = Vector2(
+			lerpf(start.x, target.x, 0.52),
+			clampf(minf(start.y, target.y) + 14.0, 22.0, maxf(22.0, bounds.y - 24.0))
+		)
 		if morale_up:
 			main_color = ThemePalette.CRIMSON_LIGHT
 			tail_color = ThemePalette.CRIMSON
@@ -197,7 +207,11 @@ class MoraleLink extends Control:
 
 	func _process(delta: float) -> void:
 		elapsed += delta
-		if elapsed >= duration:
+		# 抵达红条末端的同一帧发声，与延迟白条、数字弹跳同步。
+		if not _impact_played and elapsed >= duration:
+			_impact_played = true
+			AudioManager.play_morale_hit(morale_up)
+		if elapsed >= duration + FADE_TIME:
 			queue_free()
 			return
 		queue_redraw()
@@ -206,24 +220,37 @@ class MoraleLink extends Control:
 		var head: float = clampf(elapsed / maxf(0.01, duration), 0.0, 1.0)
 		if head <= 0.001:
 			return
-		var tail: float = maxf(0.0, head - 0.32)
-		var steps := 20
-		for i in range(steps):
-			var t0: float = lerpf(tail, head, float(i) / float(steps))
-			var t1: float = lerpf(tail, head, float(i + 1) / float(steps))
-			var weight: float = float(i + 1) / float(steps)
+		# 飞行中只保留 0.32 段行进尾迹；抵达后 0.14 秒收拢淡出。
+		var fade: float = clampf((elapsed - duration) / FADE_TIME, 0.0, 1.0)
+		var alpha_scale: float = 1.0 - fade
+		var tail: float = maxf(0.0, head - TRAIL_SPAN)
+		if fade > 0.0:
+			tail = lerpf(tail, head, fade)
+		var steps := 18
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		var rim_colors := PackedColorArray()
+		points.resize(steps + 1)
+		colors.resize(steps + 1)
+		rim_colors.resize(steps + 1)
+		for i in range(steps + 1):
+			var weight: float = float(i) / float(steps)
+			points[i] = _bezier(lerpf(tail, head, weight))
 			var color: Color = tail_color.lerp(main_color, weight)
-			draw_line(
-				_bezier(t0),
-				_bezier(t1),
-				ThemePalette.with_alpha(color, 0.06 + 0.84 * weight),
-				2.0,
-				true
-			)
-		var head_pos: Vector2 = _bezier(head)
-		draw_circle(head_pos, 4.6, ThemePalette.with_alpha(main_color, 0.18))
-		draw_circle(head_pos, 2.4, main_color)
-		draw_circle(head_pos, 1.0, ThemePalette.PAPER_LIGHT)
+			color.a = alpha_scale * pow(weight, 0.85)
+			colors[i] = color
+			# 宣纸底上的稻金过淡：先铺一道半透明墨线作轮廓，再叠金色主线。
+			var rim := ThemePalette.INK
+			rim.a = 0.28 * alpha_scale * pow(weight, 0.90)
+			rim_colors[i] = rim
+		draw_polyline_colors(points, rim_colors, 3.4, true)
+		draw_polyline_colors(points, colors, 2.5, true)
+		if alpha_scale > 0.001:
+			var head_pos: Vector2 = _bezier(head)
+			draw_circle(head_pos, 7.0, ThemePalette.with_alpha(main_color, 0.16 * alpha_scale))
+			draw_circle(head_pos, 3.5, ThemePalette.with_alpha(ThemePalette.INK, 0.30 * alpha_scale))
+			draw_circle(head_pos, 2.4, ThemePalette.with_alpha(main_color, alpha_scale))
+			draw_circle(head_pos, 1.0, ThemePalette.with_alpha(ThemePalette.PAPER_LIGHT, 0.95 * alpha_scale))
 
 	func _bezier(t: float) -> Vector2:
 		var u: float = 1.0 - t
@@ -572,15 +599,33 @@ func update_runtime(network: WaterNetwork, elapsed: float, morale: float, wave_n
 
 
 func play_morale_link(world_start: Vector2, morale_delta: float) -> void:
-	## 望楼世界坐标 → 视口坐标 → 士气条右端；弧线走高处方留白，不压城堡主体。
+	## 望楼世界坐标 → 视口坐标 → 士气条红条当前末端；弧线走高处方留白，不压城堡主体。
 	if _morale_link_layer == null or _morale_bar == null or not is_instance_valid(_morale_bar):
 		return
 	var canvas_start: Vector2 = get_viewport().get_canvas_transform() * world_start
 	var bar_transform: Transform2D = _morale_bar.get_global_transform_with_canvas()
-	var canvas_target: Vector2 = bar_transform * Vector2(_morale_bar.size.x, _morale_bar.size.y * 0.5)
+	var ratio: float = clampf(_morale_bar.value / maxf(0.001, _morale_bar.max_value), 0.0, 1.0)
+	var track_h: float = minf(_morale_bar.track_height, _morale_bar.size.y)
+	var fill_rect := Rect2(
+		0.0,
+		(_morale_bar.size.y - track_h) * 0.5,
+		_morale_bar.size.x,
+		track_h
+	)
+	# 终点取主红条填充末端的中点，不落到数值文字或潮汐圆环上。
+	var fill_end_local: Vector2 = fill_rect.position + Vector2(
+		fill_rect.size.x * ratio,
+		fill_rect.size.y * 0.5
+	)
+	var canvas_target: Vector2 = bar_transform * fill_end_local
 	var to_layer: Transform2D = _morale_link_layer.get_global_transform_with_canvas().affine_inverse()
 	var link := MoraleLink.new()
-	link.setup(to_layer * canvas_start, to_layer * canvas_target, morale_delta > 0.0)
+	link.setup(
+		to_layer * canvas_start,
+		to_layer * canvas_target,
+		morale_delta > 0.0,
+		_morale_link_layer.size
+	)
 	_morale_link_layer.add_child(link)
 
 
@@ -1216,13 +1261,22 @@ func _build_top_right() -> void:
 	time_col.add_child(_time_label)
 
 	_pause_button = _make_round_icon_button(HUD_PAUSE, "暂停 (P / Esc)")
-	_pause_button.pressed.connect(func() -> void: pause_requested.emit())
+	_pause_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		pause_requested.emit()
+	)
 	row.add_child(_pause_button)
 	_restart_button = _make_round_icon_button(HUD_RESTART, "重开 (Backspace)")
-	_restart_button.pressed.connect(func() -> void: restart_requested.emit())
+	_restart_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		restart_requested.emit()
+	)
 	row.add_child(_restart_button)
 	_help_button = _make_round_icon_button(HUD_HELP, "键位与规则")
-	_help_button.pressed.connect(_toggle_help)
+	_help_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_toggle_help()
+	)
 	row.add_child(_help_button)
 
 
@@ -1768,19 +1822,31 @@ func _build_pause_overlay() -> void:
 	col.add_child(buttons)
 	_pause_resume_button = UiDesign.make_tier_button(_night_mode, "继续守望", "primary", int(13.0 * k), 38.0 * k)
 	_pause_resume_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pause_resume_button.pressed.connect(func() -> void: pause_requested.emit())
+	_pause_resume_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		pause_requested.emit()
+	)
 	buttons.add_child(_pause_resume_button)
 	_pause_restart_button = UiDesign.make_tier_button(_night_mode, "重开本关", "secondary", int(13.0 * k), 38.0 * k)
 	_pause_restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pause_restart_button.pressed.connect(func() -> void: restart_requested.emit())
+	_pause_restart_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		restart_requested.emit()
+	)
 	buttons.add_child(_pause_restart_button)
 	_pause_keys_button = UiDesign.make_tier_button(_night_mode, "军情与键位", "secondary", int(13.0 * k), 38.0 * k)
 	_pause_keys_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pause_keys_button.pressed.connect(func() -> void: _set_help_visible(true))
+	_pause_keys_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_set_help_visible(true)
+	)
 	buttons.add_child(_pause_keys_button)
 	_pause_menu_button = UiDesign.make_tier_button(_night_mode, "返回营地", "tertiary", int(13.0 * k), 34.0 * k)
 	_pause_menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pause_menu_button.pressed.connect(func() -> void: menu_requested.emit())
+	_pause_menu_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		menu_requested.emit()
+	)
 	buttons.add_child(_pause_menu_button)
 
 	col.add_child(UiDesign.rule(_night_mode))
@@ -1899,15 +1965,24 @@ func _build_end_overlay() -> void:
 	_end_next_button = UiDesign.make_tier_button(_night_mode, "下一关", "primary", int(12.0 * k), 38.0 * k)
 	_end_next_button.custom_minimum_size.x = 132.0 * k
 	_end_next_button.visible = _has_next
-	_end_next_button.pressed.connect(func() -> void: next_level_requested.emit())
+	_end_next_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		next_level_requested.emit()
+	)
 	actions.add_child(_end_next_button)
 	_end_restart_button = UiDesign.make_tier_button(_night_mode, "再守一局", "secondary", int(12.0 * k), 38.0 * k)
 	_end_restart_button.custom_minimum_size.x = 132.0 * k
-	_end_restart_button.pressed.connect(func() -> void: restart_requested.emit())
+	_end_restart_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		restart_requested.emit()
+	)
 	actions.add_child(_end_restart_button)
 	_end_menu_button = UiDesign.make_tier_button(_night_mode, "返回营地", "tertiary", int(12.0 * k), 38.0 * k)
 	_end_menu_button.custom_minimum_size.x = 112.0 * k
-	_end_menu_button.pressed.connect(func() -> void: menu_requested.emit())
+	_end_menu_button.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		menu_requested.emit()
+	)
 	actions.add_child(_end_menu_button)
 
 	var hint := _make_label("按 Backspace 亦可重开", int(9.0 * k), _c_text_mist, false)

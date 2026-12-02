@@ -101,6 +101,8 @@ var _lore_index: int = 0
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	AudioManager.set_music_mood(&"menu")
+	AudioManager.set_muffled(false)
 	GameState.ensure_unlocks()
 	_entries = LevelCatalog.story_levels()
 	_portrait = size.y > size.x * 1.05
@@ -383,7 +385,7 @@ func _build_top_right() -> void:
 	_mute_button.expand_icon = true
 	_mute_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mute_button.add_theme_constant_override("icon_max_width", 19 if not _portrait else 30)
-	_mute_button.tooltip_text = "开关环境音"
+	_mute_button.tooltip_text = "开关声音"
 	_mute_button.add_theme_stylebox_override("normal", _round_style(false))
 	_mute_button.add_theme_stylebox_override("hover", _round_style(true))
 	_mute_button.add_theme_stylebox_override("pressed", _round_style(true))
@@ -785,7 +787,7 @@ func _refresh_mute_button() -> void:
 	_mute_button.add_theme_color_override("icon_hover_color", _accent_color())
 	_mute_button.add_theme_color_override("icon_pressed_color", _accent_color())
 	_mute_button.add_theme_color_override("icon_focus_color", _accent_color())
-	_mute_button.tooltip_text = "恢复环境音" if muted else "关闭环境音"
+	_mute_button.tooltip_text = "恢复声音" if muted else "关闭声音"
 
 
 func _wire_focus_neighbors() -> void:
@@ -1025,12 +1027,13 @@ func _open_modal(key: String) -> void:
 	if first != null and is_instance_valid(first):
 		first.grab_focus()
 	AudioManager.unlock()
-	AudioManager.play_chime(true)
+	AudioManager.play_ui_click()
 
 
 func _close_modal() -> void:
 	if _screen_stack.size() <= 1:
 		return
+	AudioManager.play_ui_paper()
 	var top: Control = _screen_stack.pop_back() as Control
 	if _modal_tween != null and _modal_tween.is_valid():
 		_modal_tween.kill()
@@ -1507,6 +1510,7 @@ func _key_hint_mode() -> String:
 func _set_key_hint_mode(mode: String) -> void:
 	if mode != "hover" and mode != "always" and mode != "off":
 		return
+	AudioManager.play_ui_paper()
 	GameState.settings["key_hint_mode"] = mode
 	GameState.save_profile()
 	_refresh_key_hint_buttons()
@@ -1563,7 +1567,10 @@ func _build_lore_modal(width: float, height: float) -> void:
 	cols.add_child(index_col)
 	for i in range(_lore_items.size()):
 		var tab := _make_lore_tab(str(_lore_items[i]["tab"]))
-		tab.pressed.connect(_select_lore_item.bind(i))
+		tab.pressed.connect(func() -> void:
+			AudioManager.play_ui_paper()
+			_select_lore_item(i)
+		)
 		_lore_tabs.append(tab)
 		index_col.add_child(tab)
 	cols.add_child(UiDesign.rule(_night_mode, true))
@@ -1740,6 +1747,7 @@ func _next_level_entry() -> Dictionary:
 func _start_entry(entry: Dictionary) -> void:
 	if entry.is_empty():
 		return
+	AudioManager.play_ui_click()
 	_start_path(
 		str(entry.get("path", "")),
 		str(entry.get("id", "")),
