@@ -1089,7 +1089,7 @@ func _trigger_defeat(gate_id: StringName) -> void:
 		var gate := network.get_gate(gate_id)
 		if gate != null:
 			gate_name = gate.full_name
-	AudioManager.play_chime(false)
+	AudioManager.play_defeat()
 	if network != null:
 		var broken_gate := network.get_gate(gate_id)
 		if broken_gate != null:
@@ -1167,8 +1167,12 @@ func _sync_audio_muffle() -> void:
 
 
 func _base_music_mood() -> StringName:
-	if network != null and network.theme_mode == &"lantern_night":
+	if network == null:
+		return &"day"
+	if network.theme_mode == &"lantern_night":
 		return &"night"
+	if endless or network.level_id == &"level_06" or _sea_fog_active:
+		return &"tense"
 	return &"day"
 
 

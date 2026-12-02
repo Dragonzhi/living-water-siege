@@ -49,18 +49,21 @@
 | 范围 | 适用许可 | 署名 |
 | --- | --- | --- |
 | 项目原创代码（`scripts/`、`shaders/`、`tools/` 中的 GDScript、GDShader 与 Python 脚本） | [MIT](LICENSE) | Dragonzhi |
-| 团队原创非代码资产（程序化绘制场景、自研 SVG 图标、程序合成音效、关卡 JSON、文案与文档） | [MIT](LICENSE) | Dragonzhi |
+| 团队原创非代码资产（程序化绘制场景、自研 SVG 图标、关卡 JSON、混音编曲成品、文案与文档） | [MIT](LICENSE) | Dragonzhi |
 | 原创写意测绘底图（`assets/terrain/yongchang_contours.svg`） | [MIT](LICENSE) | Dragonzhi |
 
 ## 第三方素材与组件
 
-- **第三方素材使用比例**：低于 5%（仅两套 SIL OFL 1.1 中文字体子集；画面、音效、地形与图标均为程序化生成、手绘或自制，无第三方图片、音频、视频、3D 模型或插件）。
+- **第三方素材说明**：可运行资产包含两套 SIL OFL 1.1 中文字体子集，以及 26 个基于开源音频（**CC0 1.0 / CC-BY 4.0**）与 MIT SoundFont（*MuseScore_General.sf3*）在本地多轨编曲、剪辑混音与响度归一化压制的 `.ogg` 音频（总计 2.04 MB）；画面、地形与图标均为程序化生成或手绘，无第三方图片、视频、3D 模型或插件。
 
 | 素材或组件 | 作者与来源链接 | 许可证或授权依据 | 使用位置及修改 |
 | --- | --- | --- | --- |
 | Godot Engine 4.7.2 | [Godot Engine](https://godotengine.org/) | MIT | 游戏引擎、渲染与导出模板；仓库不包含引擎二进制 |
 | Noto Sans SC（子集） | [Google Noto CJK](https://github.com/notofonts/noto-cjk) | [SIL OFL 1.1](LICENSES/OFL.txt) | 界面正文与说明文字；按项目用字子集化（wght=400），来源与重命名说明见 [NOTICE](LICENSES/NOTICE.txt) |
 | Source Han Serif CN SemiBold（子集） | [Adobe Source Han Serif](https://github.com/adobe-fonts/source-han-serif) | [SIL OFL 1.1](LICENSES/OFL.txt) | 标题与卷轴宋体；按项目用字子集化（wght=600）并重命名为 “Living Water Serif”，避免使用 OFL 保留名 “Source” |
+| *MuseScore_General.sf3*（`bgm_calm.ogg`、`bgm_tense.ogg`、`sfx_horn.ogg`） | Frank Wen / Michael Cowgill / S. Christian Collins 等 · [MuseScore SoundFont](https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/) | MIT | 仅构建期用 FluidSynth 离线渲染中国五声民乐/弦乐/鼓点音轨，叠合实录北箫与抗倭对峙分轨 |
+| *Samurai Nights* 分轨（`bgm_tense.ogg`） | Majadroid · [OpenGameArt](https://opengameart.org/content/samurai-nights) | CC-BY 4.0 | 夜守/海雾/无尽关卡 BGM 中用于敌军压境对峙段落（Qin/ErHu/DiZi/Beat 降半音对齐 D 调），与中式守城主题交织对冲 |
+| 护城河流水与战斗/UI Foley（`amb_river.ogg` 及 23 个 `sfx_*.ogg`） | RandomMind、pattingthestar、Kenney、rubberduck、rockseller、transitking、qubodup、Independent.nu、AntumDeluge、bart、William Hector、Luckius、artisticdude、Spring Spring、cynicmusic、Ogrebane · 详单见 [ASSETS_LEDGER.md](ASSETS_LEDGER.md#11-开源音频素材明细assetsaudio) | CC0 1.0 | 实录水声、北箫、门闸木石、火矢、蒸汽、更鼓竹梆、战鼓、宣纸与编钟采样分层混音与响度对齐 |
 
 ## AIGC 声明
 
@@ -69,4 +72,4 @@
 | 大语言模型对话工具（LLM） | 玩法方向推演、机制文案与文档草稿、GDScript / GDShader 片段建议与边界条件检查 | 全部内容经作者阅读、改写并在 Godot 4.7.2 实机验证；核心玩法、数值平衡、视觉定调与最终取舍由作者决定 |
 | 本地编程 Agent（ZCode 工作流 / 终端代码 Agent） | 界面布局与焦点链原型、重构建议、截图与焦点审计脚本、素材与合规文档整理 | 同上；所有合入代码与文档均由作者逐项核对，未直接采用未经运行的生成结果 |
 
-未使用文生图、文生视频或文生音频服务直接生成最终美术与音频文件；游戏内画面由代码程序化绘制或手写 SVG，音效由 GDScript 合成 16-bit / 22050 Hz PCM。更完整的 AI 使用说明与赛前代码申报见 [AI_AND_ASSETS_DECLARATION.md](AI_AND_ASSETS_DECLARATION.md)，字体与素材考据见 [ASSETS_LEDGER.md](ASSETS_LEDGER.md)，赛程、评分与提交清单见 [docs/00 赛事与设计上下文.md](docs/00%20赛事与设计上下文.md)，开发日志见 [docs/devlog/](docs/devlog/)。
+未使用文生图、文生视频或文生音频服务直接生成最终美术与音频文件；游戏内画面由代码程序化绘制或手写 SVG，音频基于 CC0 1.0 / CC-BY 4.0 开源实录与多轨分轨在本地裁剪混音压制为 44.1 kHz OGG Vorbis。更完整的 AI 使用说明与赛前代码申报见 [AI_AND_ASSETS_DECLARATION.md](AI_AND_ASSETS_DECLARATION.md)，字体与素材考据见 [ASSETS_LEDGER.md](ASSETS_LEDGER.md)，赛程、评分与提交清单见 [docs/00 赛事与设计上下文.md](docs/00%20赛事与设计上下文.md)，开发日志见 [docs/devlog/](docs/devlog/)。
