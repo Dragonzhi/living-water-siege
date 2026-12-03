@@ -24,10 +24,12 @@
 
 ### 打包与验证
 
-- Windows 10/11 x86_64：单文件 `LivingWaterSiege.exe`，PCK 内嵌，免安装；构建未做代码签名。
+- 使用 Godot 4.7.2 stable 与对应导出模板重导。
+- Windows 10/11 x86_64：单文件 `LivingWaterSiege.exe`，PCK 内嵌，免安装；FileVersion `1.0.0.1`，ProductVersion `1.0.0.0`；构建未做代码签名。
 - HTML5 / WebGL2：单线程导出，无 SharedArrayBuffer，需通过静态服务器访问。
-- 桌面端完成启动、进关、暂停、返回与退出冒烟；Web 端完成控制台与首次手势检查。
-- 七关 + 无尽加载零脚本错误；河道羽化在昼间、第 5 关夜间与第 6 关海雾下均通过目视复检。
+- `LivingWaterSiege-Windows-x64.zip`（39.4 MiB）SHA256：`a1445976e445bd66ae0217d527da9dbe8649ea6801e648ec2884e255bf18c379`。
+- 桌面端完成空目录解压、启动、进关、暂停、返回与退出冒烟；Web 端完成首次点击、暂停、返回营地与控制台检查，零脚本错误。
+- 七关 + 无尽加载零脚本错误；河道羽化在昼间、第 5 关夜间与第 6 关海雾下均通过目视复检；前台 1280×720 约 61.6 FPS（vsync）。
 
 ### 已知限制
 

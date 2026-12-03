@@ -51,8 +51,9 @@
 - [ ] AtomGit **公开仓库**：官网「01 仓库提交」的读取对象，需含源码、README、LICENSE、LICENSES/。
 - [x] Windows 10/11 x86_64 构建：`build/windows/LivingWaterSiege.exe`（PCK 内嵌）。
 - [x] 版本号单一源：`project.godot` 的 `application/config/version = 1.0.0-rc.1`；`tools/release.py` 同步 Windows 资源、打包与 SHA256。
-- [ ] 打包 `LivingWaterSiege-Windows-x64.zip`，空目录解压实测启动 / 退出后上传 AtomGit Release（不勾选「设置为预发版本」，运行包在下载列表首位）。
-- [x] HTML5 构建（可选网页试玩）：`build/index.html` + `index.pck` + `index.wasm`（单线程 WebGL2）。
+- [x] RC-1 本地打包：`build/LivingWaterSiege-Windows-x64.zip`（39.4 MiB，SHA256 `a1445976e445bd66ae0217d527da9dbe8649ea6801e648ec2884e255bf18c379`），空目录解压启动 / 退出通过。
+- [ ] 上传 AtomGit Release（正式版不勾选「设置为预发版本」，运行包在下载列表首位）。
+- [x] HTML5 构建（可选网页试玩）：`build/index.html` + `index.pck` + `index.wasm`（单线程 WebGL2，RC-1 由 Godot 4.7.2 重导）。
 - [x] 桌面端主界面「退出游戏」入口；Web 端自动隐藏。
 - [x] `LICENSE`（MIT）、`README.md`（官方 7 项结构）、`LICENSES/OFL.txt`、`LICENSES/NOTICE.txt`。
 - [x] `AI_AND_ASSETS_DECLARATION.md`、`ASSETS_LEDGER.md`。
@@ -217,7 +218,8 @@ PostFX 5 → MenuUI 10 → ModalLayer 50
 - Web 导出：单线程、无 SharedArrayBuffer、`Web` 预设；导出产物不入库。
 - 字体子集重新扫描 1371 字，覆盖「盛 / 怯」等新增印记；OFL 与 NOTICE 随包。
 - Web 导出已更新，主界面、开局、水门放浪与引水阀交互零控制台错误；新增反馈均为 0.25–0.40s 短时轻量绘制，无常驻逐帧新增。IAB 后台帧调度受限，60 FPS 需以前台浏览器复测为准。
-- 第 18 轮音频系统已通过桌面与 headless 验证（三轨总线、低通、16 路池、无缝环境音、古琴 BGM、新增埋点）；`build/` 内 Web 与 Windows 产物尚未重新导出，提交前需重导并做一次 Web 首次手势解锁复测。
+- 第 18 轮音频系统已通过桌面与 headless 验证（三轨总线、低通、16 路池、无缝环境音、古琴 BGM、新增埋点）；RC-1 已用 Godot 4.7.2 重导 Windows / Web，并完成 Web 首次点击、暂停与返回营地检查，控制台零错误。
+- RC-1 打包：Windows exe 内嵌 Godot 4.7.2，FileVersion `1.0.0.1` / ProductVersion `1.0.0.0`；`build/LivingWaterSiege-Windows-x64.zip` 39.4 MiB，SHA256 `a1445976e445bd66ae0217d527da9dbe8649ea6801e648ec2884e255bf18c379`；空目录解压启动 / 退出通过，主界面显示 `v1.0.0 RC-1`；7 关 + 无尽 headless 零脚本错误；前台 1280×720 约 61.6 FPS（vsync）。
 
 ---
 
