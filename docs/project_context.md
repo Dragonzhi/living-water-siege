@@ -1,6 +1,6 @@
 # 《活水围城 · 望田退敌》项目上下文（OSGJ 2026）
 
-> 最后更新：2026-12-02
+> 最后更新：2026-12-03
 > 用途：参赛者交接、提交核对与本地协作工具的最小上下文。
 > 本文是 `docs/00 赛事与设计上下文.md` 的**精简索引**：赛程、评分、四步提交、材料规格与完整架构以该文为准；本文只保留速查项。
 > 早期概念稿中已废弃的设计章节不再维护。
@@ -50,6 +50,7 @@
 - [x] GitHub 开发库：`https://github.com/Dragonzhi/living-water-siege`（保留完整提交历史与可读提交说明）。
 - [ ] AtomGit **公开仓库**：官网「01 仓库提交」的读取对象，需含源码、README、LICENSE、LICENSES/。
 - [x] Windows 10/11 x86_64 构建：`build/windows/LivingWaterSiege.exe`（PCK 内嵌）。
+- [x] 版本号单一源：`project.godot` 的 `application/config/version = 1.0.0-rc.1`；`tools/release.py` 同步 Windows 资源、打包与 SHA256。
 - [ ] 打包 `LivingWaterSiege-Windows-x64.zip`，空目录解压实测启动 / 退出后上传 AtomGit Release（不勾选「设置为预发版本」，运行包在下载列表首位）。
 - [x] HTML5 构建（可选网页试玩）：`build/index.html` + `index.pck` + `index.wasm`（单线程 WebGL2）。
 - [x] 桌面端主界面「退出游戏」入口；Web 端自动隐藏。
@@ -122,6 +123,7 @@ scenes/GamePlay.tscn     游戏场景（加载器 + 模拟 + HUD + 后处理 + �
 
 - `scripts/ui/MainMenu.gd`
   - `SafeAreaMargin` + 锚点/容器布局；左侧无框宣纸主导航、右上圆形工具键、左下单行底栏与角落版本号。
+  - 角落版本号读取 `application/config/version`：RC 显示 `v1.0.0 RC-1`，正式版显示 `v1.0.0`。
   - 统一「宣纸雕版新中式」：2px 锐角、1px 淡墨外框、内缩 4px 古籍内版框；三级按钮与键帽徽章共用 `scripts/ui/UiDesign.gd`。
   - `_screen_stack` 管理主界面与 5 个弹窗；弹窗打开时下层焦点/鼠标递归禁用，关闭后焦点回到触发按钮。
   - 章节选择为 3×2 书页格（已守 / 当前 / 未解锁）；军情为左键位右键水网要诀双栏 + 三档键位提示开关；风物志为左目录右正文。
@@ -188,6 +190,7 @@ PostFX 5 → MenuUI 10 → ModalLayer 50
 ### 5.5 工具与验证
 
 - `tools/subset_fonts.py`：扫描中文文本，生成 OFL 字体子集。
+- `tools/release.py`：版本号同步、Windows 发行包与 SHA256 校验。
 - `tools/CaptureRunner.gd`：截图、昼夜循环、焦点审计、局内状态诊断。
 - `tools/DrawProbe.gd`：绘制/图层探针。
 - `tools/MechanicsProbe.gd`：水网数值与事件回归探针。
@@ -221,6 +224,8 @@ PostFX 5 → MenuUI 10 → ModalLayer 50
 ## 7. 文档索引
 
 - `docs/00 赛事与设计上下文.md`：单一事实源（赛程 / 四步提交 / 评分 / 材料规格 / 完整架构）。
+- `CHANGELOG.md`：版本更新日志与 Release 正文来源。
+- `docs/RELEASING.md`：版本号、tag、Windows 打包与 Release 流程。
 - `README.md`：官方 7 项结构（介绍、操作、协议、第三方素材、AIGC 声明）。
 - `AI_AND_ASSETS_DECLARATION.md`：AI 使用、赛前代码申报、自研/程序化资产、第三方素材。
 - `ASSETS_LEDGER.md`：外部依赖、字体许可、文化元素考据与转译说明。

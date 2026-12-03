@@ -72,4 +72,4 @@
 | 大语言模型对话工具（LLM） | 玩法方向推演、机制文案与文档草稿、GDScript / GDShader 片段建议与边界条件检查 | 全部内容经作者阅读、改写并在 Godot 4.7.2 实机验证；核心玩法、数值平衡、视觉定调与最终取舍由作者决定 |
 | 本地编程 Agent（ZCode 工作流 / 终端代码 Agent） | 界面布局与焦点链原型、重构建议、截图与焦点审计脚本、素材与合规文档整理 | 同上；所有合入代码与文档均由作者逐项核对，未直接采用未经运行的生成结果 |
 
-未使用文生图、文生视频或文生音频服务直接生成最终美术与音频文件；游戏内画面由代码程序化绘制或手写 SVG，音频基于 CC0 1.0 / CC-BY 4.0 开源实录与多轨分轨在本地裁剪混音压制为 44.1 kHz OGG Vorbis。更完整的 AI 使用说明与赛前代码申报见 [AI_AND_ASSETS_DECLARATION.md](AI_AND_ASSETS_DECLARATION.md)，字体与素材考据见 [ASSETS_LEDGER.md](ASSETS_LEDGER.md)，赛程、评分与提交清单见 [docs/00 赛事与设计上下文.md](docs/00%20赛事与设计上下文.md)，开发日志见 [docs/devlog/](docs/devlog/)。
+未使用文生图、文生视频或文生音频服务直接生成最终美术与音频文件；游戏内画面由代码程序化绘制或手写 SVG，音频基于 CC0 1.0 / CC-BY 4.0 开源实录与多轨分轨在本地裁剪混音压制为 44.1 kHz OGG Vorbis。更完整的 AI 使用说明与赛前代码申报见 [AI_AND_ASSETS_DECLARATION.md](AI_AND_ASSETS_DECLARATION.md)，字体与素材考据见 [ASSETS_LEDGER.md](ASSETS_LEDGER.md)，赛程、评分与提交清单见 [docs/00 赛事与设计上下文.md](docs/00%20赛事与设计上下文.md)，开发日志见 [docs/devlog/](docs/devlog/)，版本更新见 [CHANGELOG.md](CHANGELOG.md)，发布流程见 [docs/RELEASING.md](docs/RELEASING.md)。

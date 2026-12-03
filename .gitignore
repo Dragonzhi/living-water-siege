@@ -2,6 +2,10 @@
 .godot/
 /android/
 
+# Python cache
+__pycache__/
+*.pyc
+
 # Export / build outputs
 build/
 builds/
@@ -23,6 +27,9 @@ docs/**/*.pdf
 
 # Local design sandboxes / reference-only documents
 docs/living_water_siege_v2.html
+docs/hud_style_showcase.html
+docs/ui_design_system_showcase.html
+docs/Gemini_Generated_Image_*.jpg
 docs/title_screen_preview.html
 docs/ui_sandbox_showcase.html
 docs/water_style_showcase.html

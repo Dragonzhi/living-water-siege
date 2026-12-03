@@ -480,7 +480,7 @@ func _build_left_column() -> void:
 
 	_left_column.add_child(_spacer(7.0))
 	_footer_label = _label(
-		"v1.0",
+		_game_version_caption(),
 		META_FONT if not _portrait else 28,
 		_soft_color(),
 		false
@@ -488,6 +488,17 @@ func _build_left_column() -> void:
 	_footer_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_footer_label.modulate = Color(1.0, 1.0, 1.0, 0.72)
 	_left_column.add_child(_footer_label)
+
+
+func _game_version_caption() -> String:
+	## 版本号单一源：project.godot 的 application/config/version。
+	## 1.0.0-rc.1 -> v1.0.0 RC-1；正式版 1.0.0 -> v1.0.0。
+	var raw := str(ProjectSettings.get_setting(
+		"application/config/version", "0.0.0-dev"
+	)).strip_edges()
+	if raw.is_empty():
+		raw = "0.0.0-dev"
+	return "v%s" % raw.replace("-rc.", " RC-")
 
 
 func _build_title_lockup() -> HBoxContainer:
