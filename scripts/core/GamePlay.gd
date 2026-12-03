@@ -509,6 +509,7 @@ func _on_spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: b
 	if gate == null or not gate.enabled:
 		return
 	var boat := EnemyBoat.new()
+	boat.set_river_mask_material(level_loader.get_river_mask_material())
 	level_loader.add_dynamic_actor(boat)
 	# 生成点严格绑定固定河道末端；淡出区起点由 LevelLoader 统一给出。
 	var spawn_distance: float = level_loader.get_river_end_distance(gate)
@@ -631,15 +632,15 @@ func _reflow_boats_for_river_change() -> void:
 	if level_loader == null:
 		return
 	for boat in _boats:
-		if boat.dead or boat.gate == null:
+		if boat.dead or boat.retreating or boat.gate == null:
 			continue
 		var gate := boat.gate
 		var distance_out: float = (boat.position - gate.position).dot(gate.facing)
 		var end_distance: float = level_loader.get_river_end_distance(gate)
 		var edge_distance: float = level_loader.get_river_fade_start_distance(gate)
-		if distance_out > end_distance:
+		if distance_out > edge_distance:
 			var perpendicular := Vector2(-gate.facing.y, gate.facing.x)
-			boat.position = gate.position + gate.facing * end_distance + perpendicular * boat.lane
+			boat.position = gate.position + gate.facing * edge_distance + perpendicular * boat.lane
 		boat.rebase_speed(end_distance)
 		boat.configure_entry(edge_distance, level_loader.river_fade_length, edge_distance)
 
@@ -705,8 +706,22 @@ func _on_academy_charge_pulse(origin: Vector2, _amount: float, kind: StringName)
 
 
 func _step_retreating_boats(delta: float) -> void:
-	for boat in _boats:
+	## 溃退船驶出河道末端后立即回收。回收线取 fade_outer + 船体半径 + 尾迹余量，
+	## 保证船尾与尾迹也完全落入 alpha=0 后才移除，不发生凭空跳没。
+	for i in range(_boats.size() - 1, -1, -1):
+		var boat: EnemyBoat = _boats[i]
+		if boat.dead or boat.gate == null:
+			_boats.remove_at(i)
+			boat.queue_free()
+			continue
 		boat.step(delta)
+		if not boat.retreating:
+			continue
+		var end_distance: float = level_loader.get_river_end_distance(boat.gate)
+		var distance_out: float = (boat.position - boat.gate.position).dot(boat.gate.facing)
+		if distance_out >= end_distance + boat.get_body_radius() + EnemyBoat.RIVER_MASK_REAR_MARGIN:
+			_boats.remove_at(i)
+			boat.queue_free()
 
 
 func _cleanup_boats() -> void:

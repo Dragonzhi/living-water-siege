@@ -11,6 +11,8 @@ signal entry_warning(gate_id: StringName, world_position: Vector2)
 const SPAWN_DISTANCE: float = 260.0
 const ENTRY_WARNING_TIME: float = 1.2
 const ENTRY_FADE_DISTANCE: float = 48.0
+## 尾迹最远伸到船尾外约 12px；撤退回收时给船尾与尾迹留出余量。
+const RIVER_MASK_REAR_MARGIN: float = 14.0
 
 ## 基准抵门耗时不再写死：GamePlay 从 GameConfig.enemies 读取后注入 setup()，
 ## 再按“河道末端 -> 水门”的实际距离换算速度，换河长时航行时间保持一致。
@@ -165,7 +167,8 @@ func step(delta: float) -> void:
 	surge_slow_timer = maxf(0.0, surge_slow_timer - delta)
 
 	if retreating:
-		entry_alpha = 1.0
+		# 不强行把 entry_alpha 拉回 1：刚在河口露头就遭遇胜利的船保持原可见度，
+		# 避免只露出半截船尾又突然整船显形；已在河内的船本来就是 1.0。
 		_refresh_visibility()
 		position += gate.facing * 195.0 * delta
 		return
@@ -351,6 +354,11 @@ func set_retreating(value: bool) -> void:
 	retreating = value
 	if value:
 		knockback = 0.0
+
+
+func set_river_mask_material(value: ShaderMaterial) -> void:
+	## 共享河道末端羽化材质：船体、尾迹与血条按世界坐标一起逐像素淡出。
+	material = value
 
 
 func get_body_radius() -> float:

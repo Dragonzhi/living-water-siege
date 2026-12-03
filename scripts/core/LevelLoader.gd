@@ -5,6 +5,8 @@ extends Node2D
 ## 水网数值全部在 WaterNetwork 中，视图不反向写模拟。
 
 const WATER_SHADER := preload("res://shaders/water_flow.gdshader")
+## 敌船等河道动态物共享的末端羽化材质；只按世界坐标压 alpha，不覆盖地形。
+const RIVER_MASK_SHADER := preload("res://shaders/river_bounds_mask.gdshader")
 ## 定版手调永昌堡周边写意地形：2200×1500 逻辑画布，单色白线（内建分层透明度），
 ## 以一张静态纹理承担全部地形线稿，运行时 1 个 Sprite2D / 1 个 draw call。
 const TERRAIN_TEXTURE := preload("res://assets/terrain/yongchang_contours.svg")
@@ -16,6 +18,9 @@ const TERRAIN_SOURCE_SIZE := Vector2(2200.0, 1500.0)
 const MOAT_BANK_GROW := 9.0
 const MOAT_GAP := 64.0
 const RIVER_HALF_WIDTH := 34.0
+## 羽化遮罩横向多留 18px：覆盖未随船旋转的血条（最远约 43px）与尾迹，
+## 纵向 fade_inner -> fade_outer 仍严格按河道长度，不受影响。
+const RIVER_MASK_HALF_WIDTH := RIVER_HALF_WIDTH + 18.0
 
 
 static func moat_corner_radius(moat_size: Vector2) -> float:
@@ -42,6 +47,7 @@ var river_bounds: Rect2 = Rect2()
 var _portrait: bool = false
 var _river_ew: float = 235.0
 var _river_ns: float = 155.0
+var river_mask_material: ShaderMaterial = null
 
 var _terrain_sprite: Sprite2D = null
 var _terrain_scale: float = 1.0
@@ -276,6 +282,7 @@ func load_level(path: String) -> bool:
 	fort_rect = Rect2(network.fort_center - network.fort_half, network.fort_half * 2.0)
 	_portrait = _detect_portrait()
 	_apply_river_lengths()
+	_update_river_mask_material()
 	_rebuild_playfield_bounds()
 	_ensure_art_layers()
 	_configure_terrain()
@@ -528,6 +535,7 @@ func set_orientation(value: bool) -> bool:
 		return false
 	_portrait = value
 	_apply_river_lengths()
+	_update_river_mask_material()
 	_apply_terrain_transform()
 	_rebuild_playfield_bounds()
 	if network != null:
@@ -593,6 +601,27 @@ func get_river_end_distance(gate: WaterNetwork.Gate) -> float:
 func get_river_fade_start_distance(gate: WaterNetwork.Gate) -> float:
 	## 淡出区起点：敌船在此处完全显形，之前 river_fade_length 为破烟渐显段。
 	return maxf(MOAT_GAP, get_river_end_distance(gate) - river_fade_length)
+
+
+func _update_river_mask_material() -> void:
+	## 与 _build_water_surfaces() 的四条外河 Rect2 共用同一组几何量：
+	## 护城河外缘是 fade 起点，外河长度决定 fade_outer，河半宽限定横向作用域。
+	if river_mask_material == null:
+		river_mask_material = ShaderMaterial.new()
+		river_mask_material.shader = RIVER_MASK_SHADER
+	river_mask_material.set_shader_parameter("moat_outer", Vector4(
+		fort_rect.position.x - MOAT_GAP,
+		fort_rect.position.y - MOAT_GAP,
+		fort_rect.end.x + MOAT_GAP,
+		fort_rect.end.y + MOAT_GAP
+	))
+	river_mask_material.set_shader_parameter("river_length", Vector2(_river_ew, _river_ns))
+	river_mask_material.set_shader_parameter("fade_length", maxf(0.001, river_fade_length))
+	river_mask_material.set_shader_parameter("river_half_width", RIVER_MASK_HALF_WIDTH)
+
+
+func get_river_mask_material() -> ShaderMaterial:
+	return river_mask_material
 
 
 func get_river_surge_distance(gate: WaterNetwork.Gate, tier: int, travel_start_offset: float = 18.0) -> float:
