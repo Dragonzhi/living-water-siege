@@ -225,7 +225,7 @@ PostFX 5 → MenuUI 10 → ModalLayer 50
 - Web 导出已更新，主界面、开局、水门放浪与引水阀交互零控制台错误；新增反馈均为 0.25–0.40s 短时轻量绘制，无常驻逐帧新增。IAB 后台帧调度受限，60 FPS 需以前台浏览器复测为准。
 - 第 18 轮音频系统已通过桌面与 headless 验证（三轨总线、低通、16 路池、无缝环境音、古琴 BGM、新增埋点）；RC-1 已用 Godot 4.7.2 重导 Windows / Web，并完成 Web 首次点击、暂停与返回营地检查，控制台零错误。
 - RC-1 打包：Windows exe 内嵌 Godot 4.7.2，FileVersion `1.0.0.1` / ProductVersion `1.0.0.0`；`build/LivingWaterSiege-Windows-x64.zip` 39.4 MiB，SHA256 `a1445976e445bd66ae0217d527da9dbe8649ea6801e648ec2884e255bf18c379`；空目录解压启动 / 退出通过，主界面显示 `v1.0.0 RC-1`；7 关 + 无尽 headless 零脚本错误；前台 1280×720 约 61.6 FPS（vsync）。
-- v1.0.0 定版（2026-12-04）：Windows exe FileVersion / ProductVersion `1.0.0.0`，主界面显示 `v1.0.0`；`build/LivingWaterSiege-Baidu-H5.zip` 13,793,429 B（13.15 MiB），SHA256 `928e304236fdbec50fa0d383af80d73f18e068b9ce51ded4b4e190b123216e0c`；zip 内官方 `check_result.data` 为 `result=pass / hard=0 / soft=0 / portrait`。Web 首次手势后 BGM、流水环境音与阀门音效 RMS 实测非零；7 关 + 无尽 headless 零脚本错误；胜利撤退羽化与 16:9 / 竖屏士气二段弧线复检通过。
+- v1.0.0 定版（2026-12-04）：Windows exe FileVersion / ProductVersion `1.0.0.0`，主界面显示 `v1.0.0`；`build/LivingWaterSiege-Baidu-H5.zip` 13,982,191 B（13.33 MiB），SHA256 `987a169dbaf0f81e80dc0194645c24ae1821f41e535ab8b8f3168bab8ec27cba`；zip 内官方 `check_result.data` 为 `result=pass / hard=0 / soft=0 / portrait`。Web 首次手势后 BGM、流水环境音与阀门音效 RMS 实测非零；7 关 + 无尽 headless 零脚本错误；胜利撤退羽化与 16:9 / 竖屏士气二段弧线复检通过。
 
 ---
 
