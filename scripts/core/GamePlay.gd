@@ -349,11 +349,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		restart_level()
 		get_viewport().set_input_as_handled()
 		return
-	if physical == KEY_F3:
+	# F3 / F4 只在编辑器调试构建可用；正式导出包不注册开发期快捷键。
+	if OS.is_debug_build() and physical == KEY_F3:
 		_toggle_debug()
 		get_viewport().set_input_as_handled()
 		return
-	if physical == KEY_F4:
+	if OS.is_debug_build() and physical == KEY_F4:
 		_debug_tide()
 		get_viewport().set_input_as_handled()
 		return

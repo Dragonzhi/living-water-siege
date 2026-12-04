@@ -1,4 +1,10 @@
-[gd_resource type="AudioBusLayout" load_steps=3 format=3]
+[gd_resource type="AudioBusLayout" load_steps=4 format=3]
+
+[sub_resource type="AudioEffectLimiter" id="AudioEffectLimiter_master"]
+threshold_db = -3.0
+ceiling_db = -1.0
+soft_clip_db = 2.0
+soft_clip_ratio = 10.0
 
 [sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_j3pel"]
 cutoff_hz = 18000.0
@@ -7,6 +13,8 @@ cutoff_hz = 18000.0
 cutoff_hz = 18000.0
 
 [resource]
+bus/0/effect/0/effect = SubResource("AudioEffectLimiter_master")
+bus/0/effect/0/enabled = true
 bus/1/name = &"BGM"
 bus/1/solo = false
 bus/1/mute = false

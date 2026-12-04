@@ -10,6 +10,7 @@ __pycache__/
 build/
 builds/
 exports/
+screenshots/
 *.tmp
 *.zip
 *.exe
