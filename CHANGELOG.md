@@ -12,6 +12,7 @@
 - 桌面端 `F11` 无边框全屏切换，并记住上次选择；Web / 百度 H5 不注册。
 - 桌面端 `F12` 将当前视口无损保存为 PNG，默认写入项目 `build/screenshots/`；导出后写入 exe 同级 `screenshots/`，均不进入仓库。
 - `Master` 总线末端挂载 `AudioEffectLimiter`（threshold `-3 dB`、ceiling `-1 dB`），防止录屏时多音效叠加削波。
+- 新增宣纸城徽应用图标（可编辑 SVG、512×512 PNG、16–256 多尺寸 ICO），用于项目图标、Windows 可执行文件 / 控制台包装图标与窗口原生图标。
 
 ### 变更
 

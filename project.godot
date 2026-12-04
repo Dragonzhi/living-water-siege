@@ -15,7 +15,8 @@ config/description="以永昌堡水网为骨，以青绿矿彩宣纸版画为皮
 config/version="1.0.0"
 run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://assets/icons/app_icon.png"
+config/windows_native_icon="res://assets/icons/app_icon.ico"
 
 [autoload]
 

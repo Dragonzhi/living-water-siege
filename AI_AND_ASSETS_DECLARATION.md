@@ -66,6 +66,7 @@
 | 写意测绘底图 | `assets/terrain/yongchang_contours.svg`、`LevelLoader` | 赛期内参照「西山迎川、东望东海」格局手调/工具导出的单色 SVG（2200×1500 逻辑画布、24 条路径：8 条细等高线 + 10 条主等高线 + 6 条海线，内建分层透明度）→ Godot 导入 2046×1395 单张纹理 | 以永昌堡为画布中心；按游戏护城河 728×628 扩大 keep-out，西山整体西移、望楼高丘独立于 SVG (520,-324) / 世界 (1160,48)；西北/西南双山、迎川鞍部与东南海线；层级压在宣纸之上、水体/城体之下；`modulate` 切换昼夜 |
 | 音频系统 | `scripts/autoload/AudioManager.gd`、`assets/audio/*.ogg` | 预加载 26 个 44.1 kHz 立体声 OGG Vorbis 音频（2 首无缝循环国风 BGM + 1 条 28s 护城河流水环境音 + 23 个实录混音音效，总计 2.04 MB）；`BGM / Ambience / SFX` 三轨总线、1.2s 双播放器交叉淡化、16 路 SFX 池与微随机防机械感；外部素材源自 OpenGameArt.org（CC0 1.0 / CC-BY 4.0）与 `MuseScore_General.sf3`（MIT 离线渲染），详见 `ASSETS_LEDGER.md` 第 1.1 节 |
 | SVG 图标 | `assets/icons/*.svg` | 手写 `24×24` 路径：主界面音量开/关、昼/夜主题，局内士气/稻穗/潮汐三态/暂停/重开/帮助；`1.9px` 圆帽描边，导入倍率 `4×`，由 Godot 主题色调制 |
+| 应用图标 | `assets/icons/app_icon.svg`、`app_icon.png`、`app_icon.ico` | 项目自绘宣纸城徽：护城河方环、四门桥道与中央朱砂活水印；SVG 为可编辑源，派生 512×512 PNG 与多尺寸 ICO，用于项目、Windows 可执行文件与窗口图标 |
 | 字体子集 | `tools/subset_fonts.py` | 扫描项目中文文本，用 fontTools 生成子集并重命名字体；源字体为 OFL（见第 5 节） |
 | 关卡 | `data/levels/*.json` | 6 个剧情关 + 无尽模式；节点/边/波次/潮汐/夜守参数数据驱动 |
 

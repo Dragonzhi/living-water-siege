@@ -86,6 +86,7 @@
 | 音频系统引擎 | `scripts/autoload/AudioManager.gd` | 预加载 26 个 44.1kHz OGG Vorbis 资源；三轨总线（BGM / Ambience / SFX）、双播放器平滑交叉淡化与低通滤波 | BGM 双播放器 1.2s Crossfade、28s 护城河环境音无缝循环、16 路 SFX 池（60ms 防重入 + 微随机音高/音量）；零运行时正弦/白噪占位合成 |
 | SVG 图标（主界面） | `assets/icons/volume_on.svg`、`volume_off.svg`、`theme_day.svg`、`theme_night.svg` | 手写 24×24 路径，1.9px 圆帽描边 | 导入倍率 4×；颜色由 Godot 主题调制 |
 | SVG 图标（局内 HUD） | `assets/icons/hud_morale.svg`、`hud_paddy.svg`、`hud_tide_rise.svg`、`hud_tide_flat.svg`、`hud_tide_ebb.svg`、`hud_pause.svg`、`hud_restart.svg`、`hud_help.svg` | 手写 24×24 路径，1.9px 圆帽描边 | 与主界面同规格；导入倍率 4×；由 HUD 昼夜色动态调制；不含第三方图标库 |
+| 应用图标 | `assets/icons/app_icon.svg`、`app_icon.png`、`app_icon.ico` | 项目自绘宣纸城徽 SVG（512×512）：暖宣纸底、细墨框、青碧护城河方环、四门桥道与中央朱砂活水印；导出 512×512 PNG 与 16/32/48/64/128/256 多尺寸 32 位 ICO | 用于 Godot 项目图标、Windows 可执行文件 / 控制台包装图标与窗口原生图标；`app_icon.svg` 保留为可编辑源，PNG/ICO 为派生文件；不含第三方图标库 |
 | 关卡数据 | `data/levels/*.json` | 手工设计 + JSON 数据驱动 | 6 剧情关 + 无尽模式 |
 | 开发日志截图 | `docs/devlog/*.png` | 实机截图 | 仅文档使用，非运行资产 |
 
