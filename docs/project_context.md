@@ -160,8 +160,10 @@ scenes/GamePlay.tscn     游戏场景（加载器 + 模拟 + HUD + 后处理 + �
   - 望楼窥望反馈链：田→望楼 0.25s 细粒子流光（青白水光 / 枯烟），望楼轻颤并浮「盛 / 怯」；随后 0.40s 抛物线流光飞向左上士气条红条当前末端，稻金线叠半透明墨边提高宣纸底对比；抵达瞬间播放 `morale_hit_good / bad`，与延迟白条严格同帧。
   - 士气条受击：主条即时截断、暖白延迟条停 0.20s 后缩回；数字 1.0→1.28→1.0 弹跳、战旗轻抖、数字下方 `-x% / +x%` 上飘淡出；士气回升时整轨朱砂高光。
   - 竖屏下局内弹窗按 2.2× 放大，触控目标与字号随物理窗口可读。
+  - 竖屏镜头严格锁定 `fort_center`：横向以「堡体 + 两翼外河未淡出段」占 94.5% 屏宽取景（390×844 约 1.298×，较旧包围盒取景放大约 12.4%），纵向落在 HUD 下沿与操控盘上沿的安全区正中；望楼锚点内收至 `(1050, 32)`，完整落在东北空白区并仍压在山包等高线上，田→望楼→士气条两段流光随 `watchtower.position` 自动对齐。
 - `scripts/autoload/AudioManager.gd`
-  - 运行时建立 `BGM`（-8 dB）/ `Ambience`（-12 dB）/ `SFX`（0 dB）三条子总线，全部汇入 `Master`；BGM 与 Ambience 各挂 `AudioEffectLowPassFilter`。
+  - 三条子总线 `BGM`（-7.5 dB）/ `Ambience`（-10 dB）/ `SFX`（0 dB）由 `default_bus_layout.tres` 在引擎启动时创建，全部汇入 `Master`；BGM 与 Ambience 各挂 `AudioEffectLowPassFilter`。
+  - Web 端禁止运行时 `AudioServer.add_bus()`：Godot 4.3–4.7 的 `Bus.addAt(-1)` 会打乱 JS bus 数组，把 Master 的 send 指向错误总线并断开输出，表现为 BGM / 环境音 / 音效全部静音。总线一律走布局资源，`_ensure_bus()` 仅用 `bus_count` 扩位兜底。
   - `set_muffled(true, 0.45s)` 在暂停或浓海雾时把截止频率平滑压到 `1100 Hz`，恢复晴朗/继续时回到 `18000 Hz`；静音统一静音 `Master`。
   - 16 路 SFX 池，同 key `60ms` 防连发（UI 音除外），水门/阀门/击沉/撞门/火矢/暗渠叠加 `0.94–1.06` 音高微随机。
   - `4.0s` 无缝流水环境音（首尾 0.25s 交叉淡化）；D 宫五声 8 音 Karplus-Strong 古琴按 `menu / day / night / tense` 稀疏拨奏，若 `res://assets/audio/bgm_day.ogg` 存在则优先播放外挂循环。

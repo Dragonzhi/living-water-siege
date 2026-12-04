@@ -17,6 +17,9 @@ const TERRAIN_SOURCE_SIZE := Vector2(2200.0, 1500.0)
 ## 护城河静态堤岸比水面外扩的像素量；水面圆角 = 堤岸圆角 - 该值。
 const MOAT_BANK_GROW := 9.0
 const MOAT_GAP := 64.0
+## 竖屏专属望楼锚点：从 (1160,48) 向西南内收约 110px，落在北河道以东、
+## 东河道以北的空白区，镜头按堡体居中放大后仍完整可见且不裁右缘。
+const PORTRAIT_TOWER_POSITION := Vector2(1050.0, 32.0)
 const RIVER_HALF_WIDTH := 34.0
 ## 羽化遮罩横向多留 18px：覆盖未随船旋转的血条（最远约 43px）与尾迹，
 ## 纵向 fade_inner -> fade_outer 仍严格按河道长度，不受影响。
@@ -500,6 +503,7 @@ func _build_views() -> void:
 			var tower := WatchtowerScout.new()
 			_actors.add_child(tower)
 			tower.setup(network, tower_config)
+			tower.position = _get_tower_position()
 			if preview_mode:
 				# 保留望楼剪影与旗帜，隐藏窥望倒计时环与扫田扇面。
 				tower.set_preview_mode(true)
@@ -538,6 +542,10 @@ func set_orientation(value: bool) -> bool:
 	_update_river_mask_material()
 	_apply_terrain_transform()
 	_rebuild_playfield_bounds()
+	if watchtower_view != null:
+		# 望楼锚点随横竖屏切换；塔身已烘进静态世界，必须连带重烘一次。
+		watchtower_view.position = _get_tower_position()
+		_request_static_world_bake()
 	if network != null:
 		_build_water_surfaces()
 		_refresh_all_layers()
@@ -545,6 +553,8 @@ func set_orientation(value: bool) -> bool:
 
 
 func _get_tower_position() -> Vector2:
+	if _portrait:
+		return PORTRAIT_TOWER_POSITION
 	var tower_position := Vector2(1160.0, 48.0)
 	var tower_value: Variant = level_data.get("watchtower", {})
 	if tower_value is Dictionary:
@@ -555,6 +565,22 @@ func _get_tower_position() -> Vector2:
 				float(tower_config.get("y", 48.0))
 			)
 	return tower_position
+
+
+func get_fort_center() -> Vector2:
+	if network != null:
+		return network.fort_center
+	return fort_rect.get_center()
+
+
+func get_portrait_camera_span() -> Vector2:
+	## 横向：堡体 + 两侧护城河 + 外河未淡出段（约 932px），作为 94.5% 屏宽的取景跨度。
+	## 纵向：保底容纳堡体 + 护城河（约 708px），短屏时优先不裁城墙。
+	var effective_river: float = maxf(0.0, _river_ew - river_fade_length)
+	return Vector2(
+		fort_rect.size.x + 2.0 * (MOAT_GAP + effective_river),
+		fort_rect.size.y + 2.0 * (MOAT_GAP + 40.0)
+	)
 
 
 func _rebuild_playfield_bounds() -> void:

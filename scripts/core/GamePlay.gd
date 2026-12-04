@@ -78,6 +78,8 @@ func _ready() -> void:
 	hud.menu_requested.connect(_on_menu_requested)
 	hud.skill_requested.connect(_cast_academy_order)
 	hud.help_toggled.connect(_on_help_toggled)
+	hud.gate_requested.connect(_on_touch_gate_requested)
+	hud.valve_requested.connect(_on_touch_valve_requested)
 
 	var selection := GameState.take_pending_level()
 	level_path = str(selection.get("path", ""))
@@ -180,6 +182,12 @@ func _update_layout_mode(force: bool = false) -> void:
 		if _boat_warning != null:
 			_boat_warning.setup(level_loader.get_playfield_bounds(), network.fort_center if network != null else Vector2.ZERO)
 		_reflow_boats_for_river_change()
+	if camera != null and level_loader != null:
+		# 竖屏取景只认城池中心与「堡体 + 两翼有效河道」，不再被东北望楼撑大包围盒。
+		camera.configure_portrait_focus(
+			level_loader.get_fort_center(),
+			level_loader.get_portrait_camera_span()
+		)
 
 
 func _process(delta: float) -> void:
@@ -1174,6 +1182,18 @@ func _on_help_toggled(open: bool) -> void:
 		paused = false
 		fx.set_paused(false)
 	_sync_audio_muffle()
+
+
+func _on_touch_gate_requested(gate_id: StringName) -> void:
+	if paused or network == null or mode != RunMode.PLAYING:
+		return
+	_toggle_gate(gate_id)
+
+
+func _on_touch_valve_requested(valve_id: StringName) -> void:
+	if paused or network == null or mode != RunMode.PLAYING:
+		return
+	_toggle_valve(valve_id)
 
 
 func _sync_audio_muffle() -> void:

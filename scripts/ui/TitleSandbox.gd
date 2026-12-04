@@ -109,13 +109,22 @@ func apply_layout(viewport_size: Vector2) -> void:
 	var scale_value := 1.0
 	var offset := Vector2.ZERO
 	if portrait:
-		scale_value = clampf(
-			minf(viewport_size.x * 0.94 / WORLD_SIZE.x, viewport_size.y * 0.42 / WORLD_SIZE.y),
+		var fit := clampf(
+			minf(viewport_size.x * 0.98 / WORLD_SIZE.x, viewport_size.y * 0.42 / WORLD_SIZE.y),
 			0.40,
-			1.0
+			0.98
 		)
+		# 360×640 等短屏：题额 + 底部选单占去约 1129 逻辑高，城体需缩一档并上移，
+		# 避免南河道压住「开始守望」。390×844 及以上保持 0.98 的大沙盘。
+		if viewport_size.y < 2300.0:
+			var available_h: float = maxf(0.0, viewport_size.y - 1129.0)
+			var fit_h: float = clampf(available_h * 0.84 / 1124.0, 0.40, 0.78)
+			fit = minf(fit, fit_h)
+			offset.y = viewport_size.y * 0.5 - 138.0 - 360.0 * fit
+		else:
+			offset.y = viewport_size.y * 0.29
+		scale_value = fit
 		offset.x = (viewport_size.x - WORLD_SIZE.x * scale_value) * 0.5
-		offset.y = viewport_size.y * 0.44
 	else:
 		# 横屏：整张沙盘按屏高铺满并略微右移，让城体落在左侧卷轴栏之外；
 		# 西河一直延伸到屏幕外，再由 MainMenu 的 0–34% 全高渐变遮罩隐入纸面。

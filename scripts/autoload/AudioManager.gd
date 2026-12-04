@@ -123,6 +123,10 @@ func unlock() -> void:
 	play_bgm(_pending_bgm_key if _pending_bgm_key != &"" else _track_for_mood(_music_mood), 1.2)
 
 
+func is_unlocked() -> bool:
+	return _unlocked
+
+
 func _exit_tree() -> void:
 	for player in _players:
 		if is_instance_valid(player):
@@ -292,6 +296,9 @@ func play_field_warn() -> void:
 # 总线、滤波与静音
 # ---------------------------------------------------------------------------
 func _setup_buses() -> void:
+	## 总线已由 default_bus_layout.tres 在引擎启动时创建；运行时只做兜底。
+	## 不能依赖 add_bus()：Godot 4.3–4.7 Web 会因此打乱 JS bus 数组，
+	## 把 Master 的 send 指向错误总线并断开输出，造成全部 sample 播放静音。
 	_ensure_bus(BUS_BGM, -7.5, true)
 	_ensure_bus(BUS_AMBIENCE, -10.0, true)
 	_ensure_bus(BUS_SFX, 0.0, false)
@@ -303,8 +310,16 @@ func _ensure_bus(bus_name: StringName, volume_db: float, with_lowpass: bool) -> 
 	var index := AudioServer.get_bus_index(bus_name)
 	if index == -1:
 		index = AudioServer.bus_count
-		AudioServer.add_bus(index)
-		AudioServer.set_bus_name(index, bus_name)
+		if OS.has_feature("web"):
+			# Godot 4.3–4.7 Web 的运行时 add_bus() 会打乱 JS bus 数组，
+			# 使 Master 的 send 指向错误总线并断开输出，所有 sample 播放静音。
+			# 直接扩 bus_count 可避开 Bus.addAt(-1)；总线正常情况下由
+			# default_bus_layout.tres 在引擎启动时创建，这里仅作兜底。
+			AudioServer.bus_count = index + 1
+			AudioServer.set_bus_name(index, bus_name)
+		else:
+			AudioServer.add_bus(index)
+			AudioServer.set_bus_name(index, bus_name)
 	AudioServer.set_bus_send(index, BUS_MASTER)
 	AudioServer.set_bus_volume_db(index, volume_db)
 	if not with_lowpass:

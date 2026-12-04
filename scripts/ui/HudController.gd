@@ -10,6 +10,8 @@ signal next_level_requested
 signal menu_requested
 signal skill_requested
 signal help_toggled(open: bool)
+signal gate_requested(gate_id: StringName)
+signal valve_requested(valve_id: StringName)
 
 const HUD_MORALE := preload("res://assets/icons/hud_morale.svg")
 const HUD_PADDY := preload("res://assets/icons/hud_paddy.svg")
@@ -19,9 +21,20 @@ const HUD_TIDE_EBB := preload("res://assets/icons/hud_tide_ebb.svg")
 const HUD_PAUSE := preload("res://assets/icons/hud_pause.svg")
 const HUD_RESTART := preload("res://assets/icons/hud_restart.svg")
 const HUD_HELP := preload("res://assets/icons/hud_help.svg")
+const TouchPadButton := preload("res://scripts/ui/TouchPadButton.gd")
 
 const MORALE_COLOR := Color("#C23B2B")
 const PADDY_COLOR := Color("#C89B3C")
+
+## 竖屏操控盘：与 390px 物理宽对齐的逻辑尺寸（1280 逻辑宽 / 390 物理宽 ≈ 3.282）。
+const PAD_KEY := 144.0
+const PAD_GAP := 12.0
+const PAD_CROSS := PAD_KEY * 3.0 + PAD_GAP * 2.0
+const PAD_PLAQUE_W := 168.0
+const PAD_CAPTION_H := 30.0
+const PAD_BOTTOM := 171.0
+const PAD_HEIGHT := 510.0
+const PAD_TOP := PAD_BOTTOM + PAD_HEIGHT
 
 
 class HudMeter extends Control:
@@ -347,6 +360,12 @@ var _skill_button: Button
 var _skill_bar: ProgressBar
 var _skill_ready_visual: bool = false
 var _is_portrait: bool = false
+var _touch_pad: Control
+var _touch_pad_buttons: Dictionary = {}
+var _touch_pad_skill: TouchPadButton
+var _touch_pad_tween: Tween = null
+var _touch_pad_visible: bool = false
+var _end_visible: bool = false
 var _tide_warning: bool = false
 var _tide_pulse: float = 0.0
 var _tide_banner_root: PanelContainer
@@ -362,6 +381,7 @@ var _help_summary: Label
 var _help_close_button: Button
 var _help_key_caps: Dictionary = {}
 var _help_visible: bool = false
+var _help_opened_msec: int = 0
 var _key_hint_buttons: Array[Button] = []
 
 var _pause_overlay: Control
@@ -457,6 +477,9 @@ func _input(event: InputEvent) -> void:
 func _exit_tree() -> void:
 	if _toast_tween != null and _toast_tween.is_valid():
 		_toast_tween.kill()
+	if _touch_pad_tween != null and _touch_pad_tween.is_valid():
+		_touch_pad_tween.kill()
+	_touch_pad_tween = null
 	if _end_tween != null and _end_tween.is_valid():
 		_end_tween.kill()
 	if _intro_tween != null and _intro_tween.is_valid():
@@ -548,6 +571,8 @@ func set_control_hints(network: WaterNetwork) -> void:
 		_night_labels.set_context(_network, _watchtower)
 	_setup_tutorial()
 	_refresh_level_texts()
+	_refresh_touch_pad_labels()
+	_update_touch_pad_state()
 
 
 func set_watchtower(tower: WatchtowerScout) -> void:
@@ -575,6 +600,7 @@ func set_paused(paused: bool) -> void:
 		_set_help_visible(false, false)
 		if _pause_resume_button != null and is_instance_valid(_pause_resume_button):
 			_pause_resume_button.grab_focus()
+	_refresh_touch_pad_visibility()
 
 
 func update_runtime(network: WaterNetwork, elapsed: float, morale: float, wave_number: int) -> void:
@@ -596,6 +622,7 @@ func update_runtime(network: WaterNetwork, elapsed: float, morale: float, wave_n
 		_shown_wave = wave_number
 		_wave_label.text = _chapter_tag_text(wave_number)
 	_update_skill_state(network)
+	_update_touch_pad_state()
 
 
 func play_morale_link(world_start: Vector2, morale_delta: float) -> void:
@@ -795,7 +822,9 @@ func show_end(victory: bool, stats: Dictionary, reason: String) -> void:
 	if _pause_overlay != null:
 		_pause_overlay.visible = false
 	_paused = false
+	_end_visible = true
 	_end_overlay.visible = true
+	_refresh_touch_pad_visibility()
 	_end_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	if _end_tween != null and _end_tween.is_valid():
 		_end_tween.kill()
@@ -937,6 +966,7 @@ func show_intro_title(chapter: String, level_name: String, endless: bool = false
 
 	intro.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_intro_node = intro
+	_refresh_touch_pad_visibility()
 	_intro_tween = create_tween()
 	_intro_tween.tween_property(intro, "modulate:a", 1.0, 0.28)
 	_intro_tween.tween_interval(1.38)
@@ -1054,6 +1084,14 @@ func _rebuild_ui() -> void:
 	_tide_banner_tween = null
 	_tide_warning = false
 	_tide_pulse = 0.0
+	if _touch_pad_tween != null and _touch_pad_tween.is_valid():
+		_touch_pad_tween.kill()
+	_touch_pad_tween = null
+	_touch_pad = null
+	_touch_pad_buttons.clear()
+	_touch_pad_skill = null
+	_touch_pad_visible = false
+	_end_visible = false
 	_clear_modal_root()
 	if _morale_bounce_tween != null and _morale_bounce_tween.is_valid():
 		_morale_bounce_tween.kill()
@@ -1083,6 +1121,7 @@ func _rebuild_ui() -> void:
 	_build_status_strip()
 	_build_top_right()
 	_build_skill_button()
+	_build_touch_pad()
 	_build_toast()
 	_build_tide_banner()
 	_build_tutorial()
@@ -1101,6 +1140,7 @@ func _rebuild_ui() -> void:
 	if _tutorial_active and _tutorial_index >= 0:
 		_show_tutorial_step()
 	_apply_responsive_layout()
+	_refresh_touch_pad_visibility(false)
 
 
 # ---------------------------------------------------------------------------
@@ -1348,6 +1388,272 @@ func _build_skill_button() -> void:
 	_skill_button.add_child(_skill_bar)
 
 
+func _build_touch_pad() -> void:
+	## 竖屏局内操控盘：四门十字 / 竖排守望令 / 引水阀十字。
+	## 显隐完全由 HUD 状态机接管：主界面、暂停、军情、战报时一律收起。
+	_touch_pad = Control.new()
+	_touch_pad.name = "TouchPad"
+	_touch_pad.anchor_left = 0.0
+	_touch_pad.anchor_right = 1.0
+	_touch_pad.anchor_top = 1.0
+	_touch_pad.anchor_bottom = 1.0
+	_touch_pad.offset_left = 0.0
+	_touch_pad.offset_right = 0.0
+	_touch_pad.offset_top = -PAD_TOP
+	_touch_pad.offset_bottom = -PAD_BOTTOM
+	_touch_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_pad.visible = false
+	_touch_pad.modulate.a = 0.0
+	_ui_stage.add_child(_touch_pad)
+
+	var dock := PanelContainer.new()
+	dock.name = "Dock"
+	dock.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dock_style := StyleBoxFlat.new()
+	dock_style.bg_color = _panel_color(0.90)
+	dock_style.border_color = UiDesign.hairline_strong(_night_mode)
+	dock_style.border_width_top = 1
+	dock_style.border_width_bottom = 1
+	dock_style.content_margin_left = 8.0
+	dock_style.content_margin_right = 8.0
+	dock_style.content_margin_top = 12.0
+	dock_style.content_margin_bottom = 12.0
+	dock.add_theme_stylebox_override("panel", dock_style)
+	_touch_pad.add_child(dock)
+
+	var row := HBoxContainer.new()
+	row.name = "PadRow"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 20)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dock.add_child(row)
+
+	row.add_child(_build_pad_cluster(true))
+	var middle := VBoxContainer.new()
+	middle.alignment = BoxContainer.ALIGNMENT_CENTER
+	middle.add_theme_constant_override("separation", 0)
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(middle)
+	var middle_spacer := Control.new()
+	middle_spacer.custom_minimum_size = Vector2(PAD_PLAQUE_W, PAD_CAPTION_H)
+	middle_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.add_child(middle_spacer)
+	_touch_pad_skill = TouchPadButton.new()
+	_touch_pad_skill.name = "PadSkill"
+	_touch_pad_skill.custom_minimum_size = Vector2(PAD_PLAQUE_W, PAD_CROSS)
+	_touch_pad_skill.setup(
+		TouchPadButton.Kind.SKILL,
+		&"skill",
+		"活水守望令",
+		"空格",
+		_night_mode,
+		44,
+		24
+	)
+	_touch_pad_skill.pad_pressed.connect(_on_pad_pressed)
+	_touch_pad_skill.pad_released.connect(_on_pad_released)
+	middle.add_child(_touch_pad_skill)
+	row.add_child(_build_pad_cluster(false))
+
+	_sync_pad_connection()
+	_refresh_touch_pad_labels()
+
+
+func _build_pad_cluster(gates: bool) -> VBoxContainer:
+	var cluster := VBoxContainer.new()
+	cluster.name = "PadGates" if gates else "PadValves"
+	cluster.alignment = BoxContainer.ALIGNMENT_CENTER
+	cluster.add_theme_constant_override("separation", 0)
+	cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var caption := _make_label("四门放浪" if gates else "引水阀", 34, _c_text_mist, false)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.custom_minimum_size = Vector2(PAD_CROSS, PAD_CAPTION_H)
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cluster.add_child(caption)
+
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", int(PAD_GAP))
+	grid.add_theme_constant_override("v_separation", int(PAD_GAP))
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cluster.add_child(grid)
+
+	var ids: Array[StringName]
+	if gates:
+		ids = [&"gate_north", &"gate_west", &"gate_east", &"gate_south"]
+	else:
+		ids = [&"valve_north", &"valve_west", &"valve_east", &"valve_south"]
+	var slots := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2)]
+	for row in range(3):
+		for col in range(3):
+			var slot := Vector2i(col, row)
+			var found := -1
+			for i in range(slots.size()):
+				if slots[i] == slot:
+					found = i
+					break
+			if found >= 0:
+				var button := TouchPadButton.new()
+				button.name = "Pad%s" % str(ids[found])
+				button.custom_minimum_size = Vector2(PAD_KEY, PAD_KEY)
+				var main_text := ""
+				var sub_text := ""
+				if gates:
+					main_text = ["北", "西", "东", "南"][found]
+					sub_text = ["W", "A", "D", "S"][found]
+				else:
+					main_text = ["R", "Q", "E", "F"][found]
+					sub_text = ["北", "西", "东", "南"][found]
+				button.setup(
+					TouchPadButton.Kind.GATE if gates else TouchPadButton.Kind.VALVE,
+					ids[found],
+					main_text,
+					sub_text,
+					_night_mode,
+					58 if gates else 52,
+					28
+				)
+				button.pad_pressed.connect(_on_pad_pressed)
+				button.pad_released.connect(_on_pad_released)
+				_touch_pad_buttons[ids[found]] = button
+				grid.add_child(button)
+			elif slot == Vector2i(1, 1):
+				var core := _make_label("城" if gates else "引", 42, UiDesign.muted(_night_mode), false)
+				core.custom_minimum_size = Vector2(PAD_KEY, PAD_KEY)
+				core.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				core.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				core.modulate = Color(1.0, 1.0, 1.0, 0.55)
+				grid.add_child(core)
+			else:
+				var spacer := Control.new()
+				spacer.custom_minimum_size = Vector2(PAD_KEY, PAD_KEY)
+				spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				grid.add_child(spacer)
+	return cluster
+
+
+func _sync_pad_connection() -> void:
+	if _touch_pad_skill != null and not _touch_pad_skill.pad_pressed.is_connected(_on_pad_pressed):
+		_touch_pad_skill.pad_pressed.connect(_on_pad_pressed)
+		_touch_pad_skill.pad_released.connect(_on_pad_released)
+
+
+func _refresh_touch_pad_labels() -> void:
+	if _touch_pad_buttons.is_empty():
+		return
+	var gate_ids: Array[StringName] = [&"gate_north", &"gate_west", &"gate_east", &"gate_south"]
+	var gate_dirs := ["北", "西", "东", "南"]
+	for i in range(gate_ids.size()):
+		var button := _touch_pad_buttons.get(gate_ids[i]) as TouchPadButton
+		if button == null:
+			continue
+		var gate := _network.get_gate(gate_ids[i]) if _network != null else null
+		button.main_text = gate_dirs[i]
+		button.sub_text = gate.shortcut if gate != null and gate.shortcut != "" else ["W", "A", "D", "S"][i]
+		button.available = gate != null and gate.enabled
+		button.queue_redraw()
+	var valve_ids: Array[StringName] = [&"valve_north", &"valve_west", &"valve_east", &"valve_south"]
+	var valve_dirs := ["北", "西", "东", "南"]
+	for i in range(valve_ids.size()):
+		var button := _touch_pad_buttons.get(valve_ids[i]) as TouchPadButton
+		if button == null:
+			continue
+		var valve := _network.get_valve(valve_ids[i]) if _network != null else null
+		button.main_text = valve.shortcut if valve != null and valve.shortcut != "" else ["R", "Q", "E", "F"][i]
+		button.sub_text = valve_dirs[i]
+		button.available = valve != null
+		button.queue_redraw()
+
+
+func _update_touch_pad_state() -> void:
+	if _touch_pad == null or _touch_pad_buttons.is_empty():
+		return
+	var gate_ids: Array[StringName] = [&"gate_north", &"gate_west", &"gate_east", &"gate_south"]
+	for gate_id in gate_ids:
+		var button := _touch_pad_buttons.get(gate_id) as TouchPadButton
+		if button == null:
+			continue
+		var gate := _network.get_gate(gate_id) if _network != null else null
+		button.set_state(false, gate != null and gate.enabled)
+	var valve_ids: Array[StringName] = [&"valve_north", &"valve_west", &"valve_east", &"valve_south"]
+	for valve_id in valve_ids:
+		var button := _touch_pad_buttons.get(valve_id) as TouchPadButton
+		if button == null:
+			continue
+		var valve := _network.get_valve(valve_id) if _network != null else null
+		button.set_state(valve != null and valve.is_open, valve != null)
+	if _touch_pad_skill != null:
+		var ratio := 0.0
+		if _network != null and _network.academy != null:
+			ratio = clampf(_network.academy.charge / 100.0, 0.0, 1.0)
+		_touch_pad_skill.set_state(ratio >= 0.999, true, ratio)
+
+
+func _on_pad_pressed(id: StringName) -> void:
+	if _paused or _end_visible:
+		return
+	match id:
+		&"skill":
+			skill_requested.emit()
+		&"gate_north", &"gate_west", &"gate_east", &"gate_south":
+			gate_requested.emit(id)
+		&"valve_north", &"valve_west", &"valve_east", &"valve_south":
+			valve_requested.emit(id)
+
+
+func _on_pad_released(_id: StringName) -> void:
+	pass
+
+
+func _refresh_touch_pad_visibility(animated: bool = true) -> void:
+	if _touch_pad == null or not is_instance_valid(_touch_pad):
+		return
+	if not is_inside_tree():
+		return
+	var should_show := (
+		_is_portrait
+		and not _paused
+		and not _help_visible
+		and not _end_visible
+		and _intro_node == null
+	)
+	if should_show == _touch_pad_visible and _touch_pad.visible == should_show:
+		return
+	_touch_pad_visible = should_show
+	if _touch_pad_tween != null and _touch_pad_tween.is_valid():
+		_touch_pad_tween.kill()
+	_touch_pad_tween = null
+	if should_show:
+		_touch_pad.visible = true
+		for button in _touch_pad_buttons.values():
+			(button as TouchPadButton).release_all()
+		if animated:
+			_touch_pad.modulate.a = 0.0
+			_touch_pad_tween = create_tween()
+			_touch_pad_tween.set_trans(Tween.TRANS_SINE)
+			_touch_pad_tween.tween_property(_touch_pad, "modulate:a", 1.0, 0.22)
+		else:
+			_touch_pad.modulate.a = 1.0
+	else:
+		for button in _touch_pad_buttons.values():
+			(button as TouchPadButton).release_all()
+		if _touch_pad_skill != null:
+			_touch_pad_skill.release_all()
+		if animated and _touch_pad.visible:
+			_touch_pad_tween = create_tween()
+			_touch_pad_tween.set_trans(Tween.TRANS_SINE)
+			_touch_pad_tween.tween_property(_touch_pad, "modulate:a", 0.0, 0.18)
+			_touch_pad_tween.tween_callback(func() -> void:
+				if _touch_pad != null and is_instance_valid(_touch_pad):
+					_touch_pad.visible = false
+			)
+		else:
+			_touch_pad.visible = false
+			_touch_pad.modulate.a = 0.0
+
+
 func _build_toast() -> void:
 	_toast_root = PanelContainer.new()
 	_toast_root.anchor_left = 0.0
@@ -1589,6 +1895,8 @@ func _build_help_panel() -> void:
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if _is_portrait:
+		center.offset_bottom = -171.0
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_help_overlay.add_child(center)
 
@@ -1596,7 +1904,7 @@ func _build_help_panel() -> void:
 	var k := _ui_scale()
 	var folio := UiDesign.make_folio(_night_mode, 20.0 * k, 18.0 * k)
 	folio.custom_minimum_size = Vector2(
-		minf(680.0 * k, maxf(360.0 * k, view_size.x - 32.0 * k)),
+		minf(680.0 * k, view_size.x * 0.92),
 		0.0
 	)
 	folio.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1620,7 +1928,10 @@ func _build_help_panel() -> void:
 	header.add_child(spacer)
 	_help_close_button = Button.new()
 	_help_close_button.text = "×"
-	_help_close_button.custom_minimum_size = Vector2(34.0 * k, 34.0 * k)
+	_help_close_button.custom_minimum_size = Vector2(
+		maxf(34.0 * k, 144.0) if _is_portrait else 34.0 * k,
+		maxf(34.0 * k, 144.0) if _is_portrait else 34.0 * k
+	)
 	_help_close_button.focus_mode = Control.FOCUS_ALL
 	_help_close_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_help_close_button.add_theme_font_size_override("font_size", int(20.0 * k))
@@ -1649,14 +1960,21 @@ func _build_help_panel() -> void:
 	_help_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	summary_row.add_child(_help_summary)
 
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 0)
+	var cols: BoxContainer
+	if _is_portrait:
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", int(10.0 * k))
+		cols = stack
+	else:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 0)
+		cols = row
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(cols)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 2)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.custom_minimum_size = Vector2(240.0 * k, 0.0)
+	left.custom_minimum_size = Vector2(0.0 if _is_portrait else 240.0 * k, 0.0)
 	cols.add_child(left)
 	left.add_child(_help_heading("键位操作", k))
 	_help_key_row(left, "开闸放浪", "gate", k)
@@ -1664,14 +1982,20 @@ func _build_help_panel() -> void:
 	_help_key_row(left, "活水守望令", "order", k, ["Space"])
 	_help_key_row(left, "暂歇", "pause", k, ["P", "Esc"])
 	_help_key_row(left, "重开本关", "restart", k, ["Backspace"], true)
-	var touch_hint := _make_label("亦可直接点按水门、引水闸与中央书院。", int(10.0 * k), _c_text_mist, false)
+	var touch_hint := _make_label("亦可直接点按水门、引水闸与中央书院，或使用竖屏底部操控盘。", int(10.0 * k), _c_text_mist, false)
 	touch_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(touch_hint)
 
-	cols.add_child(UiDesign.rule(_night_mode, true))
+	if _is_portrait:
+		cols.add_child(UiDesign.rule(_night_mode))
+	else:
+		cols.add_child(UiDesign.rule(_night_mode, true))
 
 	var right_pad := MarginContainer.new()
-	right_pad.add_theme_constant_override("margin_left", int(20.0 * k))
+	right_pad.add_theme_constant_override(
+		"margin_top" if _is_portrait else "margin_left",
+		int(8.0 * k) if _is_portrait else int(20.0 * k)
+	)
 	right_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(right_pad)
 	var right := VBoxContainer.new()
@@ -1713,6 +2037,13 @@ func _build_help_panel() -> void:
 
 
 func _on_help_backdrop_input(event: InputEvent) -> void:
+	if Time.get_ticks_msec() - _help_opened_msec < 300:
+		return
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			_set_help_visible(false)
+		return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
@@ -1793,6 +2124,8 @@ func _build_pause_overlay() -> void:
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if _is_portrait:
+		center.offset_bottom = -171.0
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_overlay.add_child(center)
 
@@ -1800,7 +2133,7 @@ func _build_pause_overlay() -> void:
 	var k := _ui_scale()
 	var folio := UiDesign.make_folio(_night_mode, 26.0 * k, 24.0 * k)
 	folio.custom_minimum_size = Vector2(
-		minf(330.0 * k, maxf(280.0 * k, get_viewport_rect().size.x - 40.0 * k)),
+		minf(330.0 * k, get_viewport_rect().size.x * 0.91),
 		0.0
 	)
 	folio.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1841,7 +2174,13 @@ func _build_pause_overlay() -> void:
 		_set_help_visible(true)
 	)
 	buttons.add_child(_pause_keys_button)
-	_pause_menu_button = UiDesign.make_tier_button(_night_mode, "返回营地", "tertiary", int(13.0 * k), 34.0 * k)
+	_pause_menu_button = UiDesign.make_tier_button(
+		_night_mode,
+		"返回营地",
+		"tertiary",
+		int(13.0 * k),
+		(38.0 if _is_portrait else 34.0) * k
+	)
 	_pause_menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pause_menu_button.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -1870,13 +2209,15 @@ func _build_end_overlay() -> void:
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if _is_portrait:
+		center.offset_bottom = -171.0
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_end_overlay.add_child(center)
 
 	var k := _ui_scale()
 	var folio := UiDesign.make_folio(_night_mode, 24.0 * k, 20.0 * k)
 	folio.custom_minimum_size = Vector2(
-		minf(660.0 * k, maxf(320.0 * k, get_viewport_rect().size.x - 32.0 * k)),
+		minf(660.0 * k, get_viewport_rect().size.x * 0.92),
 		0.0
 	)
 	folio.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1927,63 +2268,131 @@ func _build_end_overlay() -> void:
 
 	_end_desc_label = _make_label("", int(11.0 * k), _c_text_soft, false)
 	_end_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_end_desc_label.custom_minimum_size = Vector2(540.0 * k, 42.0 * k)
+	_end_desc_label.custom_minimum_size = Vector2(
+		0.0 if _is_portrait else 540.0 * k,
+		42.0 * k
+	)
 	_end_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_end_desc_label)
 
-	# 无底框四栏：仅 1px 细竖线分隔，数据大字居中，指标名极轻。
-	var strip := VBoxContainer.new()
-	strip.add_theme_constant_override("separation", int(12.0 * k))
-	col.add_child(strip)
-	strip.add_child(UiDesign.rule(_night_mode))
-	var stats_row := HBoxContainer.new()
-	stats_row.add_theme_constant_override("separation", 0)
-	strip.add_child(stats_row)
 	var captions := ["稻浪熟度", "慑敌次数", "击沉敌船", "暗渠相济"]
-	for i in range(captions.size()):
-		var stat_col := VBoxContainer.new()
-		stat_col.alignment = BoxContainer.ALIGNMENT_CENTER
-		stat_col.add_theme_constant_override("separation", 3)
-		stat_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		stats_row.add_child(stat_col)
-		var caption_label := _make_label(captions[i], int(10.0 * k), _c_text_mist, false)
-		caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		stat_col.add_child(caption_label)
-		_end_stat_captions.append(caption_label)
-		var value_label := _make_label("0", int(24.0 * k), _c_text, false, true)
-		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		stat_col.add_child(value_label)
-		_end_stat_values.append(value_label)
-		if i < captions.size() - 1:
-			stats_row.add_child(UiDesign.rule(_night_mode, true))
-	strip.add_child(UiDesign.rule(_night_mode))
+	if _is_portrait:
+		# 竖屏 2×2 无底框细线四格：1px 十字墨线由底衬透出。
+		var frame := PanelContainer.new()
+		var frame_style := StyleBoxFlat.new()
+		frame_style.bg_color = UiDesign.hairline(_night_mode)
+		frame_style.set_border_width_all(0)
+		frame_style.set_corner_radius_all(1)
+		frame_style.content_margin_left = 1.0
+		frame_style.content_margin_right = 1.0
+		frame_style.content_margin_top = 1.0
+		frame_style.content_margin_bottom = 1.0
+		frame.add_theme_stylebox_override("panel", frame_style)
+		col.add_child(frame)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 1)
+		grid.add_theme_constant_override("v_separation", 1)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		frame.add_child(grid)
+		for i in range(captions.size()):
+			var cell := PanelContainer.new()
+			var cell_style := StyleBoxFlat.new()
+			cell_style.bg_color = _c_panel
+			cell_style.set_border_width_all(0)
+			cell_style.set_corner_radius_all(0)
+			cell_style.content_margin_left = 6.0 * k
+			cell_style.content_margin_right = 6.0 * k
+			cell_style.content_margin_top = 8.0 * k
+			cell_style.content_margin_bottom = 8.0 * k
+			cell.add_theme_stylebox_override("panel", cell_style)
+			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(cell)
+			var stat_col := VBoxContainer.new()
+			stat_col.alignment = BoxContainer.ALIGNMENT_CENTER
+			stat_col.add_theme_constant_override("separation", 3)
+			cell.add_child(stat_col)
+			var caption_label := _make_label(captions[i], int(10.0 * k), _c_text_mist, false)
+			caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			stat_col.add_child(caption_label)
+			_end_stat_captions.append(caption_label)
+			var value_label := _make_label("0", int(24.0 * k), _c_text, false, true)
+			value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			stat_col.add_child(value_label)
+			_end_stat_values.append(value_label)
+	else:
+		# 横屏无底框四栏：仅 1px 细竖线分隔，数据大字居中，指标名极轻。
+		var strip := VBoxContainer.new()
+		strip.add_theme_constant_override("separation", int(12.0 * k))
+		col.add_child(strip)
+		strip.add_child(UiDesign.rule(_night_mode))
+		var stats_row := HBoxContainer.new()
+		stats_row.add_theme_constant_override("separation", 0)
+		strip.add_child(stats_row)
+		for i in range(captions.size()):
+			var stat_col := VBoxContainer.new()
+			stat_col.alignment = BoxContainer.ALIGNMENT_CENTER
+			stat_col.add_theme_constant_override("separation", 3)
+			stat_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			stats_row.add_child(stat_col)
+			var caption_label := _make_label(captions[i], int(10.0 * k), _c_text_mist, false)
+			caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			stat_col.add_child(caption_label)
+			_end_stat_captions.append(caption_label)
+			var value_label := _make_label("0", int(24.0 * k), _c_text, false, true)
+			value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			stat_col.add_child(value_label)
+			_end_stat_values.append(value_label)
+			if i < captions.size() - 1:
+				stats_row.add_child(UiDesign.rule(_night_mode, true))
+		strip.add_child(UiDesign.rule(_night_mode))
 
-	var actions := HBoxContainer.new()
-	actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions.add_theme_constant_override("separation", int(12.0 * k))
+	var actions: BoxContainer
+	if _is_portrait:
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", int(8.0 * k))
+		stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		actions = stack
+	else:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", int(12.0 * k))
+		actions = row
 	col.add_child(actions)
 	_end_next_button = UiDesign.make_tier_button(_night_mode, "下一关", "primary", int(12.0 * k), 38.0 * k)
-	_end_next_button.custom_minimum_size.x = 132.0 * k
+	_end_next_button.custom_minimum_size.x = 0.0 if _is_portrait else 132.0 * k
+	_end_next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_next_button.visible = _has_next
 	_end_next_button.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		next_level_requested.emit()
 	)
-	actions.add_child(_end_next_button)
 	_end_restart_button = UiDesign.make_tier_button(_night_mode, "再守一局", "secondary", int(12.0 * k), 38.0 * k)
-	_end_restart_button.custom_minimum_size.x = 132.0 * k
+	_end_restart_button.custom_minimum_size.x = 0.0 if _is_portrait else 132.0 * k
+	_end_restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_restart_button.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		restart_requested.emit()
 	)
-	actions.add_child(_end_restart_button)
 	_end_menu_button = UiDesign.make_tier_button(_night_mode, "返回营地", "tertiary", int(12.0 * k), 38.0 * k)
-	_end_menu_button.custom_minimum_size.x = 112.0 * k
+	_end_menu_button.custom_minimum_size.x = 0.0 if _is_portrait else 112.0 * k
+	_end_menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_menu_button.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		menu_requested.emit()
 	)
-	actions.add_child(_end_menu_button)
+	if _is_portrait:
+		actions.add_child(_end_next_button)
+		var sub := HBoxContainer.new()
+		sub.add_theme_constant_override("separation", int(8.0 * k))
+		sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		actions.add_child(sub)
+		sub.add_child(_end_restart_button)
+		sub.add_child(_end_menu_button)
+	else:
+		actions.add_child(_end_next_button)
+		actions.add_child(_end_restart_button)
+		actions.add_child(_end_menu_button)
 
 	var hint := _make_label("按 Backspace 亦可重开", int(9.0 * k), _c_text_mist, false)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2157,15 +2566,26 @@ func set_portrait(value: bool) -> void:
 	if _is_portrait == value:
 		_apply_responsive_layout()
 		return
+	var modal_open := _paused or _help_visible or _end_visible
 	_is_portrait = value
-	_apply_responsive_layout()
+	if _built and not modal_open:
+		# 正常游玩中旋转屏幕：重建一次，让 HUD 单行布局、弹窗结构与操控盘同步换向。
+		_rebuild_ui()
+	else:
+		_apply_responsive_layout()
 
 
 func _ui_scale() -> float:
-	## 竖屏画布逻辑宽仍为 1280，但物理窗口只有约 720px：
-	## 局内弹窗需约 2.2× 放大，触控目标与字号才达到可点可读。
+	## 竖屏逻辑宽仍为 1280，物理窗口约 390px：按真实物理宽度算出 44px 触控目标，
+	## 使弹窗按钮、关闭键与文字在窄屏上达到可点可读的物理尺寸。
 	var vp := get_viewport_rect().size
-	return 2.2 if vp.y > vp.x * 1.05 else 1.0
+	if vp.y <= vp.x * 1.05:
+		return 1.0
+	var window_px: float = float(get_viewport().size.x)
+	if window_px >= 300.0 and window_px <= 900.0:
+		return clampf(44.0 * (vp.x / window_px) / 38.0, 3.4, 4.35)
+	# Web canvas/backing 可能报告为 1280；按 390px 设计基准固定 3.8。
+	return 3.8
 
 
 func _apply_responsive_layout() -> void:
@@ -2176,40 +2596,49 @@ func _apply_responsive_layout() -> void:
 		width = _ui_stage.size.x
 	width = maxf(320.0, width)
 	if _is_portrait:
-		# 竖屏顶部双行紧凑栏：状态区保持左上成组，计时与圆形系统键靠右。
-		var status_width: float = minf(520.0, width - 16.0)
+		# 竖屏单行顶栏：左侧士气/稻浪 + 潮汐，右侧计时 + 三枚系统钮；
+		# 两组成组靠边，390px 宽下不重叠、不折行。
+		var status_width: float = 566.0
 		_status_panel.anchor_left = 0.0
 		_status_panel.anchor_right = 0.0
 		_status_panel.anchor_top = 0.0
 		_status_panel.anchor_bottom = 0.0
-		_status_panel.offset_left = 8.0
-		_status_panel.offset_right = 8.0 + status_width
-		_status_panel.offset_top = 8.0
-		_status_panel.offset_bottom = 86.0
-		_control_panel.anchor_left = 0.0
+		_status_panel.offset_left = 46.0
+		_status_panel.offset_right = 46.0 + status_width
+		_status_panel.offset_top = 20.0
+		_status_panel.offset_bottom = 184.0
+		_control_panel.anchor_left = 1.0
 		_control_panel.anchor_right = 1.0
 		_control_panel.anchor_top = 0.0
 		_control_panel.anchor_bottom = 0.0
-		_control_panel.offset_left = 8.0
-		_control_panel.offset_right = -8.0
-		_control_panel.offset_top = 92.0
-		_control_panel.offset_bottom = 156.0
+		_control_panel.offset_left = -606.0
+		_control_panel.offset_right = -46.0
+		_control_panel.offset_top = 20.0
+		_control_panel.offset_bottom = 184.0
 		if _toast_root != null:
+			# 紧贴操控盘上沿，不压城市南门与南河道。
 			_toast_root.anchor_left = 0.0
 			_toast_root.anchor_right = 1.0
-			_toast_root.offset_left = 16.0
-			_toast_root.offset_right = -16.0
-			_toast_root.offset_top = -206.0
-			_toast_root.offset_bottom = -170.0
+			_toast_root.offset_left = 36.0
+			_toast_root.offset_right = -36.0
+			_toast_root.offset_top = -(PAD_TOP + 52.0 + 98.0)
+			_toast_root.offset_bottom = -(PAD_TOP + 52.0)
 		if _tutorial_label != null:
-			_tutorial_label.offset_top = -174.0
-			_tutorial_label.offset_bottom = -148.0
+			_tutorial_label.offset_left = -360.0
+			_tutorial_label.offset_right = 360.0
+			_tutorial_label.offset_top = -(PAD_TOP + 52.0 + 190.0)
+			_tutorial_label.offset_bottom = -(PAD_TOP + 52.0 + 126.0)
+		if _tide_banner_root != null:
+			_tide_banner_root.offset_left = -380.0
+			_tide_banner_root.offset_right = 380.0
+			_tide_banner_root.offset_top = 200.0
+			_tide_banner_root.offset_bottom = 292.0
 		if _skill_button != null:
-			_skill_button.visible = true
-			_skill_button.offset_left = -120.0
-			_skill_button.offset_right = 120.0
-			_skill_button.offset_top = -114.0
-			_skill_button.offset_bottom = -30.0
+			# 竖屏大施法钮已并入底部操控盘中央，避免与令旗重复。
+			_skill_button.visible = false
+		if _touch_pad != null:
+			_touch_pad.offset_top = -PAD_TOP
+			_touch_pad.offset_bottom = -PAD_BOTTOM
 		_set_portrait_fonts(true)
 	else:
 		_status_panel.anchor_left = 0.0
@@ -2238,41 +2667,66 @@ func _apply_responsive_layout() -> void:
 			_toast_root.offset_top = -42.0
 			_toast_root.offset_bottom = -18.0
 		if _tutorial_label != null:
+			_tutorial_label.offset_left = -240.0
+			_tutorial_label.offset_right = 240.0
 			_tutorial_label.offset_top = -50.0
 			_tutorial_label.offset_bottom = -26.0
 		if _skill_button != null:
 			_skill_button.visible = false
 		_set_portrait_fonts(false)
+	_refresh_touch_pad_visibility()
 
 
 func _set_portrait_fonts(portrait: bool) -> void:
-	var value_size: int = 15 if portrait else 10
-	var icon_side: float = 18.0
+	var value_size: int = 34 if portrait else 10
+	var icon_side: float = 43.0 if portrait else 18.0
 	if _morale_value != null:
 		_morale_value.add_theme_font_size_override("font_size", value_size)
+		_morale_value.custom_minimum_size.x = 92.0 if portrait else 36.0
 	if _rice_value != null:
 		_rice_value.add_theme_font_size_override("font_size", value_size)
+		_rice_value.custom_minimum_size.x = 92.0 if portrait else 36.0
 	if _morale_icon != null:
 		_morale_icon.custom_minimum_size = Vector2(icon_side, icon_side)
 	if _paddy_icon != null:
 		_paddy_icon.custom_minimum_size = Vector2(icon_side, icon_side)
 	if _morale_bar != null:
-		_morale_bar.track_height = 4.5 if portrait else 4.0
-		_morale_bar.custom_minimum_size.y = 14.0 if portrait else 10.0
+		_morale_bar.track_height = 12.0 if portrait else 4.0
+		_morale_bar.custom_minimum_size = Vector2(230.0 if portrait else 96.0, 18.0 if portrait else 10.0)
 	if _rice_bar != null:
-		_rice_bar.track_height = 4.5 if portrait else 4.0
-		_rice_bar.custom_minimum_size.y = 14.0 if portrait else 10.0
+		_rice_bar.track_height = 12.0 if portrait else 4.0
+		_rice_bar.custom_minimum_size = Vector2(230.0 if portrait else 96.0, 18.0 if portrait else 10.0)
+	if _morale_row != null:
+		_morale_row.add_theme_constant_override("separation", 20 if portrait else 6)
+	if _rice_row != null:
+		_rice_row.add_theme_constant_override("separation", 20 if portrait else 6)
 	if _tide_panel != null:
-		_tide_panel.custom_minimum_size = Vector2(38.0, 38.0)
+		_tide_panel.custom_minimum_size = Vector2(112.0, 112.0) if portrait else Vector2(38.0, 38.0)
 	if _wave_label != null:
-		_wave_label.add_theme_font_size_override("font_size", 11 if portrait else 9)
+		_wave_label.add_theme_font_size_override("font_size", 34 if portrait else 9)
 	if _time_label != null:
-		_time_label.add_theme_font_size_override("font_size", 24 if portrait else 18)
-	var hit_side: float = 56.0 if portrait else 48.0
+		_time_label.add_theme_font_size_override("font_size", 46 if portrait else 18)
+	var hit_side: float = 108.0 if portrait else 48.0
 	for button in [_pause_button, _restart_button, _help_button]:
 		if button != null:
 			button.custom_minimum_size = Vector2(hit_side, hit_side)
-			button.icon_side = 24.0 if portrait else 19.0
+			button.icon_side = 52.0 if portrait else 19.0
+	if _toast_seal_panel != null:
+		_toast_seal_panel.custom_minimum_size = Vector2(44.0, 44.0) if portrait else Vector2(20.0, 20.0)
+	if _toast_seal != null:
+		_toast_seal.add_theme_font_size_override("font_size", 32 if portrait else 10)
+	if _toast_title != null:
+		_toast_title.add_theme_font_size_override("font_size", 32 if portrait else 11)
+	if _toast_text != null:
+		_toast_text.add_theme_font_size_override("font_size", 32 if portrait else 11)
+	if _toast_row != null:
+		_toast_row.add_theme_constant_override("separation", 14 if portrait else 7)
+	if _tutorial_label != null:
+		_tutorial_label.add_theme_font_size_override("font_size", 32 if portrait else 13)
+	if _tide_banner_title != null:
+		_tide_banner_title.add_theme_font_size_override("font_size", 34 if portrait else 13)
+	if _tide_banner_sub != null:
+		_tide_banner_sub.add_theme_font_size_override("font_size", 28 if portrait else 10)
 
 
 func _toggle_help() -> void:
@@ -2285,6 +2739,8 @@ func _set_help_visible(value: bool, notify: bool = true) -> void:
 	_help_visible = value
 	if _help_overlay != null and is_instance_valid(_help_overlay):
 		_help_overlay.visible = value
+		if value:
+			_help_opened_msec = Time.get_ticks_msec()
 		if value and _modal_root != null:
 			# 从暂停菜单打开时盖在暂停签之上。
 			_modal_root.move_child(_help_overlay, _modal_root.get_child_count() - 1)
@@ -2300,6 +2756,7 @@ func _set_help_visible(value: bool, notify: bool = true) -> void:
 			_pause_resume_button.grab_focus()
 	if notify:
 		help_toggled.emit(value)
+	_refresh_touch_pad_visibility()
 
 
 func _finish_intro() -> void:
@@ -2307,6 +2764,7 @@ func _finish_intro() -> void:
 	if _intro_node != null and is_instance_valid(_intro_node):
 		_intro_node.queue_free()
 	_intro_node = null
+	_refresh_touch_pad_visibility()
 
 
 func _clear_intro() -> void:
@@ -2316,6 +2774,7 @@ func _clear_intro() -> void:
 	if _intro_node != null and is_instance_valid(_intro_node):
 		_intro_node.queue_free()
 	_intro_node = null
+	_refresh_touch_pad_visibility()
 
 
 func _panel_color(alpha: float) -> Color:

@@ -23,6 +23,10 @@ GameConfig="*res://scripts/autoload/GameConfig.gd"
 GameState="*res://scripts/autoload/GameState.gd"
 AudioManager="*res://scripts/autoload/AudioManager.gd"
 
+[audio]
+
+default_bus_layout="res://default_bus_layout.tres"
+
 [display]
 
 window/size/viewport_width=1280
