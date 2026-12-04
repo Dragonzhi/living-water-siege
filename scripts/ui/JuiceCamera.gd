@@ -6,6 +6,9 @@ extends Camera2D
 
 const MAX_SCREEN_OFFSET: float = 6.0
 const EVENT_COOLDOWN_MS: int = 150
+## 竖屏：城堡主体 + 东西外河道未淡出段占屏宽 94.5%（390×844 约 1.29×，
+## 比旧的按含望楼包围盒取景放大约 12%）。南北外河末端仍完整落在安全区内。
+const PORTRAIT_SCREEN_FILL: float = 0.945
 const ALLOWED_EVENTS: Array[StringName] = [
 	&"fury",
 	&"sink",
@@ -20,6 +23,12 @@ var _safe_top: float = 58.0
 var _safe_bottom: float = 28.0
 var _safe_side: float = 10.0
 var _portrait: bool = false
+
+## 竖屏取景：城池中心严格锁定 fort_center，横向跨度只算堡体 + 两翼有效河道，
+## 不再把东北望楼并进包围盒导致整体缩水。
+var _focus_center: Vector2 = Vector2.ZERO
+var _focus_span: Vector2 = Vector2.ZERO
+var _focus_ready: bool = false
 
 var _trauma: float = 0.0
 var _trauma_decay: float = 0.0
@@ -59,6 +68,15 @@ func set_portrait(value: bool) -> void:
 	if _portrait == value:
 		return
 	_portrait = value
+	_recalculate()
+
+
+func configure_portrait_focus(center: Vector2, span: Vector2) -> void:
+	## center：城池中心（x 严格居中，y 落在安全可视区正中）；
+	## span：横向有效取景跨度 / 纵向保底跨度（至少容纳堡体与护城河）。
+	_focus_center = center
+	_focus_span = Vector2(maxf(1.0, span.x), maxf(1.0, span.y))
+	_focus_ready = true
 	_recalculate()
 
 
@@ -118,10 +136,10 @@ func _recalculate() -> void:
 	var safe_bottom := _safe_bottom
 	var safe_side := _safe_side
 	if _portrait:
-		# 顶部双行顶栏 + 底部拇指施法区各占一段安全边距，
-		# 让东西来船河道、永昌堡与望楼完整落在中间可视区。
-		safe_top = viewport_size.y * 0.155
-		safe_bottom = viewport_size.y * 0.215
+		# 顶部单行 HUD + 底部原生操控盘各占一段安全边距；
+		# 操控盘高 510 + 底部 86px 安全区，折算逻辑高约 681，故下边界至少留 720。
+		safe_top = maxf(viewport_size.y * 0.155, 390.0)
+		safe_bottom = maxf(viewport_size.y * 0.215, 720.0)
 		safe_side = 8.0
 	var safe_size := Vector2(
 		maxf(1.0, viewport_size.x - safe_side * 2.0),
@@ -131,6 +149,18 @@ func _recalculate() -> void:
 		safe_side + safe_size.x * 0.5,
 		safe_top + safe_size.y * 0.5
 	)
+	if _portrait and _focus_ready:
+		# 横向按「堡体 + 两翼有效河道」占屏宽取景；纵向只保底堡体 + 护城河，
+		# 短屏（如 360×562）也不会裁掉城墙，长屏则让南北外河自然填满安全区。
+		var width_fit: float = viewport_size.x * PORTRAIT_SCREEN_FILL / _focus_span.x
+		var height_cap: float = safe_size.y / _focus_span.y
+		var portrait_fit: float = clampf(minf(width_fit, height_cap), 0.34, 3.0)
+		zoom = Vector2(portrait_fit, portrait_fit)
+		position = Vector2(
+			_focus_center.x,
+			_focus_center.y - (safe_center.y - viewport_size.y * 0.5) / portrait_fit
+		)
+		return
 	var padded := _bounds.grow(_bounds_padding)
 	var fit: float = minf(safe_size.x / padded.size.x, safe_size.y / padded.size.y)
 	fit = clampf(fit, 0.34, 3.0)

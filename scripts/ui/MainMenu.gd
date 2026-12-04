@@ -33,6 +33,8 @@ const ENTRY_FONT := 17
 const META_FONT := 12
 const UTILITY_FONT := 12
 const SUBTITLE_FONT := 13
+## 竖屏逻辑画布固定 1280 宽，物理宽约 390px；1 物理像素 ≈ 3.282 逻辑像素。
+const PORTRAIT_SCALE := 1280.0 / 390.0
 
 const VOLUME_ON := preload("res://assets/icons/volume_on.svg")
 const VOLUME_OFF := preload("res://assets/icons/volume_off.svg")
@@ -70,6 +72,12 @@ var _quit_button: Button = null
 var _footer_label: Label = null
 var _status_label: Label = null
 
+## 竖屏「方案 B · 居中题额」专属结构。
+var _portrait_header: VBoxContainer = null
+var _portrait_actions: VBoxContainer = null
+var _portrait_secondary_row: HBoxContainer = null
+var _portrait_seal: Control = null
+
 var _top_row: HBoxContainer = null
 var _theme_button: Button = null
 var _mute_button: Button = null
@@ -78,6 +86,7 @@ var _modals: Dictionary = {}
 var _screen_stack: Array[Control] = []
 var _return_focus: Control = null
 var _modal_tween: Tween = null
+var _modal_opened_msec: int = 0
 var _focus_widgets: Dictionary = {}
 var _pending_focus_id: String = "entry_0"
 
@@ -129,6 +138,15 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
+	# Web 首次手势即解锁音频：不要求玩家必须先点到某个按钮，
+	# 空白处轻触也应让 BGM / 流水环境音从可听状态淡入。
+	if not AudioManager.is_unlocked():
+		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+			AudioManager.unlock()
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			AudioManager.unlock()
+		elif event is InputEventKey and (event as InputEventKey).pressed:
+			AudioManager.unlock()
 	if event.is_action_pressed("ui_cancel"):
 		if _screen_stack.size() > 1:
 			_close_modal()
@@ -254,7 +272,8 @@ func _build_ui() -> void:
 	if _screen_stack.size() > 1:
 		_close_modal()
 	_clear_ui()
-	_build_left_mask()
+	if not _portrait:
+		_build_left_mask()
 	_safe_margin = MarginContainer.new()
 	_safe_margin.name = "SafeAreaMargin"
 	_safe_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -286,6 +305,10 @@ func _clear_ui() -> void:
 	_top_row = null
 	_theme_button = null
 	_mute_button = null
+	_portrait_header = null
+	_portrait_actions = null
+	_portrait_secondary_row = null
+	_portrait_seal = null
 	_focus_widgets.clear()
 	_safe_margin = null
 	_stage = null
@@ -397,7 +420,194 @@ func _build_top_right() -> void:
 	_refresh_mute_button()
 
 
+func _build_portrait_column() -> void:
+	## 方案 B：上部居中题额，中部留给沙盘，下部拇指选单；不再保留左栏与渐隐遮罩。
+	_left_column = VBoxContainer.new()
+	_left_column.name = "PortraitColumn"
+	_left_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_left_column.add_theme_constant_override("separation", 0)
+	_left_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(_left_column)
+
+	_portrait_header = VBoxContainer.new()
+	_portrait_header.name = "PortraitHeader"
+	_portrait_header.alignment = BoxContainer.ALIGNMENT_CENTER
+	_portrait_header.add_theme_constant_override("separation", int(round(_s(7.0))))
+	_portrait_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_left_column.add_child(_portrait_header)
+
+	var title_row := HBoxContainer.new()
+	title_row.name = "PortraitTitleRow"
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", int(round(_s(10.0))))
+	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_header.add_child(title_row)
+
+	var title_group := HBoxContainer.new()
+	title_group.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_group.add_theme_constant_override("separation", int(round(_s(13.0))))
+	title_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_child(title_group)
+	for char in ["活", "水", "围", "城"]:
+		var glyph := _label(char, int(round(_s(32.0))), _ink_color(), true)
+		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if not _night_mode:
+			glyph.add_theme_color_override("font_shadow_color", Color(0.06, 0.09, 0.12, 0.12))
+			glyph.add_theme_constant_override("shadow_offset_x", 2)
+			glyph.add_theme_constant_override("shadow_offset_y", 3)
+		_title_labels.append(glyph)
+		title_group.add_child(glyph)
+
+	_portrait_seal = _build_seal()
+	title_row.add_child(_portrait_seal)
+
+	var subtitle := _label("温州永昌堡 · 水网守望策略", int(round(_s(11.5))), _soft_color(), false)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_subtitle_labels.append(subtitle)
+	_portrait_header.add_child(subtitle)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_left_column.add_child(spacer)
+
+	var actions_center := CenterContainer.new()
+	actions_center.name = "PortraitActionsCenter"
+	actions_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_left_column.add_child(actions_center)
+
+	_portrait_actions = VBoxContainer.new()
+	_portrait_actions.name = "PortraitActions"
+	_portrait_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_portrait_actions.add_theme_constant_override("separation", int(round(_s(10.0))))
+	_portrait_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions_center.add_child(_portrait_actions)
+
+	var primary := _make_portrait_action("开始守望", true, _on_start_pressed, 0)
+	_portrait_actions.add_child(primary)
+
+	_portrait_secondary_row = HBoxContainer.new()
+	_portrait_secondary_row.name = "PortraitSecondary"
+	_portrait_secondary_row.add_theme_constant_override("separation", int(round(_s(10.0))))
+	_portrait_secondary_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_actions.add_child(_portrait_secondary_row)
+	var chapters := _make_portrait_action("选择章节", false, _on_chapter_pressed, 1)
+	chapters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_portrait_secondary_row.add_child(chapters)
+	var endless := _make_portrait_action("无尽守望", false, _on_endless_pressed, 2)
+	endless.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_portrait_secondary_row.add_child(endless)
+
+	var quiet_spacer := Control.new()
+	quiet_spacer.custom_minimum_size = Vector2(0.0, _s(4.0))
+	quiet_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_actions.add_child(quiet_spacer)
+	_utility_row = HBoxContainer.new()
+	_utility_row.name = "PortraitQuietLinks"
+	_utility_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_utility_row.add_theme_constant_override("separation", int(round(_s(4.0))))
+	_utility_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_actions.add_child(_utility_row)
+	_add_utility_button("键位与规则", _on_keys_pressed, "util_keys")
+	_add_portrait_quiet_dot()
+	_add_utility_button("无尽规则", _on_endless_preview_pressed, "util_endless")
+	_add_portrait_quiet_dot()
+	_add_utility_button("风物志", _on_lore_pressed, "util_lore")
+
+	_footer_label = _label(_game_version_caption(), int(round(_s(10.0))), _soft_color(), false)
+	_footer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_footer_label.modulate = Color(1.0, 1.0, 1.0, 0.72)
+	_footer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait_actions.add_child(_footer_label)
+
+	_status_label = _label("", int(round(_s(10.0))), _accent_color(), false)
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.visible = false
+	_portrait_actions.add_child(_status_label)
+
+
+func _make_portrait_action(
+	text: String,
+	primary: bool,
+	callback: Callable,
+	index: int
+) -> Button:
+	var button := Button.new()
+	button.name = "PortraitAction%d" % index
+	button.text = text
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", ThemePalette.serif_font())
+	button.add_theme_font_size_override("font_size", int(round(_s(16.5 if primary else 14.0))))
+	button.add_theme_color_override("font_color", ThemePalette.PAPER_LIGHT if primary else _ink_color())
+	button.add_theme_color_override("font_hover_color", Color("#FFF4D8") if primary else _accent_color())
+	button.add_theme_color_override("font_pressed_color", ThemePalette.PAPER_LIGHT if primary else _accent_color())
+	button.add_theme_color_override("font_focus_color", ThemePalette.PAPER_LIGHT if primary else _accent_color())
+	button.add_theme_stylebox_override("normal", _portrait_action_style(primary, false, false))
+	button.add_theme_stylebox_override("hover", _portrait_action_style(primary, true, false))
+	button.add_theme_stylebox_override("pressed", _portrait_action_style(primary, true, true))
+	button.add_theme_stylebox_override(
+		"focus",
+		_focus_style(2.0, 2.0, ThemePalette.PAPER_LIGHT if primary else _accent_color())
+	)
+	button.custom_minimum_size = Vector2(0.0, _s(48.0))
+	button.pressed.connect(callback)
+	button.set_meta("focus_id", "entry_%d" % index)
+	button.set_meta("portrait_primary", primary)
+	if primary:
+		# 朱砂实心主钮内嵌 1px 暖白细框，与横屏三级按钮语义保持一致。
+		var inner := Panel.new()
+		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		inner.offset_left = _s(3.0)
+		inner.offset_top = _s(3.0)
+		inner.offset_right = -_s(3.0)
+		inner.offset_bottom = -_s(3.0)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var inner_style := StyleBoxFlat.new()
+		inner_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+		inner_style.border_color = Color(0.98, 0.96, 0.92, 0.40)
+		inner_style.set_border_width_all(1)
+		inner.add_theme_stylebox_override("panel", inner_style)
+		button.add_child(inner)
+	_entry_buttons.append(button)
+	_focus_widgets["entry_%d" % index] = button
+	return button
+
+
+func _portrait_action_style(primary: bool, hover: bool, pressed: bool) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	if primary:
+		style.bg_color = _cinnabar_deep() if not hover else _cinnabar()
+		if pressed:
+			style.bg_color = _cinnabar_deep().darkened(0.12)
+		style.border_color = _cinnabar()
+	else:
+		style.bg_color = _surface_color() if not hover else UiDesign.vermilion_soft(_night_mode)
+		style.border_color = UiDesign.hairline_strong(_night_mode) if not hover else _cinnabar()
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(2)
+	style.content_margin_left = 8.0
+	style.content_margin_right = 8.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	return style
+
+
+func _add_portrait_quiet_dot() -> void:
+	var dot := _label("·", int(round(_s(11.5))), UiDesign.muted(_night_mode), false)
+	dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dot.modulate = Color(1.0, 1.0, 1.0, 0.55)
+	_utility_row.add_child(dot)
+
+
 func _build_left_column() -> void:
+	if _portrait:
+		_build_portrait_column()
+		return
 	_left_column = VBoxContainer.new()
 	_left_column.name = "LeftScroll"
 	_left_column.anchor_left = 0.0
@@ -559,12 +769,12 @@ func _build_title_lockup() -> HBoxContainer:
 func _build_seal() -> Control:
 	## 严格正方形朱砂印：CenterContainer 包住 2×2 等宽字格，
 	## 每个字格自身也是正方形，因此双行四字在任意主题下都绝对居中。
-	var seal_size := 52.0 if not _portrait else 86.0
+	var seal_size := 52.0 if not _portrait else _s(32.0)
 	var seal := PanelContainer.new()
 	seal.name = "CinnabarSeal"
 	seal.custom_minimum_size = Vector2(seal_size, seal_size)
 	seal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	seal.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	seal.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if not _portrait else Control.SIZE_SHRINK_CENTER
 	seal.pivot_offset = Vector2(seal_size, seal_size) * 0.5
 	seal.rotation = -0.035
 	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -608,7 +818,7 @@ func _build_seal() -> Control:
 	center.add_child(grid)
 	var cell := (seal_size - 6.0) * 0.5
 	for char in ["望", "田", "退", "敌"]:
-		var label := _label(char, 14 if not _portrait else 24, ThemePalette.PAPER_LIGHT, true)
+		var label := _label(char, 14 if not _portrait else int(round(_s(12.0))), ThemePalette.PAPER_LIGHT, true)
 		label.custom_minimum_size = Vector2(cell, cell)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -736,7 +946,7 @@ func _make_utility_button(text: String, callback: Callable, focus_id: String) ->
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", ThemePalette.serif_font())
-	button.add_theme_font_size_override("font_size", UTILITY_FONT if not _portrait else 30)
+	button.add_theme_font_size_override("font_size", UTILITY_FONT if not _portrait else int(round(_s(11.5))))
 	button.add_theme_color_override("font_color", _soft_color())
 	button.add_theme_color_override("font_hover_color", _accent_color())
 	button.add_theme_color_override("font_focus_color", _accent_color())
@@ -801,7 +1011,48 @@ func _refresh_mute_button() -> void:
 	_mute_button.tooltip_text = "恢复声音" if muted else "关闭声音"
 
 
+func _wire_portrait_focus() -> void:
+	if _entry_buttons.size() < 3:
+		return
+	var primary := _entry_buttons[0]
+	var chapters := _entry_buttons[1]
+	var endless := _entry_buttons[2]
+	primary.focus_neighbor_bottom = chapters.get_path()
+	chapters.focus_neighbor_top = primary.get_path()
+	chapters.focus_neighbor_bottom = endless.get_path()
+	endless.focus_neighbor_top = primary.get_path()
+	chapters.focus_neighbor_left = endless.get_path()
+	chapters.focus_neighbor_right = endless.get_path()
+	endless.focus_neighbor_left = chapters.get_path()
+	endless.focus_neighbor_right = chapters.get_path()
+	var utils: Array[Button] = []
+	if _utility_row != null:
+		for child in _utility_row.get_children():
+			if child is Button:
+				utils.append(child as Button)
+	for i in range(utils.size()):
+		utils[i].focus_neighbor_left = utils[(i - 1 + utils.size()) % utils.size()].get_path()
+		utils[i].focus_neighbor_right = utils[(i + 1) % utils.size()].get_path()
+		utils[i].focus_neighbor_top = endless.get_path()
+		utils[i].focus_neighbor_bottom = primary.get_path()
+	if not utils.is_empty():
+		chapters.focus_neighbor_bottom = utils[0].get_path()
+		endless.focus_neighbor_bottom = utils[0].get_path()
+	if _theme_button != null:
+		primary.focus_neighbor_top = _theme_button.get_path()
+		_theme_button.focus_neighbor_bottom = primary.get_path()
+		_theme_button.focus_neighbor_left = _mute_button.get_path() if _mute_button != null else NodePath()
+		_theme_button.focus_neighbor_right = _mute_button.get_path() if _mute_button != null else NodePath()
+	if _mute_button != null:
+		_mute_button.focus_neighbor_bottom = primary.get_path()
+		_mute_button.focus_neighbor_left = _theme_button.get_path() if _theme_button != null else NodePath()
+		_mute_button.focus_neighbor_right = _theme_button.get_path() if _theme_button != null else NodePath()
+
+
 func _wire_focus_neighbors() -> void:
+	if _portrait:
+		_wire_portrait_focus()
+		return
 	var count := _entry_buttons.size()
 	for i in range(count):
 		var button := _entry_buttons[i]
@@ -945,6 +1196,10 @@ func _apply_layout() -> void:
 	var viewport_size := size
 	var portrait := viewport_size.y > viewport_size.x * 1.05
 	_portrait = portrait
+	if portrait and _portrait_actions != null:
+		_apply_portrait_layout(viewport_size)
+		_sandbox_layout()
+		return
 	var pad_left := 30.0 if portrait else clampf(viewport_size.x * 0.038, 32.0, 68.0)
 	var pad_top := 28.0 if portrait else clampf(viewport_size.y * 0.055, 30.0, 52.0)
 	var pad_bottom := 26.0 if portrait else clampf(viewport_size.y * 0.042, 22.0, 38.0)
@@ -995,6 +1250,50 @@ func _apply_layout() -> void:
 	_sandbox_layout()
 
 
+func _apply_portrait_layout(viewport_size: Vector2) -> void:
+	## 题额距画布顶 52px（画布本身已在 HTML 安全区之下），
+	## 底栏距画布底 60px，合计屏幕底部 94px，拇指自然落点。
+	_left_column.offset_left = 0.0
+	_left_column.offset_right = 0.0
+	_left_column.offset_top = _s(52.0)
+	_left_column.offset_bottom = -_s(60.0)
+	_portrait_header.add_theme_constant_override("separation", int(round(_s(7.0))))
+	if _portrait_actions != null:
+		_portrait_actions.custom_minimum_size = Vector2(
+			minf(viewport_size.x * 0.82, _s(340.0)),
+			0.0
+		)
+		_portrait_actions.add_theme_constant_override("separation", int(round(_s(10.0))))
+	for label in _title_labels:
+		label.add_theme_font_size_override("font_size", int(round(_s(32.0))))
+	for label in _subtitle_labels:
+		label.add_theme_font_size_override("font_size", int(round(_s(11.5))))
+	for button in _entry_buttons:
+		var primary := bool(button.get_meta("portrait_primary", false))
+		button.custom_minimum_size.y = _s(48.0)
+		button.add_theme_font_size_override(
+			"font_size",
+			int(round(_s(16.5 if primary else 14.0)))
+		)
+	if _utility_row != null:
+		for child in _utility_row.get_children():
+			if child is Button:
+				var utility := child as Button
+				utility.add_theme_font_size_override("font_size", int(round(_s(11.5))))
+				utility.custom_minimum_size.y = _s(44.0)
+	if _footer_label != null:
+		_footer_label.add_theme_font_size_override("font_size", int(round(_s(10.0))))
+	if _top_row != null:
+		_top_row.offset_left = -(_s(44.0) * 2.0 + _s(8.0) + _s(14.0))
+		_top_row.offset_right = -_s(14.0)
+		_top_row.offset_top = _s(8.0)
+		_top_row.offset_bottom = _s(52.0)
+	for button in [_theme_button, _mute_button]:
+		if button != null:
+			button.custom_minimum_size = Vector2(_s(44.0), _s(44.0))
+			button.add_theme_constant_override("icon_max_width", int(round(_s(19.0))))
+
+
 func _spacer(height: float) -> Control:
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0.0, height)
@@ -1029,6 +1328,7 @@ func _open_modal(key: String) -> void:
 	_set_screen_interactive(backdrop, true)
 	backdrop.visible = true
 	backdrop.modulate.a = 0.0
+	_modal_opened_msec = Time.get_ticks_msec()
 	if _modal_tween != null and _modal_tween.is_valid():
 		_modal_tween.kill()
 	_modal_tween = create_tween()
@@ -1059,6 +1359,13 @@ func _close_modal() -> void:
 
 
 func _on_modal_backdrop_input(event: InputEvent, _key: String) -> void:
+	if Time.get_ticks_msec() - _modal_opened_msec < 300:
+		return
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			_close_modal()
+		return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
@@ -1084,15 +1391,18 @@ func _build_modals() -> void:
 	var width := minf(size.x - 36.0, 900.0)
 	var compact := size.y > size.x * 1.05
 	if compact:
-		width = minf(size.x - 30.0, 1180.0)
-	_build_chapter_modal(width, minf(size.y - 60.0, 2060.0 if compact else 380.0))
-	_build_endless_modal(width, minf(size.y - 60.0, 560.0 if compact else 300.0))
-	_build_workshop_modal(width, minf(size.y - 60.0, 1240.0 if compact else 530.0))
-	_build_keys_modal(width, minf(size.y - 60.0, 820.0 if compact else 370.0))
-	_build_lore_modal(
-		minf(width, 760.0 if not compact else 1120.0),
-		minf(size.y - 60.0, 760.0 if compact else 300.0)
-	)
+		# 竖屏统一约束在 91% 屏宽，上下留出顶 44px / 底 86px 安全区。
+		width = minf(size.x * 0.91, 1180.0)
+	var chapter_h := minf(size.y * 0.72, 1840.0) if compact else minf(size.y - 60.0, 380.0)
+	var keys_h := minf(size.y * 0.78, 2020.0) if compact else minf(size.y - 60.0, 370.0)
+	var lore_h := minf(size.y * 0.47, 1320.0) if compact else minf(size.y - 60.0, 300.0)
+	var endless_h := minf(size.y * 0.42, 1120.0) if compact else minf(size.y - 60.0, 300.0)
+	var workshop_h := minf(size.y * 0.70, 1720.0) if compact else minf(size.y - 60.0, 530.0)
+	_build_chapter_modal(width, chapter_h)
+	_build_endless_modal(width, endless_h)
+	_build_workshop_modal(width, workshop_h)
+	_build_keys_modal(width, keys_h)
+	_build_lore_modal(width if compact else minf(width, 760.0), lore_h)
 
 
 func _create_modal(key: String, title: String, width: float, height: float) -> VBoxContainer:
@@ -1114,6 +1424,10 @@ func _create_modal(key: String, title: String, width: float, height: float) -> V
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _portrait:
+		# 画布顶已在系统安全区下；底部再留 52px，合计距屏幕底 86px。
+		center.offset_top = _s(8.0)
+		center.offset_bottom = -_s(52.0)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.add_child(center)
 
@@ -1173,7 +1487,7 @@ func _build_modal_header(title: String, key: String) -> Control:
 	var close := Button.new()
 	close.name = "CloseButton"
 	close.text = "×"
-	close.custom_minimum_size = Vector2(_s(34.0), _s(34.0))
+	close.custom_minimum_size = Vector2(_s(44.0), _s(44.0)) if _portrait else Vector2(34.0, 34.0)
 	close.focus_mode = Control.FOCUS_ALL
 	close.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	close.add_theme_font_size_override("font_size", _fs(20))
@@ -1218,7 +1532,7 @@ func _build_chapter_modal(width: float, height: float) -> void:
 	frame.add_theme_stylebox_override("panel", _chapter_frame_style())
 	body.add_child(frame)
 	var grid := GridContainer.new()
-	grid.columns = 1 if _portrait else 3
+	grid.columns = 2 if _portrait else 3
 	grid.add_theme_constant_override("h_separation", 1)
 	grid.add_theme_constant_override("v_separation", 1)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1245,7 +1559,7 @@ func _make_chapter_card(entry: Dictionary, index: int) -> Button:
 	var completed := GameState.is_completed(level_id)
 	var current := GameState.current_level_id == level_id and not completed
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(0.0, _s(112.0))
+	button.custom_minimum_size = Vector2(0.0, _s(100.0) if _portrait else 112.0)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.focus_mode = Control.FOCUS_ALL if unlocked else Control.FOCUS_NONE
 	button.disabled = not unlocked
@@ -1261,6 +1575,16 @@ func _make_chapter_card(entry: Dictionary, index: int) -> Button:
 		button.pressed.connect(_start_entry.bind(entry))
 	else:
 		button.tooltip_text = "尚未解锁"
+	if current:
+		var current_bar := ColorRect.new()
+		current_bar.name = "CurrentBar"
+		current_bar.anchor_top = 0.0
+		current_bar.anchor_bottom = 1.0
+		current_bar.offset_left = 0.0
+		current_bar.offset_right = _s(2.0)
+		current_bar.color = _cinnabar()
+		current_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(current_bar)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1389,13 +1713,21 @@ func _build_keys_modal(width: float, height: float) -> void:
 	body.add_child(_callout(
 		"水门自行蓄压，点击或按 W/A/S/D 开闸放浪；东→北→西单向暗渠只可顺流相济，稻田须守在 25%–78% 绿区。"
 	))
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 0)
+	var cols: BoxContainer
+	if _portrait:
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", int(round(_s(10.0))))
+		cols = stack
+	else:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 0)
+		cols = row
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(cols)
 
 	var left_pad := MarginContainer.new()
-	left_pad.add_theme_constant_override("margin_right", int(_s(18.0)))
+	if not _portrait:
+		left_pad.add_theme_constant_override("margin_right", int(_s(18.0)))
 	left_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(left_pad)
 	var left := VBoxContainer.new()
@@ -1407,14 +1739,21 @@ func _build_keys_modal(width: float, height: float) -> void:
 	left.add_child(_keys_row("活水守望令", ["Space"]))
 	left.add_child(_keys_row("暂歇", ["P", "Esc"]))
 	left.add_child(_keys_row("重开本关", ["Backspace"], true))
-	var touch_hint := _label("亦支持直接点按水门、引水闸与中央书院。", _fs(10), UiDesign.muted(_night_mode), false)
+	var hint_text := "亦支持直接点按水门、引水闸与中央书院。"
+	if _portrait:
+		hint_text = "亦支持直接点按水门、引水闸与中央书院，或使用竖屏底部操控盘。"
+	var touch_hint := _label(hint_text, _fs(10), UiDesign.muted(_night_mode), false)
 	touch_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(touch_hint)
 
-	cols.add_child(UiDesign.rule(_night_mode, true))
+	if _portrait:
+		cols.add_child(UiDesign.rule(_night_mode))
+	else:
+		cols.add_child(UiDesign.rule(_night_mode, true))
 
 	var right_pad := MarginContainer.new()
-	right_pad.add_theme_constant_override("margin_left", int(_s(18.0)))
+	if not _portrait:
+		right_pad.add_theme_constant_override("margin_left", int(_s(18.0)))
 	right_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(right_pad)
 	var right := VBoxContainer.new()
@@ -1568,6 +1907,48 @@ func _build_lore_modal(width: float, height: float) -> void:
 		},
 	]
 
+	if _portrait:
+		var tabs_row := HBoxContainer.new()
+		tabs_row.add_theme_constant_override("separation", 1)
+		tabs_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tabs_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.add_child(tabs_row)
+		for i in range(_lore_items.size()):
+			var tab := _make_lore_tab(str(_lore_items[i]["tab"]))
+			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tab.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tab.custom_minimum_size = Vector2(0.0, _s(38.0))
+			tab.pressed.connect(func() -> void:
+				AudioManager.play_ui_paper()
+				_select_lore_item(i)
+			)
+			_lore_tabs.append(tab)
+			tabs_row.add_child(tab)
+		body.add_child(UiDesign.rule(_night_mode))
+		var pane_pad := MarginContainer.new()
+		pane_pad.add_theme_constant_override("margin_top", int(round(_s(10.0))))
+		pane_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_child(pane_pad)
+		var pane_body := VBoxContainer.new()
+		pane_body.add_theme_constant_override("separation", int(round(_s(7.0))))
+		pane_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pane_pad.add_child(pane_body)
+		_lore_badge = _tag("望田退敌", _accent_color())
+		_lore_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		pane_body.add_child(_lore_badge)
+		_lore_era = _label("", _fs(10), _accent_color(), false)
+		pane_body.add_child(_lore_era)
+		_lore_title = _label("", _fs(20), _ink_color(), true)
+		_lore_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pane_body.add_child(_lore_title)
+		pane_body.add_child(UiDesign.rule(_night_mode))
+		_lore_text = _label("", _fs(12), UiDesign.ink_soft(_night_mode), false)
+		_lore_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_lore_text.add_theme_constant_override("line_spacing", int(round(_s(6.0))))
+		pane_body.add_child(_lore_text)
+		_select_lore_item(0)
+		return
+
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 0)
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1628,12 +2009,20 @@ func _make_lore_tab(text: String) -> Button:
 	button.add_theme_stylebox_override("focus", UiDesign.focus_style(_night_mode, 1.0, 1.0, 0.0))
 	var bar := ColorRect.new()
 	bar.name = "ActiveBar"
-	bar.anchor_top = 0.0
-	bar.anchor_bottom = 1.0
-	bar.offset_left = 0.0
-	bar.offset_right = 2.0
-	bar.offset_top = 8.0
-	bar.offset_bottom = -8.0
+	if _portrait:
+		bar.anchor_top = 1.0
+		bar.anchor_bottom = 1.0
+		bar.offset_left = _s(8.0)
+		bar.offset_right = -_s(8.0)
+		bar.offset_top = -_s(2.0)
+		bar.offset_bottom = 0.0
+	else:
+		bar.anchor_top = 0.0
+		bar.anchor_bottom = 1.0
+		bar.offset_left = 0.0
+		bar.offset_right = 2.0
+		bar.offset_top = 8.0
+		bar.offset_bottom = -8.0
 	bar.color = _cinnabar()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(bar)
@@ -1844,11 +2233,11 @@ func _on_workshop_play() -> void:
 # 样式
 # ---------------------------------------------------------------------------
 func _s(value: float) -> float:
-	return value * (2.4 if _portrait else 1.0)
+	return value * (PORTRAIT_SCALE if _portrait else 1.0)
 
 
 func _fs(value: int) -> int:
-	return int(round(float(value) * (2.4 if _portrait else 1.0)))
+	return int(round(float(value) * (PORTRAIT_SCALE if _portrait else 1.0)))
 
 
 func _focus_style(radius: float, width: float, border_color: Color = Color(0, 0, 0, 0)) -> StyleBoxFlat:

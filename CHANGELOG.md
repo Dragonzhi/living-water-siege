@@ -3,6 +3,29 @@
 本项目的发布版本遵循 Semantic Versioning：正式版为 `MAJOR.MINOR.PATCH`，候选版追加 `-rc.N`。
 版本号的单一来源是 `project.godot` 的 `application/config/version`。
 
+## [1.0.0] - 2026-12-04
+
+正式提交版。玩法、数值、美术与音频保持 RC-1 定型内容，仅做录屏与封板收口。
+
+### 新增
+
+- 桌面端 `F11` 无边框全屏切换，并记住上次选择；Web / 百度 H5 不注册。
+- 桌面端 `F12` 将当前视口无损保存为 PNG，默认写入项目 `build/screenshots/`；导出后写入 exe 同级 `screenshots/`，均不进入仓库。
+- `Master` 总线末端挂载 `AudioEffectLimiter`（threshold `-3 dB`、ceiling `-1 dB`），防止录屏时多音效叠加削波。
+
+### 变更
+
+- 版本号统一为正式版 `1.0.0`，Windows FileVersion / ProductVersion 同步为 `1.0.0.0`。
+- `F3` 性能浮层与 `F4` 调试潮汐仅在编辑器调试构建可用，正式导出包不注册。
+- 运行期 `scripts/` 无高频或常驻 `print()`；F3 浮层默认隐藏；F12 截图成功仅输出一行保存路径。
+
+### 验证
+
+- 7 关 + 无尽 headless 加载零脚本错误。
+- 胜利撤退敌船在河道末端按世界距离平滑羽化，完全归零后才回收。
+- 望楼→士气条二段弧线在 16:9 与竖屏下全程在屏内，落点仍为红条当前末端。
+- Web 重导后百度官方 `check.py --orientation portrait` 维持 `result=pass, hard=0, soft=0`。
+
 ## [1.0.0-rc.1] - 2026-12-03
 
 首个 1.0.0 候选版本，用于 Windows / Web 打包测试与提交前验收。

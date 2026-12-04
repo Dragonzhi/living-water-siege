@@ -217,6 +217,8 @@ func _apply_action() -> void:
 			_game.hud.show_end(true, {"rice": 88, "deter": 5, "ships": 9, "culvert": 3, "wave": 4, "endless": false}, "")
 		"pause":
 			_game.hud.set_paused(true)
+		"help":
+			_game.hud._set_help_visible(true)
 		"f3":
 			_game._toggle_debug()
 		"freeze":

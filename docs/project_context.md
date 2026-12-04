@@ -50,10 +50,10 @@
 - [x] GitHub 开发库：`https://github.com/Dragonzhi/living-water-siege`（保留完整提交历史与可读提交说明）。
 - [ ] AtomGit **公开仓库**：官网「01 仓库提交」的读取对象，需含源码、README、LICENSE、LICENSES/。
 - [x] Windows 10/11 x86_64 构建：`build/windows/LivingWaterSiege.exe`（PCK 内嵌）。
-- [x] 版本号单一源：`project.godot` 的 `application/config/version = 1.0.0-rc.1`；`tools/release.py` 同步 Windows 资源、打包与 SHA256。
+- [x] 版本号单一源：`project.godot` 的 `application/config/version = 1.0.0`；`tools/release.py` 同步 Windows 资源、打包与 SHA256。
 - [x] RC-1 本地打包：`build/LivingWaterSiege-Windows-x64.zip`（39.4 MiB，SHA256 `a1445976e445bd66ae0217d527da9dbe8649ea6801e648ec2884e255bf18c379`），空目录解压启动 / 退出通过。
 - [ ] 上传 AtomGit Release（正式版不勾选「设置为预发版本」，运行包在下载列表首位）。
-- [x] HTML5 构建（可选网页试玩）：`build/index.html` + `index.pck` + `index.wasm`（单线程 WebGL2，RC-1 由 Godot 4.7.2 重导）。
+- [x] HTML5 构建（可选网页试玩）：`build/index.html` + `index.pck` + `index.wasm`（单线程 WebGL2，v1.0.0 重导）。
 - [x] 桌面端主界面「退出游戏」入口；Web 端自动隐藏。
 - [x] `LICENSE`（MIT）、`README.md`（官方 7 项结构）、`LICENSES/OFL.txt`、`LICENSES/NOTICE.txt`。
 - [x] `AI_AND_ASSETS_DECLARATION.md`、`ASSETS_LEDGER.md`。
@@ -94,6 +94,8 @@
 | 十三进士书院「活水守望令」 | `Space` |
 | 重开当前关卡 | `Backspace` |
 | 暂停 / 继续 | `P` 或 `Esc` |
+| 全屏 / 无损截图（仅桌面端） | `F11` / `F12`（截图写入 `build/screenshots/` 或 exe 同级 `screenshots/`） |
+| 调试浮层 / 调试潮汐（仅编辑器调试构建） | `F3` / `F4` |
 | 鼠标 | 点击水门、引水阀、书院；夜间/海雾移动鼠标提灯 |
 | 触屏 | 点按水门/阀门/书院；拖动提灯；布局自动适配竖屏 |
 
@@ -117,7 +119,7 @@ scenes/GamePlay.tscn     游戏场景（加载器 + 模拟 + HUD + 后处理 + �
 ```
 
 - 主场景：`res://scenes/MainMenu.tscn`。
-- Autoload：`GameState`（进度/设置/存档）、`AudioManager`（BGM / Ambience / SFX 三轨总线，程序化 PCM 音效、流水环境与生成式古琴）。
+- Autoload：`GameState`（进度/设置/存档）、`AudioManager`（BGM / Ambience / SFX 三轨总线，程序化 PCM 音效、流水环境与生成式古琴）、`DesktopTools`（桌面端 F11 全屏与 F12 无损截图，Web 端不注册）。
 - 渲染：`gl_compatibility`，WebGL2 友好；主界面与局内都使用全屏宣纸后处理。
 
 ### 5.2 主界面
@@ -160,8 +162,11 @@ scenes/GamePlay.tscn     游戏场景（加载器 + 模拟 + HUD + 后处理 + �
   - 望楼窥望反馈链：田→望楼 0.25s 细粒子流光（青白水光 / 枯烟），望楼轻颤并浮「盛 / 怯」；随后 0.40s 抛物线流光飞向左上士气条红条当前末端，稻金线叠半透明墨边提高宣纸底对比；抵达瞬间播放 `morale_hit_good / bad`，与延迟白条严格同帧。
   - 士气条受击：主条即时截断、暖白延迟条停 0.20s 后缩回；数字 1.0→1.28→1.0 弹跳、战旗轻抖、数字下方 `-x% / +x%` 上飘淡出；士气回升时整轨朱砂高光。
   - 竖屏下局内弹窗按 2.2× 放大，触控目标与字号随物理窗口可读。
+  - 竖屏镜头严格锁定 `fort_center`：横向以「堡体 + 两翼外河未淡出段」占 94.5% 屏宽取景（390×844 约 1.298×，较旧包围盒取景放大约 12.4%），纵向落在 HUD 下沿与操控盘上沿的安全区正中；望楼锚点内收至 `(1050, 32)`，完整落在东北空白区并仍压在山包等高线上，田→望楼→士气条两段流光随 `watchtower.position` 自动对齐。
 - `scripts/autoload/AudioManager.gd`
-  - 运行时建立 `BGM`（-8 dB）/ `Ambience`（-12 dB）/ `SFX`（0 dB）三条子总线，全部汇入 `Master`；BGM 与 Ambience 各挂 `AudioEffectLowPassFilter`。
+  - 三条子总线 `BGM`（-7.5 dB）/ `Ambience`（-10 dB）/ `SFX`（0 dB）由 `default_bus_layout.tres` 在引擎启动时创建，全部汇入 `Master`；BGM 与 Ambience 各挂 `AudioEffectLowPassFilter`。
+  - `Master` 末端挂 `AudioEffectLimiter`（threshold `-3 dB`、ceiling `-1 dB`），防止录屏时三级浪连沉多船、号角与技能叠加削波；正常音量与低通效果不变。
+  - Web 端禁止运行时 `AudioServer.add_bus()`：Godot 4.3–4.7 的 `Bus.addAt(-1)` 会打乱 JS bus 数组，把 Master 的 send 指向错误总线并断开输出，表现为 BGM / 环境音 / 音效全部静音。总线一律走布局资源，`_ensure_bus()` 仅用 `bus_count` 扩位兜底。
   - `set_muffled(true, 0.45s)` 在暂停或浓海雾时把截止频率平滑压到 `1100 Hz`，恢复晴朗/继续时回到 `18000 Hz`；静音统一静音 `Master`。
   - 16 路 SFX 池，同 key `60ms` 防连发（UI 音除外），水门/阀门/击沉/撞门/火矢/暗渠叠加 `0.94–1.06` 音高微随机。
   - `4.0s` 无缝流水环境音（首尾 0.25s 交叉淡化）；D 宫五声 8 音 Karplus-Strong 古琴按 `menu / day / night / tense` 稀疏拨奏，若 `res://assets/audio/bgm_day.ogg` 存在则优先播放外挂循环。
@@ -220,6 +225,7 @@ PostFX 5 → MenuUI 10 → ModalLayer 50
 - Web 导出已更新，主界面、开局、水门放浪与引水阀交互零控制台错误；新增反馈均为 0.25–0.40s 短时轻量绘制，无常驻逐帧新增。IAB 后台帧调度受限，60 FPS 需以前台浏览器复测为准。
 - 第 18 轮音频系统已通过桌面与 headless 验证（三轨总线、低通、16 路池、无缝环境音、古琴 BGM、新增埋点）；RC-1 已用 Godot 4.7.2 重导 Windows / Web，并完成 Web 首次点击、暂停与返回营地检查，控制台零错误。
 - RC-1 打包：Windows exe 内嵌 Godot 4.7.2，FileVersion `1.0.0.1` / ProductVersion `1.0.0.0`；`build/LivingWaterSiege-Windows-x64.zip` 39.4 MiB，SHA256 `a1445976e445bd66ae0217d527da9dbe8649ea6801e648ec2884e255bf18c379`；空目录解压启动 / 退出通过，主界面显示 `v1.0.0 RC-1`；7 关 + 无尽 headless 零脚本错误；前台 1280×720 约 61.6 FPS（vsync）。
+- v1.0.0 定版（2026-12-04）：Windows exe FileVersion / ProductVersion `1.0.0.0`，主界面显示 `v1.0.0`；`build/LivingWaterSiege-Baidu-H5.zip` 13,793,429 B（13.15 MiB），SHA256 `928e304236fdbec50fa0d383af80d73f18e068b9ce51ded4b4e190b123216e0c`；zip 内官方 `check_result.data` 为 `result=pass / hard=0 / soft=0 / portrait`。Web 首次手势后 BGM、流水环境音与阀门音效 RMS 实测非零；7 关 + 无尽 headless 零脚本错误；胜利撤退羽化与 16:9 / 竖屏士气二段弧线复检通过。
 
 ---
 
