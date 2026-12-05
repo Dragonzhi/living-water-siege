@@ -91,7 +91,7 @@ godot --headless --path . --export-pack "Windows Desktop" build/game.pck
 
 将本次导出的 `build/game.pck` 复制到 Dora 评审提交的仓库根目录，与 `init.lua`、`.dora/` 和完整 Godot 源码一同交付。开发期间根目录的 PCK 由 Git 忽略。制作正式评审提交时显式暂存这一个已验证的 PCK（`git add -f -- game.pck`）。提交后如游戏代码或资源有改动，须从新快照重新导出并更新 PCK。
 
-用 Dora SSR 1.10.2 Windows x64 OpenGL 版从新副本启动，检查主菜单版本号、首关键鼠操作、放浪后的尾迹、音频和停止流程。确认 README 的 Dora 运行方式可复现后再锁定评审提交。
+用 Dora SSR 1.10.2 Windows x64 OpenGL 版从新副本启动，检查主菜单版本号、首关键鼠操作、放浪后的尾迹和音频。在主菜单点击「退出游戏」，确认回到内置编辑器并能再次运行。确认 README 的 Dora 运行方式可复现后再锁定评审提交。
 
 ## 5. 压包与校验
 

@@ -16,7 +16,11 @@ game:schedule(function()
 	game.scaleX, game.scaleY = scale, scale
 	local runtime_error = game.lastError
 	if runtime_error == "Godot project requested quit" then
-		game:removeFromParent()
+		-- In development mode Dora handles Shutdown through the IDE's Stop path.
+		Dora.App:shutdown()
+		if Dora.App.devMode and Dora.App.webIDEEnabled then
+			Dora.emit("AppWebView", "/ide/show", true)
+		end
 		return true
 	end
 	if runtime_error ~= "" then

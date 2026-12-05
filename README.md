@@ -48,7 +48,7 @@
 
 ### 在 Dora SSR 中运行
 
-使用 [Dora SSR 1.10.2](https://github.com/IppClub/Dora-SSR/releases/tag/v1.10.2) 的 **Windows x64 OpenGL** 版。在 Dora Web IDE 工作区放入本项目，确认 `game.pck` 与根目录的 [`init.lua`](init.lua) 同级，选中项目后点击「运行」。游戏支持鼠标和上述键位。结束试玩时可使用 Dora 的「停止」。
+使用 [Dora SSR 1.10.2](https://github.com/IppClub/Dora-SSR/releases/tag/v1.10.2) 的 **Windows x64 OpenGL** 版。在 Dora Web IDE 工作区放入本项目，确认 `game.pck` 与根目录的 [`init.lua`](init.lua) 同级，选中项目后点击「运行」。游戏支持鼠标和上述键位。点击游戏主界面的「退出游戏」可结束本次运行并返回内置编辑器，也可在 Web IDE 中点击「停止」。
 
 若当前检出的源码没有 `game.pck`，用 Godot 4.7.2 打开这个版本的工程并完成资源导入，然后在「项目 → 导出」中选择 **Windows Desktop**，点「导出 PCK/ZIP」并保存为 `game.pck`。命令行操作见[发布流程](docs/RELEASING.md#dora-评审包)。
 
