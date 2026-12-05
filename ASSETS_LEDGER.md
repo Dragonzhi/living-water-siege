@@ -20,7 +20,7 @@
 | FluidSynth / FFmpeg / Python | `fluidsynth` v2.6.3 + `MuseScore_General.sf3`（MIT）+ `ffmpeg` + `numpy`/`scipy`/`librosa`/`soundfile` | 离线多轨 MIDI 渲染、实录裁剪混音、混响与 EBU R128 响度归一化 | LGPL-2.1 / MIT / BSD（仅构建期） | 否（`sf3` 仅用于构建期离线渲染，不随发行包分发） |
 
 - 无第三方 Godot 插件、UI 框架、图集或 3D 模型。
-- 引擎与字体许可全文随仓库/发行包保留：`LICENSE`、`LICENSES/OFL.txt`、`LICENSES/NOTICE.txt`（`assets/fonts/` 下保留同名副本）。
+- 项目代码许可见 `LICENSE`。字体许可与来源见 `LICENSES/OFL.txt` 和 `LICENSES/NOTICE.txt`（`assets/fonts/` 下保留同名副本）。Godot 引擎沿用其上游 MIT 许可。
 
 ---
 
@@ -73,7 +73,7 @@
 
 ## 3. 程序化 / 自制资产
 
-以下资产均由作者在赛期内通过代码、手写 SVG 或参数化绘制生成；随项目按 MIT 许可（字体除外）。
+以下素材由作者在赛期内编写、绘制或生成。自 `v1.0.2` 起，程序代码按 AGPL-3.0-only 授权，团队原创非代码资产按 CC BY 4.0 授权。
 
 | 资产类别 | 位置 / 实现 | 生成方式 | 备注 |
 |---|---|---|---|
@@ -126,10 +126,11 @@
 
 | 内容 | 许可 | 文件 |
 |---|---|---|
-| 项目代码、程序化资产、自制 SVG、文档 | MIT | `LICENSE` |
+| 项目原创代码、着色器和 Dora 启动脚本 | AGPL-3.0-only | `LICENSE` |
+| 团队原创非代码资产、关卡数据、文档和实机封面 | CC BY 4.0 | `LICENSES/CC-BY-4.0.txt` |
 | Noto Sans SC 子集 | SIL OFL 1.1 | `LICENSES/OFL.txt` |
 | Source Han Serif CN 子集 | SIL OFL 1.1 | `LICENSES/OFL.txt` |
-| 开源音频素材（`assets/audio/*.ogg`） | CC0 1.0 / CC-BY 4.0 | 见第 1.1 节明细 |
+| 开源音频素材（`assets/audio/*.ogg`） | CC0 1.0 / CC BY 4.0；构建期 SoundFont 保留 MIT | 见第 1.1 节明细 |
 | Godot Engine | MIT | 引擎发行说明 |
 
 ---

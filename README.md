@@ -2,9 +2,9 @@
 
 # 活水围城 · 望田退敌
 
-![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478CBF?style=for-the-badge)
-[![代码许可 MIT](https://img.shields.io/badge/License-MIT-527A35?style=for-the-badge)](LICENSE)
-[![原创资产 MIT](https://img.shields.io/badge/Assets-MIT-647B36?style=for-the-badge)](LICENSE)
+![Dora SSR 1.10.2](https://img.shields.io/badge/Dora%20SSR-1.10.2-526D82?style=for-the-badge) ![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478CBF?style=for-the-badge)
+[![代码许可 AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-527A35?style=for-the-badge)](LICENSE)
+[![原创资产 CC BY 4.0](https://img.shields.io/badge/Assets-CC%20BY%204.0-647B36?style=for-the-badge)](LICENSES/CC-BY-4.0.txt)
 
 ## 游戏介绍
 
@@ -44,13 +44,22 @@
 
 源码运行：使用 **Godot 4.7.2 stable**（标准版，非 .NET）打开 `project.godot`，主场景为 `res://scenes/MainMenu.tscn`，首次导入资源后按 `F5` 运行。同一工程可导出为单线程 HTML5 / WebGL2 构建，需通过静态服务器访问，不能直接双击 `index.html`。
 
+### 在 Dora SSR 中运行
+
+使用 [Dora SSR 1.10.2](https://github.com/IppClub/Dora-SSR/releases/tag/v1.10.2) 的 **Windows x64 OpenGL** 版。在 Dora Web IDE 工作区放入本项目，确认 `game.pck` 与根目录的 [`init.lua`](init.lua) 同级，选中项目后点击「运行」。游戏支持鼠标和上述键位。结束试玩时可使用 Dora 的「停止」。
+
+从源码准备 `game.pck` 时，用 Godot 4.7.2 打开同一版本的工程并完成资源导入，然后在「项目 → 导出」中选择 **Windows Desktop**，点「导出 PCK/ZIP」并保存为 `game.pck`。命令行操作见[发布流程](docs/RELEASING.md#dora-评审包)。
+
 ## 开源协议
+
+原创代码与资产版权 © 2026 Dragonzhi。以下许可适用于 `v1.0.2` 起的项目版本。此前发布版本的授权以其对应标签中的许可为准。
 
 | 范围 | 适用许可 | 署名 |
 | --- | --- | --- |
-| 项目原创代码（`scripts/`、`shaders/`、`tools/` 中的 GDScript、GDShader 与 Python 脚本） | [MIT](LICENSE) | Dragonzhi |
-| 团队原创非代码资产（程序化绘制场景、自研 SVG 图标、关卡 JSON、混音编曲成品、文案与文档） | [MIT](LICENSE) | Dragonzhi |
-| 原创写意测绘底图（`assets/terrain/yongchang_contours.svg`） | [MIT](LICENSE) | Dragonzhi |
+| 项目原创代码（GDScript、GDShader、Python 工具、Dora Lua 入口及其他原创程序代码） | [AGPL-3.0-only](LICENSE) | Dragonzhi |
+| 团队原创非代码资产（程序化生成的画面、自制图标与底图、关卡数据、原创编曲、文案、文档与实机封面） | [CC BY 4.0 正文](LICENSES/CC-BY-4.0.txt) · [许可页面](https://creativecommons.org/licenses/by/4.0/) | Dragonzhi |
+
+混合音频中的项目原创部分适用 CC BY 4.0。第三方字体、音频采样、音乐分轨及组件保留原许可和署名，来源及修改见下方与 [素材台账](ASSETS_LEDGER.md)。再发布原创资产时请保留署名和许可链接，并标明修改。
 
 ## 第三方素材与组件
 

@@ -12,7 +12,7 @@ config_version=5
 
 config/name="活水围城 · 望田退敌"
 config/description="以永昌堡水网为骨，以青绿矿彩宣纸版画为皮的塔防/水利守望小品。"
-config/version="1.0.1"
+config/version="1.0.2"
 run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/icons/app_icon.png"
