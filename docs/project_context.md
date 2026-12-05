@@ -37,7 +37,7 @@
 
 赛事官方入口：<https://2026gamejam.osgame.org/>
 
-参赛分类：**第二类「其它引擎开源作品」**（Godot 4.7.2，不做 Dora 适配，不申报 Dora 社区奖）。
+本项目以 Godot 开源作品参赛。`v1.0.2` 兼容 Dora SSR 1.10.2，计划申报 Dora 开源社区奖与百度 H5 赛道。
 
 评分口径（纠偏）：综合得分按五维加权，专家 `30%` + 大众评委 `30%` + 参赛者互评 `40%`，**无「传播运营 20%」**；基础权重创意 / 玩法 / 叙事 / 视听各 `15%`、完成度 `20%`，另加 2 个自选侧重点各 `+10` 个百分点。公式与奖项叠加细则见 `docs/00 赛事与设计上下文.md`。
 
@@ -50,15 +50,15 @@
 - [x] GitHub 开发库：`https://github.com/Dragonzhi/living-water-siege`（保留完整提交历史与可读提交说明）。
 - [ ] AtomGit **公开仓库**：官网「01 仓库提交」的读取对象，需含源码、README、LICENSE、LICENSES/。
 - [x] Windows 10/11 x86_64 构建：`build/windows/LivingWaterSiege.exe`（PCK 内嵌）。
-- [x] 版本号单一源：`project.godot` 的 `application/config/version = 1.0.0`；`tools/release.py` 同步 Windows 资源、打包与 SHA256。
+- [x] 版本号单一源：`project.godot` 的 `application/config/version`（当前为 `1.0.2`）；`tools/release.py` 同步 Windows 资源、打包与 SHA256。
 - [x] RC-1 本地打包：`build/LivingWaterSiege-Windows-x64.zip`（39.4 MiB，SHA256 `a1445976e445bd66ae0217d527da9dbe8649ea6801e648ec2884e255bf18c379`），空目录解压启动 / 退出通过。
 - [ ] 上传 AtomGit Release（正式版不勾选「设置为预发版本」，运行包在下载列表首位）。
 - [x] HTML5 构建（可选网页试玩）：`build/index.html` + `index.pck` + `index.wasm`（单线程 WebGL2，v1.0.0 重导）。
 - [x] 桌面端主界面「退出游戏」入口；Web 端自动隐藏。
-- [x] `LICENSE`（MIT）、`README.md`（官方 7 项结构）、`LICENSES/OFL.txt`、`LICENSES/NOTICE.txt`。
+- [x] `README.md` 双引擎徽标、`LICENSE`（AGPL-3.0-only）、`LICENSES/CC-BY-4.0.txt`、字体 OFL 与来源说明。
 - [x] `AI_AND_ASSETS_DECLARATION.md`、`ASSETS_LEDGER.md`。
 - [x] `docs/00 赛事与设计上下文.md`（单一事实源）与本文（精简索引）。
-- [ ] 提交前重新导出 Windows 构建，并在干净目录做一次启动 / 退出复测。
+- [ ] 从同一份最终源码导出 `v1.0.2` Windows、百度 H5 和 Dora 运行包，复测后再锁定评审提交。
 - [ ] 锁版：截止后不再替换评审版本；不对已锁定提交 / Tag 强推或删除覆盖。
 
 ### 3.2 赛事材料
@@ -66,8 +66,8 @@
 - [ ] 作品名称、简介、封面：原图 ≤20MB，官网在线裁剪 16:9（1600×900、≤2MB）。
 - [ ] 演示视频 ≤5 分钟；发布 B 站并带 `#2026开源游戏开发大赛` 活动话题（官网自动核对），提交链接。
 - [ ] 至少 3 篇内容不重复、**无需登录即可公开访问**的开发者日志。
-  - 当前已有：`docs/devlog/02 让敌酋看见稻浪.md`、`docs/devlog/03 字在纸下面（草稿）.md`。
-  - 提交前需把 `03` 转为成稿并再补至少 1 篇，确认 3 篇均可公开阅读。
+  - 仓库内已有[《让敌酋看见稻浪》](devlog/02%20让敌酋看见稻浪.md)和[《做完六关，我又回去改了第一关》](devlog/03%20做完六关，我又回去改了第一关.md)两篇成稿。
+  - 提交前整理至少 3 篇已公开的日志链接，并确认均可免登录阅读。
 - [ ] 《AI 使用与素材声明》与素材台账链接已写入 README。
 - [ ] 官网四步提交：01 仓库提交 → 02 作品信息 → 03 参评材料 → 04 核对并「确认提交并发布」。
 - [ ] 完成赛事规定的参赛者互评（未完成将失去评奖资格）。
@@ -237,7 +237,7 @@ PostFX 5 → MenuUI 10 → ModalLayer 50
 - `README.md`：官方 7 项结构（介绍、操作、协议、第三方素材、AIGC 声明）。
 - `AI_AND_ASSETS_DECLARATION.md`：AI 使用、赛前代码申报、自研/程序化资产、第三方素材。
 - `ASSETS_LEDGER.md`：外部依赖、字体许可、文化元素考据与转译说明。
-- `LICENSE` / `LICENSES/`：项目代码 MIT、字体 OFL 全文与来源说明。
+- `LICENSE` / `LICENSES/` 保存原创代码 AGPL-3.0-only、原创非代码资产 CC BY 4.0、字体 OFL 全文及来源说明。
 - `docs/devlog/`：开发者日志与实机截图。
 
 ---

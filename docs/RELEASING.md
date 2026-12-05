@@ -1,6 +1,6 @@
 # 版本与发布流程
 
-本文记录《活水围城 · 望田退敌》的版本号、Git tag、Windows 打包与 Release 规则。
+本文记录《活水围城 · 望田退敌》的版本号、Git tag、Windows、Web、Dora 评审包与 Release 流程。
 赛程与提交硬规范以 `docs/00 赛事与设计上下文.md` 为准，本文只负责可复现的发布操作。
 
 ## 1. 单一版本源
@@ -9,16 +9,16 @@
 
 ```ini
 [application]
-config/version="1.0.0-rc.1"
+config/version="1.0.2"
 ```
 
-- 主界面左下角从该字段动态读取并显示：`1.0.0-rc.1` → `v1.0.0 RC-1`，正式版 `1.0.0` → `v1.0.0`。
+- 主界面左下角从该字段动态读取并显示：`1.0.0-rc.1` → `v1.0.0 RC-1`，正式版 `1.0.2` → `v1.0.2`。
 - Windows 导出预设的 `application/file_version` / `application/product_version` 由
   `tools/release.py` 同步，不要再手改第二份版本号。
 - 修改版本后运行：
 
 ```bash
-python tools/release.py set-version 1.0.0-rc.1
+python tools/release.py set-version 1.0.2
 python tools/release.py check
 ```
 
@@ -27,7 +27,7 @@ python tools/release.py check
 | 类型 | `project.godot` | Tag | Release |
 |---|---|---|---|
 | 候选版 | `1.0.0-rc.1` | `v1.0.0-rc.1` | 勾选「设置为预发版本」 |
-| 正式版 | `1.0.0` | `v1.0.0` | 不勾选「设置为预发版本」 |
+| 正式版 | `1.0.2` | `v1.0.2` | 不勾选「设置为预发版本」 |
 
 - Tag 使用附注标签，与 Release 一一对应：
 
@@ -47,7 +47,7 @@ git tag -a v1.0.0-rc.1 -m "v1.0.0-rc.1 打包测试版"
 |---|---|---|
 | `1.0.0-rc.1` | `1.0.0.1` | `1.0.0.0` |
 | `1.0.0-rc.2` | `1.0.0.2` | `1.0.0.0` |
-| `1.0.0` | `1.0.0.0` | `1.0.0.0` |
+| `1.0.2` | `1.0.2.0` | `1.0.2.0` |
 
 导出预设中同时保留：
 
@@ -81,7 +81,7 @@ Godot 4.7.2 导出时会调用编辑器设置里的 rcedit；若导出报资源�
 
 ### Dora 评审包
 
-从准备参评的游戏源码快照生成 PCK，使用 Godot 4.7.2 完成资源导入：
+Windows、Web 和 Dora 的运行包都从同一份准备参评的游戏源码快照导出。生成 PCK 前，使用 Godot 4.7.2 完成资源导入：
 
 ```bash
 mkdir -p build
@@ -91,7 +91,7 @@ godot --headless --path . --export-pack "Windows Desktop" build/game.pck
 
 将本次导出的 `build/game.pck` 复制到 Dora 评审提交的仓库根目录，与 `init.lua`、`.dora/` 和完整 Godot 源码一同交付。开发期间根目录的 PCK 由 Git 忽略。制作正式评审提交时显式暂存这一个已验证的 PCK（`git add -f -- game.pck`）。提交后如游戏代码或资源有改动，须从新快照重新导出并更新 PCK。
 
-用 Dora SSR 1.10.2 Windows x64 OpenGL 版从新副本启动，检查主菜单版本号、首关键鼠操作、音频和停止流程。确认 README 的 Dora 运行方式可复现后再锁定评审提交。
+用 Dora SSR 1.10.2 Windows x64 OpenGL 版从新副本启动，检查主菜单版本号、首关键鼠操作、放浪后的尾迹、音频和停止流程。确认 README 的 Dora 运行方式可复现后再锁定评审提交。
 
 ## 5. 压包与校验
 
@@ -122,12 +122,12 @@ python tools/release.py package
 
 ```bash
 git push origin main
-git push origin v1.0.0-rc.1
+git push origin v1.0.2
 ```
 
 2. 在 AtomGit 公开仓库「发行版（Releases）→ 新建发行版」选择对应 tag。
 3. 上传 `LivingWaterSiege-Windows-x64.zip`，确认运行包在下载列表首位、匿名可下载。
-4. RC 勾选「设置为预发版本」；最终提交的 `v1.0.0` 正式版不勾选。
+4. RC 勾选「设置为预发版本」；正式版不勾选。
 5. 记录提交哈希、tag、Release 链接与 zip 的 SHA256。
 6. Release 更新后回官网「01 仓库提交」重新读取并重新提交。
 
@@ -140,5 +140,6 @@ git push origin v1.0.0-rc.1
 - [ ] 空目录解压后可启动、暂停、返回、退出。
 - [ ] 主界面版本号与 tag 一致。
 - [ ] Web 控制台零错误，首次点击音频正常。
-- [ ] 七关 + 无尽加载零脚本错误。
+- [ ] 六个剧情关卡与无尽模式均可加载，未出现脚本错误。
+- [ ] AtomGit 评审提交包含与 Windows / Web 同一源码版本导出的 `game.pck`，从新检出的副本能在 Dora SSR 中运行。
 - [ ] 工作区无未提交受跟踪文件；tag 指向已验收提交。

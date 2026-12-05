@@ -881,7 +881,7 @@ func _step_surges(delta: float) -> void:
 				fx.spawn_text(boat.position + Vector2(0.0, -24.0), hurt_text % int(round(float(result.damage))), ThemePalette.AMBER_LIGHT, 12)
 		if surge.finished:
 			_surges.remove_at(i)
-			surge.queue_free()
+			surge.finish_visuals()
 
 
 # ---------------------------------------------------------------------------

@@ -61,7 +61,7 @@
 | 2.5D 建筑与场景 | `DrawKit` / `Node2D._draw()` / `SubViewport` 静态烘焙 | 城墙、敌台、水门、书院、水车、阀门、望楼、田埂、芦苇等由几何与调色板程序化绘制 |
 | 宋画水纹 | `shaders/water_flow.gdshader` | 方向自适应正交坐标、断续行波、暗衬、贴岸微沫、护城河环流与河口同相位延长段 |
 | 宣纸后处理 | `shaders/xuan_paper_post.gdshader` | 纸色、纤维、墨晕、暗角与昼夜色温；全屏后处理 |
-| 三级浪花 | `WaterSurge` / `scripts/entities/WaterSurge.gd` + Shader/绘制 | 涌流、急流、狂澜的形态、颜色与冲沉反馈由代码生成 |
+| 三级浪花 | `WaterSurge` / `scripts/entities/WaterSurge.gd` + Shader/绘制 | 涌流、急流、狂澜的形态、颜色、冲沉反馈及白沫尾迹由代码生成 |
 | 夜雾 / 海雾 / 河灯 | `WeatherFX`、`LanternNight`、`LightBloom` | 夜雾、海雾、河灯、香火、光晕与光标提灯均为程序化绘制/合成 |
 | 写意测绘底图 | `assets/terrain/yongchang_contours.svg`、`LevelLoader` | 赛期内参照「西山迎川、东望东海」格局手调/工具导出的单色 SVG（2200×1500 逻辑画布、24 条路径：8 条细等高线 + 10 条主等高线 + 6 条海线，内建分层透明度）→ Godot 导入 2046×1395 单张纹理 | 以永昌堡为画布中心；按游戏护城河 728×628 扩大 keep-out，西山整体西移、望楼高丘独立于 SVG (520,-324) / 世界 (1160,48)；西北/西南双山、迎川鞍部与东南海线；层级压在宣纸之上、水体/城体之下；`modulate` 切换昼夜 |
 | 音频系统 | `scripts/autoload/AudioManager.gd`、`assets/audio/*.ogg` | 预加载 26 个 44.1 kHz 立体声 OGG Vorbis 音频（2 首无缝循环国风 BGM + 1 条 28s 护城河流水环境音 + 23 个实录混音音效，总计 2.04 MB）；`BGM / Ambience / SFX` 三轨总线、1.2s 双播放器交叉淡化、16 路 SFX 池与微随机防机械感；外部素材源自 OpenGameArt.org（CC0 1.0 / CC-BY 4.0）与 `MuseScore_General.sf3`（MIT 离线渲染），详见 `ASSETS_LEDGER.md` 第 1.1 节 |

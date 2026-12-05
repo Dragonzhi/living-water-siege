@@ -3,8 +3,9 @@
 本项目的发布版本遵循 Semantic Versioning：正式版为 `MAJOR.MINOR.PATCH`，候选版追加 `-rc.N`。
 版本号的单一来源是 `project.godot` 的 `application/config/version`。
 
-## [1.0.2] - 未发布
+## [1.0.2] - 2026-12-05
 
+- 优化三级开闸浪花的轮廓与青白层次，狂澜保留淡金浪脊。浪头推过后，尾迹白沫沿河道散开并淡出。放浪所需水压、伤害与击退数值沿用上一版。
 - 增加 Dora SSR 1.10.2 的 GodotNode 启动入口、项目资料和实机封面。
 - 本版本原创代码采用 AGPL-3.0-only，有权授权的原创非代码资产采用 CC BY 4.0。第三方内容沿用原许可。
 
