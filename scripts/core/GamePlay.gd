@@ -58,7 +58,6 @@ var _tide_moat_offset: float = 0.0
 var _first_spawn_seen: bool = false
 var _heavy_warned: bool = false
 var _skill_ready_notified: bool = false
-var _introduced_boat_types: Dictionary = {}
 var _low_gate_warned: Dictionary = {}
 var _audio_unlocked: bool = false
 var _sea_fog_active: bool = false
@@ -662,23 +661,24 @@ func _teach_visible_enemy() -> void:
 	for boat in _boats:
 		if boat.dead or not boat.visible or boat.modulate.a < 0.30 or not view.has_point(canvas * boat.global_position):
 			continue
-		var kind: StringName = &"raid" if boat.is_raid else boat.type
-		if kind == &"skiff" or _introduced_boat_types.has(kind):
+		var kind := "raid" if boat.is_raid else String(boat.type)
+		if GameState.introduced_boat_types.has(kind):
 			continue
-		_introduced_boat_types[kind] = true
 		var text: String
 		match kind:
-			&"ram":
+			"ram":
 				text = "撞船会重创水门。看准它靠近的时机，等水压足够再放浪。"
-			&"heavy":
+			"heavy":
 				text = "楼船甲厚，浅浪很难冲沉。水压蓄到 80% 后放出狂澜。"
-			&"fire":
+			"fire":
 				text = "火攻船会停在远处射火矢。田着火后要持续引水，等火灭了再关闸。"
-			&"raid":
+			"raid":
 				text = "突袭艇比快艇更快。看清它往东南西北何处来，提前留好水压。"
 			_:
 				continue
-		hud.show_tutorial_event("boat_" + String(kind), boat.display_name, text, boat.global_position, false)
+		if hud.show_tutorial_event("boat_" + kind, boat.display_name, text, boat.global_position, false):
+			GameState.introduced_boat_types.append(kind)
+			GameState.save_profile()
 		break
 
 

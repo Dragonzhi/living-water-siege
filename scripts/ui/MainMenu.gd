@@ -790,23 +790,6 @@ func _build_seal() -> Control:
 	style.content_margin_bottom = 3.0
 	seal.add_theme_stylebox_override("panel", style)
 
-	var frame_margin := MarginContainer.new()
-	frame_margin.add_theme_constant_override("margin_left", 4)
-	frame_margin.add_theme_constant_override("margin_right", 4)
-	frame_margin.add_theme_constant_override("margin_top", 4)
-	frame_margin.add_theme_constant_override("margin_bottom", 4)
-	frame_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	seal.add_child(frame_margin)
-	var frame := Panel.new()
-	var frame_style := StyleBoxFlat.new()
-	frame_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	frame_style.border_color = Color(1.0, 0.976, 0.953, 0.38)
-	frame_style.set_border_width_all(1)
-	frame_style.set_corner_radius_all(0)
-	frame.add_theme_stylebox_override("panel", frame_style)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame_margin.add_child(frame)
-
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	seal.add_child(center)
@@ -1477,8 +1460,9 @@ func _build_modal_header(title: String, key: String) -> Control:
 	title_col.add_theme_constant_override("separation", 2)
 	title_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(title_col)
-	var eyebrow := _label(_modal_subtitle(key), _fs(10), _accent_color(), false)
-	title_col.add_child(eyebrow)
+	var subtitle := _modal_subtitle(key)
+	if not subtitle.is_empty():
+		title_col.add_child(_label(subtitle, _fs(10), _accent_color(), false))
 	title_col.add_child(_label(title, _fs(21), _ink_color(), true))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1510,8 +1494,6 @@ func _build_modal_header(title: String, key: String) -> Control:
 
 func _modal_subtitle(key: String) -> String:
 	match key:
-		"chapters":
-			return "永昌堡抗倭纪事 · 六章直选"
 		"endless":
 			return "潮汐轮转 · 看你能守住几潮风雨"
 		"workshop":
@@ -1548,9 +1530,6 @@ func _build_chapter_modal(width: float, height: float) -> void:
 			first_card = card
 	if first_card != null and _modals.has("chapters"):
 		_modals["chapters"]["first"] = first_card
-	var hint := _label("点击章节即刻启程 · 「已守」为通关印记 · 当前进度以朱砂左标标示", _fs(10), _soft_color(), false)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(hint)
 
 
 func _make_chapter_card(entry: Dictionary, index: int) -> Button:

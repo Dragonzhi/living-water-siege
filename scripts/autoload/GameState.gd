@@ -8,6 +8,7 @@ var current_level_id: String = "level_01"
 var current_level_path: String = "res://data/levels/level_01.json"
 var unlocked_levels: Array[String] = ["level_01"]
 var completed_levels: Array[String] = []
+var introduced_boat_types: Array = []
 var best_stats: Dictionary = {}
 var settings: Dictionary = {
 	"muted": false,
@@ -55,6 +56,8 @@ func load_profile() -> bool:
 		completed_levels.clear()
 		for entry in completed:
 			completed_levels.append(str(entry))
+	var stored_boat_types: Variant = data.get("introduced_boat_types", [])
+	introduced_boat_types = stored_boat_types if stored_boat_types is Array else []
 	var stored_stats: Variant = data.get("best_stats", {})
 	if stored_stats is Dictionary:
 		best_stats = stored_stats
@@ -82,6 +85,7 @@ func save_profile() -> bool:
 		"current_level_path": current_level_path,
 		"unlocked_levels": unlocked_levels,
 		"completed_levels": completed_levels,
+		"introduced_boat_types": introduced_boat_types,
 		"best_stats": best_stats,
 		"settings": settings,
 	}

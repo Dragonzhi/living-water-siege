@@ -1881,13 +1881,14 @@ func _show_tutorial_step() -> void:
 
 func show_tutorial_event(
 	id: String, title: String, text: String, target: Vector2, first_chapter_only: bool = true
-) -> void:
+) -> bool:
 	if not _tutorial_enabled or _tutorial_seen.has(id):
-		return
+		return false
 	if first_chapter_only and _network.level_id != &"level_01":
-		return
+		return false
 	_tutorial_seen[id] = true
 	_queue_tutorial_note({"id": id, "title": title, "text": text, "target": target})
+	return true
 
 
 func _queue_tutorial_note(note: Dictionary) -> void:
