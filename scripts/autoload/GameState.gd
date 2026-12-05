@@ -202,3 +202,9 @@ func get_best(level_id: String) -> Dictionary:
 	if value is Dictionary:
 		return value
 	return {}
+
+
+func key_hint_mode_for(level_id: StringName) -> String:
+	if level_id == &"level_01":
+		return "always"
+	return str(settings.get("key_hint_mode", "hover"))

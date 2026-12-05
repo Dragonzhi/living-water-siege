@@ -5,7 +5,7 @@
 	"name": "火矢焚田",
 	"theme_mode": "dusk",
 	"night_fog": false,
-	"objective": "火攻船会隔岸抛射火矢点燃稻田；开闸引水方能灭火。东→北→西的单向暗渠只可顺流相济。",
+	"objective": "火攻船会隔岸抛射火矢点燃稻田；开闸持续引水方能灭火。东→北→西的单向暗渠只可顺流相济。",
 	"quote": "暮色压城，火矢拖着赤尾越过女墙；田里新穗，最怕一星余烬。",
 	"world": {
 		"width": 1280,
@@ -72,7 +72,7 @@
 		"enabled": true,
 		"opening_delay": 1.2,
 		"opening_gate": "gate_east",
-		"opening_type": "skiff",
+		"opening_type": "fire",
 		"base_interval": 2.25,
 		"min_interval": 1.18,
 		"interval_decay": 0.014,
@@ -90,8 +90,8 @@
 			},
 			{
 				"type": "fire",
-				"weight": 0.95,
-				"unlock_at": 2
+				"weight": 1.9,
+				"unlock_at": 0
 			},
 			{
 				"type": "ram",
@@ -104,6 +104,14 @@
 				"unlock_at": 45
 			}
 		]
+	},
+	"enemies": {
+		"fire": {
+			"first_shot_min": 0.9,
+			"first_shot_max": 1.5,
+			"repeat_min": 3.9,
+			"repeat_max": 5.0
+		}
 	},
 	"morale_max": 100,
 	"repair": {

@@ -38,6 +38,7 @@ var field_initial_grace: float = 2.0
 const FIELD_GRACE_EVAP_MULT: float = 0.35
 const FIELD_POUR_BASE: float = 4.2
 const FIELD_POUR_PRESSURE: float = 0.135
+const FIRE_WATER_COST: float = 1.7
 var field_safe_min: float = 25.0
 var field_safe_max: float = 78.0
 const FIELD_GROW_RATE: float = 1.55
@@ -104,6 +105,7 @@ class Field:
 	var moisture: float = 50.0
 	var maturity: float = 16.0
 	var fire: float = 0.0
+	var fire_water_left: float = 0.0
 	var state: StringName = &"healthy"
 	var valve_ids: Array[StringName] = []
 	var splash_glow: float = 0.0
@@ -454,6 +456,7 @@ func _parse_field(entry: Dictionary) -> void:
 	field.moisture = clampf(float(entry.get("moisture", field_initial_water)), 0.0, 100.0)
 	field.maturity = clampf(float(entry.get("maturity", 16.0)), 0.0, 100.0)
 	field.fire = clampf(float(entry.get("fire", 0.0)), 0.0, 100.0)
+	field.fire_water_left = field.fire * FIRE_WATER_COST
 	fields[id] = field
 	field_order.append(id)
 
@@ -644,14 +647,17 @@ func _step_fields(delta: float) -> void:
 			var supply := get_field_supply(field_id)
 			var fog_evap: float = sea_fog_evap_mult if sea_fog_active else 1.0
 			var evaporation: float = field_evap_rate * tide_evap_mult * fog_evap * grace_mult * (1.0 + field.fire / 100.0 * 1.6)
-			var moisture_delta: float = -evaporation
+			var incoming := 0.0
 			if supply > 0.0:
-				moisture_delta += (FIELD_POUR_BASE + supply * FIELD_POUR_PRESSURE) * tide_pour_mult
-			field.moisture = clampf(field.moisture + moisture_delta * delta, 0.0, 100.0)
-
-			if field.fire > 0.0 and supply >= 26.0:
-				field.fire = maxf(0.0, field.fire - (46.0 + supply * 0.48) * delta)
+				incoming = (FIELD_POUR_BASE + supply * FIELD_POUR_PRESSURE) * tide_pour_mult * delta
+			if field.fire > 0.0 and incoming > 0.0:
+				var used := minf(incoming, field.fire_water_left)
+				incoming -= used
+				field.fire_water_left -= used
 				field.splash_glow = maxf(field.splash_glow, 0.55)
+				if field.fire_water_left <= 0.0:
+					field.fire = 0.0
+			field.moisture = clampf(field.moisture + incoming - evaporation * delta, 0.0, 100.0)
 
 		if field.fire > 0.0:
 			if sea_fog_active:
@@ -669,6 +675,7 @@ func _step_fields(delta: float) -> void:
 			field.maturity = maxf(0.0, field.maturity - FIELD_DRY_DECAY * delta)
 
 		if was_burning and field.fire <= 0.0:
+			field.fire_water_left = 0.0
 			field_extinguished.emit(field_id)
 
 		var new_state := _compute_field_state(field)
@@ -735,6 +742,7 @@ func cast_living_water_order() -> bool:
 		if field == null:
 			continue
 		field.fire = 0.0
+		field.fire_water_left = 0.0
 		field.moisture = clampf(field.moisture, 36.0, 68.0)
 		field.splash_glow = 1.0
 		field.inspect_flash = 0.0
@@ -747,10 +755,12 @@ func ignite_field(field_id: StringName, amount: float) -> bool:
 	var field := get_field(field_id)
 	if field == null or amount <= 0.0:
 		return false
-	if rice_shield_timer > 0.0 or sea_fog_active:
+	if rice_shield_timer > 0.0 or sea_fog_active or field.moisture > field_safe_max:
 		return false
 	var was_burning := field.fire > 0.0
 	field.fire = clampf(maxf(field.fire, 8.0) + amount, 0.0, 100.0)
+	field.fire_water_left = minf(100.0 * FIRE_WATER_COST,
+		field.fire_water_left + (amount if was_burning else field.fire) * FIRE_WATER_COST)
 	field.splash_glow = 0.8
 	if not was_burning:
 		field_ignited.emit(field_id, amount)
@@ -882,35 +892,13 @@ func toggle_valve(valve_id: StringName) -> Dictionary:
 	valve.is_open = not valve.is_open
 	valve.shortcut_pulse = 0.6
 	var supply := get_valve_supply(valve_id)
-	var extinguished: Array[StringName] = []
-
-	if valve.is_open and supply >= 30.0:
-		for field_id in get_valve_fields(valve_id):
-			var field := get_field(field_id)
-			if field != null and field.fire > 0.0:
-				field.fire = 0.0
-				field.splash_glow = 1.0
-				extinguished.append(field_id)
-				field_extinguished.emit(field_id)
-		if not extinguished.is_empty():
-			_consume_source_pressure(valve_id, 7.0)
 
 	valve_toggled.emit(valve_id, valve.is_open)
 	return {
 		"action": "open" if valve.is_open else "close",
 		"valve_name": valve.display_name,
 		"supply": supply,
-		"extinguished": extinguished.size(),
 	}
-
-
-func _consume_source_pressure(valve_id: StringName, amount: float) -> void:
-	for edge in _edges:
-		if edge.type != &"feeder" or edge.to_id != valve_id:
-			continue
-		var gate := get_gate(edge.from_id)
-		if gate != null:
-			gate.pressure = maxf(10.0, gate.pressure - amount)
 
 
 # ---------------------------------------------------------------------------

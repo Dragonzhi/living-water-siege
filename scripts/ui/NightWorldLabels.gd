@@ -112,11 +112,11 @@ func _draw() -> void:
 
 
 func _always_show_keys() -> bool:
-	return str(GameState.settings.get("key_hint_mode", "hover")) == "always"
+	return GameState.key_hint_mode_for(_network.level_id if _network != null else &"") == "always"
 
 
 func _key_hints_enabled() -> bool:
-	return str(GameState.settings.get("key_hint_mode", "hover")) != "off"
+	return GameState.key_hint_mode_for(_network.level_id if _network != null else &"") != "off"
 
 
 func _draw_gate_status(

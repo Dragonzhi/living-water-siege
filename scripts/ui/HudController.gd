@@ -398,6 +398,10 @@ var _tutorial_label: Label
 var _tutorial_continue: Button
 var _tutorial_skip: Button
 var _tutorial_anchor: Vector2
+var _tutorial_note: Dictionary = {}
+var _tutorial_queue: Array[Dictionary] = []
+var _tutorial_seen: Dictionary = {}
+var _tutorial_enabled: bool = false
 var _tutorial_steps: Array[Dictionary] = []
 var _tutorial_index: int = -1
 var _tutorial_active: bool = false
@@ -515,9 +519,7 @@ func prepare_scene_exit() -> void:
 	if _tide_banner_tween != null and _tide_banner_tween.is_valid():
 		_tide_banner_tween.kill()
 	_tide_banner_tween = null
-	_tutorial_active = false
-	if _tutorial_root != null and is_instance_valid(_tutorial_root):
-		_tutorial_root.visible = false
+	_hide_tutorial()
 	_clear_intro()
 	_set_help_visible(false)
 	if _toast_root != null and is_instance_valid(_toast_root):
@@ -1139,7 +1141,7 @@ func _rebuild_ui() -> void:
 			_morale_bar.max_value = _network.morale_max
 	_refresh_key_hint_buttons()
 	if tutorial_was_reading:
-		_show_tutorial_step()
+		_present_tutorial_note(_tutorial_note)
 	_apply_responsive_layout()
 	_refresh_touch_pad_visibility(false)
 
@@ -1797,21 +1799,22 @@ func _build_tutorial() -> void:
 
 
 func _layout_tutorial_card() -> void:
-	var target := _network.fort_center
-	match str(_tutorial_steps[_tutorial_index].get("id")):
+	var target: Vector2 = _tutorial_note.get("target", _network.fort_center)
+	var note_id := str(_tutorial_note.get("id"))
+	match note_id:
 		"gate":
 			target = _network.get_gate(&"gate_east").position
 		"valve":
 			target = _network.get_valve(&"valve_east").position
-		"scout":
-			if is_instance_valid(_watchtower):
-				target = _watchtower.global_position
 
 	var to_overlay := _tutorial_root.get_global_transform_with_canvas().affine_inverse()
 	var bounds := _tutorial_root.size
 	if bounds.x < 100.0 or bounds.y < 100.0:
 		return
-	_tutorial_anchor = to_overlay * (get_viewport().get_canvas_transform() * target)
+	if note_id == "meters":
+		_tutorial_anchor = to_overlay * (_rice_bar.get_global_transform_with_canvas() * Vector2(_rice_bar.size.x * 0.5, _rice_bar.size.y))
+	else:
+		_tutorial_anchor = to_overlay * (get_viewport().get_canvas_transform() * target)
 	var width := 520.0 if _is_portrait else 280.0
 	var font_scale := 2.0 if _is_portrait else 1.0
 	var card_width := minf(width, bounds.x - 24.0)
@@ -1826,7 +1829,7 @@ func _layout_tutorial_card() -> void:
 	var gap := 44.0 if _is_portrait else 28.0
 	var place_left := _tutorial_anchor.x > bounds.x * 0.5
 	var x := _tutorial_anchor.x - card_size.x - gap if place_left else _tutorial_anchor.x + gap
-	var y := _tutorial_anchor.y - card_size.y * 0.75
+	var y := _tutorial_anchor.y + gap if note_id == "meters" else _tutorial_anchor.y - card_size.y * 0.75
 	_tutorial_card.position = Vector2(
 		clampf(x, 12.0, maxf(12.0, bounds.x - card_size.x - 12.0)),
 		clampf(y, 105.0 if _is_portrait else 64.0, maxf(105.0, bounds.y - card_size.y - 24.0))
@@ -1851,22 +1854,53 @@ func _setup_tutorial() -> void:
 	_tutorial_steps.clear()
 	_tutorial_index = -1
 	_hide_tutorial()
-	if _network == null or String(_network.level_id) != "level_01":
+	if _network == null or _network.level_id not in [&"level_01", &"level_02", &"level_03", &"level_04", &"level_05", &"level_06"]:
+		return
+	_tutorial_enabled = true
+	if _network.level_id != &"level_01":
 		return
 	_tutorial_active = true
 	_tutorial_steps = [
 		{"id": "gate", "title": "东门 · 放浪", "text": "水门会自行蓄压。等敌船靠近，再点东门或按 D 放浪。", "done": false},
 		{"id": "valve", "title": "引水闸 · 润田", "text": "点引水闸或按 Q / E 把水引进田。田水足了就关闸，守住绿区。", "done": false},
-		{"id": "scout", "title": "望楼 · 慑敌", "text": "田水在绿区时，敌酋窥望会掉士气。留意士气条，归零即可退敌。", "done": false},
+		{"id": "scout", "done": false},
 	]
 	_tutorial_index = 0
+	_queue_tutorial_note({
+		"id": "meters", "title": "士气与稻熟",
+		"text": "红旗是敌军士气，降到零即可退敌。金穗是全城稻田的平均熟度，涨满也能取胜。"
+	})
 	_show_tutorial_step()
 
 
 func _show_tutorial_step() -> void:
 	var step := _tutorial_steps[_tutorial_index]
-	_tutorial_heading.text = str(step.get("title"))
-	_tutorial_label.text = str(step.get("text"))
+	if step.has("title"):
+		_queue_tutorial_note(step)
+
+
+func show_tutorial_event(
+	id: String, title: String, text: String, target: Vector2, first_chapter_only: bool = true
+) -> void:
+	if not _tutorial_enabled or _tutorial_seen.has(id):
+		return
+	if first_chapter_only and _network.level_id != &"level_01":
+		return
+	_tutorial_seen[id] = true
+	_queue_tutorial_note({"id": id, "title": title, "text": text, "target": target})
+
+
+func _queue_tutorial_note(note: Dictionary) -> void:
+	if is_tutorial_reading():
+		_tutorial_queue.append(note)
+	else:
+		_present_tutorial_note(note)
+
+
+func _present_tutorial_note(note: Dictionary) -> void:
+	_tutorial_note = note
+	_tutorial_heading.text = str(note.get("title"))
+	_tutorial_label.text = str(note.get("text"))
 	_tutorial_root.show()
 	_layout_tutorial_card()
 	_tutorial_continue.grab_focus()
@@ -1877,17 +1911,23 @@ func _advance_tutorial() -> void:
 	while _tutorial_index < _tutorial_steps.size() and bool(_tutorial_steps[_tutorial_index].get("done", false)):
 		_tutorial_index += 1
 	if _tutorial_index >= _tutorial_steps.size():
-		_hide_tutorial()
+		_tutorial_active = false
 	else:
 		_show_tutorial_step()
 
 
 func _dismiss_tutorial_card() -> void:
+	if not _tutorial_queue.is_empty():
+		_present_tutorial_note(_tutorial_queue.pop_front())
+		return
 	if _tutorial_root != null:
 		_tutorial_root.hide()
 
 
 func _hide_tutorial() -> void:
+	_tutorial_enabled = false
+	_tutorial_seen.clear()
+	_tutorial_queue.clear()
 	_tutorial_active = false
 	_dismiss_tutorial_card()
 
@@ -1920,7 +1960,7 @@ func mark_tutorial_step(step_id: String) -> void:
 			all_done = false
 			break
 	if all_done:
-		_hide_tutorial()
+		_tutorial_active = false
 		return
 	if _tutorial_index >= 0 and _tutorial_index < _tutorial_steps.size():
 		if str(_tutorial_steps[_tutorial_index].get("id", "")) == step_id:
@@ -2523,7 +2563,7 @@ func _shortcut_list(gates: bool) -> String:
 
 
 func _key_hint_mode() -> String:
-	var mode := str(GameState.settings.get("key_hint_mode", "hover"))
+	var mode := GameState.key_hint_mode_for(_network.level_id if _network != null else &"")
 	if mode == "always" or mode == "off":
 		return mode
 	return "hover"
@@ -2541,10 +2581,12 @@ func _set_key_hint_mode(mode: String) -> void:
 
 func _refresh_key_hint_buttons() -> void:
 	var current := _key_hint_mode()
+	var fixed := _network != null and _network.level_id == &"level_01"
 	for button in _key_hint_buttons:
 		if button == null or not is_instance_valid(button):
 			continue
 		var active := str(button.get_meta("mode", "")) == current
+		button.disabled = fixed
 		UiDesign.style_segment_button(
 			button,
 			_night_mode,

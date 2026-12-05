@@ -58,6 +58,7 @@ var _tide_moat_offset: float = 0.0
 var _first_spawn_seen: bool = false
 var _heavy_warned: bool = false
 var _skill_ready_notified: bool = false
+var _introduced_boat_types: Dictionary = {}
 var _low_gate_warned: Dictionary = {}
 var _audio_unlocked: bool = false
 var _sea_fog_active: bool = false
@@ -209,6 +210,9 @@ func _process(delta: float) -> void:
 			if network.academy.charge >= 100.0 and not _skill_ready_notified:
 				_skill_ready_notified = true
 				AudioManager.play_chime(true)
+				hud.show_tutorial_event("order_ready", "十三进士书院",
+					"守望令已就绪。按 Space 或点书院，可补充水压、修门、灭火，让田水短时保持稳定。",
+					network.academy.position)
 				hud.show_toast("令", "活水守望令已就绪", "按 Space 或点击书院：四门 +35% 水压 · 灭火 · 风调雨顺 6 秒", false)
 			elif network.academy.charge < 99.0:
 				_skill_ready_notified = false
@@ -255,6 +259,8 @@ func _process(delta: float) -> void:
 			_cursor_alpha,
 			_cursor_alpha > 0.01
 		)
+	if mode == RunMode.PLAYING and not paused and not hud.is_tutorial_reading():
+		_teach_visible_enemy()
 
 	var wave_num: int = wave_controller.get_wave_number()
 	if wave_num != wave_number:
@@ -478,10 +484,7 @@ func _toggle_valve(valve_id: StringName) -> void:
 	var action := str(result.get("action", ""))
 	AudioManager.play_gate_toggle(action == "open")
 	if action == "open":
-		if int(result.get("extinguished", 0)) > 0:
-			hud.show_toast("灭", "活水灭火", "%s门引水成浪，田火尽熄" % valve_name, false)
-		else:
-			hud.show_toast("引", "引水润田", "%s门开启，活水入渠" % valve_name, false)
+		hud.show_toast("引", "引水润田", "%s门开启，活水入渠" % valve_name, false)
 	else:
 		hud.show_toast("闭", "闭阀防涝", "%s门闭合，水田自行排水" % valve_name, false)
 
@@ -554,6 +557,10 @@ func _on_spawn_requested(enemy_type: StringName, gate_id: StringName, is_raid: b
 		spawn_distance,
 		travel_time
 	)
+	if enemy_type == &"fire":
+		var fire_settings: Variant = enemy_override.get("fire", {})
+		if fire_settings is Dictionary:
+			boat.configure_fire_timing(fire_settings)
 	boat.configure_entry(entry_edge, level_loader.river_fade_length, entry_edge)
 	boat.gate_attacked.connect(_on_boat_gate_attacked)
 	boat.breach_occurred.connect(_on_boat_breach)
@@ -636,13 +643,43 @@ func _on_fire_arrow_impacted(field_id: StringName, world_position: Vector2) -> v
 		var field := network.get_field(field_id)
 		if field != null:
 			fx.spawn_gold_motes(field.center())
-			fx.spawn_text(field.center() + Vector2(0.0, -18.0), "风调雨顺", ThemePalette.RIPE_LIGHT, 12)
+			var protection := "积水难燃" if field.moisture > network.field_safe_max else "风调雨顺"
+			fx.spawn_text(field.center() + Vector2(0.0, -18.0), protection, ThemePalette.RIPE_LIGHT, 12)
 
 
 func _step_boats(delta: float) -> void:
 	for boat in _boats:
 		if not boat.dead:
 			boat.step(delta)
+
+
+func _teach_visible_enemy() -> void:
+	if network.level_id == &"level_01":
+		return
+	var viewport := get_viewport()
+	var canvas := viewport.get_canvas_transform()
+	var view := viewport.get_visible_rect().grow(-16.0)
+	for boat in _boats:
+		if boat.dead or not boat.visible or boat.modulate.a < 0.30 or not view.has_point(canvas * boat.global_position):
+			continue
+		var kind: StringName = &"raid" if boat.is_raid else boat.type
+		if kind == &"skiff" or _introduced_boat_types.has(kind):
+			continue
+		_introduced_boat_types[kind] = true
+		var text: String
+		match kind:
+			&"ram":
+				text = "撞船会重创水门。看准它靠近的时机，等水压足够再放浪。"
+			&"heavy":
+				text = "楼船甲厚，浅浪很难冲沉。水压蓄到 80% 后放出狂澜。"
+			&"fire":
+				text = "火攻船会停在远处射火矢。田着火后要持续引水，等火灭了再关闸。"
+			&"raid":
+				text = "突袭艇比快艇更快。看清它往东南西北何处来，提前留好水压。"
+			_:
+				continue
+		hud.show_tutorial_event("boat_" + String(kind), boat.display_name, text, boat.global_position, false)
+		break
 
 
 func _reflow_boats_for_river_change() -> void:
@@ -760,6 +797,10 @@ func _on_boat_gate_attacked(gate_id: StringName, damage: float, world_position: 
 	if network == null or _low_gate_warned.has(gate_id):
 		return
 	var gate := network.get_gate(gate_id)
+	if gate != null:
+		hud.show_tutorial_event("gate_attack", "敌船撞门",
+			"撞击会降低门体耐久。看门旁的耐久标记，等水压足了再放浪，把门前的敌船冲开。",
+			gate.position)
 	if gate != null and gate.durability < 40.0:
 		_low_gate_warned[gate_id] = true
 		hud.show_toast("危", "%s门危殆" % gate.display_name, "耐久不足四成，水门自行蓄压，速以激流清船", true)
@@ -852,6 +893,9 @@ func _on_watch_warning() -> void:
 	AudioManager.set_music_mood(&"tense")
 	hud.show_toast("望", "敌酋登高窥望！", "速稳水田，灭明火、防干防涝，勿使敌酋窥见虚实", true)
 	if watchtower != null:
+		hud.show_tutorial_event("scout_warning", "望楼 · 敌军窥望",
+			"号角响起后，敌酋会扫视水田。田水在绿区且无火，就能降低敌军士气；稻田越熟，敌军士气降得越多。",
+			watchtower.global_position)
 		fx.spawn_ripple(watchtower.position, ThemePalette.AMBER, 120.0, 0.62, 2.4)
 
 
@@ -1037,6 +1081,10 @@ func _on_tide_changed(phase: Dictionary) -> void:
 	hud.update_tide(snapshot)
 	var phase_id := StringName(str(phase.get("id", "normal")))
 	AudioManager.play_tide(phase_id == &"high")
+	if phase_id == &"high" or phase_id == &"low":
+		hud.show_tutorial_event("tide", "东海潮汐",
+			"涨潮时蓄压和引水更快，留心水涝。落潮时水势转弱，田干了就及时引水。",
+			network.fort_center, false)
 	if phase_id == &"high":
 		hud.show_tide_banner("东海涨潮", "蓄压倍增，谨防淹田", ThemePalette.TIDE_HIGH_NIGHT)
 	elif phase_id == &"low":
@@ -1331,7 +1379,12 @@ func _build_weather() -> void:
 		watchtower
 	)
 	_sea_fog_active = _weather.is_sea_fog_active()
+	if network.theme_mode == &"lantern_night":
+		hud.show_tutorial_event("night", "中元夜守",
+			"移动鼠标或拖动手指提灯，照出夜雾中的敌船。河灯照亮水道，也能让船慢下来。",
+			network.fort_center, false)
 	if _sea_fog_active:
+		_show_sea_fog_tutorial()
 		hud.show_toast("雾", "海雾弥江", "火箭难燃，敌船隐于雾中；移动鼠标提灯照敌", true)
 	# 重开/切关后无条件回正，避免上一局的海雾或暂停低通残留。
 	_sync_audio_muffle()
@@ -1381,9 +1434,16 @@ func _on_sea_fog_changed(active: bool) -> void:
 	AudioManager.play_fog_shift()
 	_sync_audio_muffle()
 	if active:
+		_show_sea_fog_tutorial()
 		hud.show_toast("雾", "海雾弥江", "火箭难燃，水田蒸发减缓；提灯照出雾中敌船", true)
 	else:
 		hud.show_toast("晴", "海雾渐散", "火矢复燃，水田蒸发加快，谨防焚田", false)
+
+
+func _show_sea_fog_tutorial() -> void:
+	hud.show_tutorial_event("sea_fog", "海雾弥江",
+		"海雾会藏起敌船，也能让火矢难燃。移动鼠标或拖动手指提灯，照出雾里的船。",
+		network.fort_center, false)
 
 
 func _on_culvert_started(_donor_id: StringName, _target_id: StringName, _path: PackedVector2Array) -> void:
@@ -1422,6 +1482,9 @@ func _on_field_state_changed(field_id: StringName, previous_state: StringName, n
 		&"flood":
 			if mode == RunMode.PLAYING:
 				AudioManager.play_field_warn()
+				hud.show_tutorial_event("flood", "稻田涝淹",
+					"水位超过绿区，稻田就会涝淹。关掉通向这块田的引水闸，等水位回到绿区。",
+					field.center())
 			hud.show_toast("涝", "%s涝淹" % field_name, "暂闭引水闸排水，谨防敌酋窥望露怯", true)
 		&"fire":
 			# 点燃时的镜头、音效与播报统一由 field_ignited 处理，避免重复。

@@ -60,6 +60,8 @@ var hit_flash: float = 0.0
 var wake_phase: float = 0.0
 var speed_multiplier: float = 1.0
 var fire_timer: float = 3.2
+var fire_repeat_min: float = 5.4
+var fire_repeat_max: float = 6.8
 var entry_edge_distance: float = 0.0
 var entry_warning_distance: float = 0.0
 var entry_fade_distance: float = ENTRY_FADE_DISTANCE
@@ -149,6 +151,15 @@ func configure_entry(
 	_refresh_visibility()
 
 
+func configure_fire_timing(options: Dictionary) -> void:
+	if options.has("first_shot_min") or options.has("first_shot_max"):
+		var first_min := maxf(0.1, float(options.get("first_shot_min", 2.4)))
+		var first_max := maxf(first_min, float(options.get("first_shot_max", 4.2)))
+		fire_timer = randf_range(first_min, first_max)
+	fire_repeat_min = maxf(0.1, float(options.get("repeat_min", 5.4)))
+	fire_repeat_max = maxf(fire_repeat_min, float(options.get("repeat_max", 6.8)))
+
+
 func get_time_to_visible_edge() -> float:
 	if gate == null or entry_edge_distance <= 0.0:
 		return 0.0
@@ -192,7 +203,7 @@ func step(delta: float) -> void:
 		# 火攻船在射程外停船抛射火矢
 		fire_timer -= delta
 		if fire_timer <= 0.0:
-			fire_timer = randf_range(5.4, 6.8)
+			fire_timer = randf_range(fire_repeat_min, fire_repeat_max)
 			var target_field := _pick_fire_target()
 			if target_field != null:
 				fire_arrow_requested.emit(position, target_field.center(), target_field.id)
