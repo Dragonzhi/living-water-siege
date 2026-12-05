@@ -1711,7 +1711,7 @@ func _build_keys_modal(width: float, height: float) -> void:
 	width = minf(width, 680.0) if not _portrait else width
 	var body := _create_modal("keys", "军情 · 操作", width, height)
 	body.add_child(_callout(
-		"水门自行蓄压，点击或按 W/A/S/D 开闸放浪；东→北→西单向暗渠只可顺流相济，稻田须守在 25%–78% 绿区。"
+		"水门自行蓄压，点击或按 W/A/S/D 开闸放浪；暗渠按各关水路自动相济。田水在绿区且无火，窥望就会降低敌军士气；稻越熟，降得越多。"
 	))
 	var cols: BoxContainer
 	if _portrait:

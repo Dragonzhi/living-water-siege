@@ -156,7 +156,9 @@ func _ready() -> void:
 		bool(initial_tide.get("enabled", false))
 	)
 
-	hud.show_intro_title(network.chapter, network.level_name, endless)
+	hud.update_runtime(network, elapsed, morale, wave_number)
+	if not hud.is_tutorial_reading():
+		hud.show_intro_title(network.chapter, network.level_name, endless)
 
 
 func _update_layout_mode(force: bool = false) -> void:
@@ -191,11 +193,17 @@ func _update_layout_mode(force: bool = false) -> void:
 
 
 func _process(delta: float) -> void:
-	if network == null or _scene_change_pending:
+	if network == null or _scene_change_pending or hud.is_tutorial_reading():
 		return
 
 	if mode == RunMode.PLAYING and not paused:
 		network.step(delta)
+		if hud.is_tutorial_step_pending("valve"):
+			for field_id in network.field_order:
+				var field := network.get_field(field_id)
+				if field.state == &"healthy" and network.get_field_supply(field_id) > 0.0:
+					hud.mark_tutorial_step("valve")
+					break
 		elapsed += delta
 		if network.academy != null:
 			if network.academy.charge >= 100.0 and not _skill_ready_notified:
@@ -292,7 +300,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _scene_change_pending:
+	if _scene_change_pending or hud.is_tutorial_reading():
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -438,12 +446,13 @@ func _toggle_gate(gate_id: StringName) -> void:
 	if action == "weak":
 		# 水压不足：不发射、不切状态，只给门体一次轻颤与闷响。
 		AudioManager.play_gate_thud()
+		if hud.is_tutorial_step_pending("gate"):
+			hud.show_toast("闸", "水压不足", "蓄到 30% 再放浪，等船靠近", false)
 		return
 
 	var gate_name := str(result.get("gate_name", "水门"))
 	var tier := int(result.get("tier", 1))
 	AudioManager.play_surge(tier)
-	hud.mark_tutorial_step("gate")
 	if tier >= 3:
 		camera.request_shake(&"fury", 0.95, 0.16)
 		camera.hitstop(0.045)
@@ -468,7 +477,6 @@ func _toggle_valve(valve_id: StringName) -> void:
 	var valve_name := str(result.get("valve_name", "引水闸"))
 	var action := str(result.get("action", ""))
 	AudioManager.play_gate_toggle(action == "open")
-	hud.mark_tutorial_step("valve")
 	if action == "open":
 		if int(result.get("extinguished", 0)) > 0:
 			hud.show_toast("灭", "活水灭火", "%s门引水成浪，田火尽熄" % valve_name, false)
@@ -479,6 +487,8 @@ func _toggle_valve(valve_id: StringName) -> void:
 
 
 func _cast_academy_order() -> void:
+	if hud.is_tutorial_reading():
+		return
 	if network == null or network.academy == null:
 		return
 	# 无论是否蓄满，按下 Space 都让书院键位印亮闪一次。
@@ -795,6 +805,7 @@ func _step_surges(delta: float) -> void:
 				continue
 			surge.register_hit(boat)
 			var result := boat.resolve_surge(surge.tier, surge.knockback)
+			hud.mark_tutorial_step("gate")
 			if surge.tier >= 3 and surge.hit_count >= surge.tier3_hit_limit:
 				surge.finished = true
 			fx.spawn_water_splash(boat.position, surge.tier >= 3)
@@ -927,6 +938,8 @@ func _apply_morale_hit(delta: float) -> void:
 	if absf(new_value - old_value) > 0.001:
 		morale = new_value
 		hud.play_morale_impact(old_value, new_value, max_morale, delta)
+		if new_value < old_value:
+			hud.mark_tutorial_step("scout")
 	_check_victory()
 
 
@@ -951,7 +964,8 @@ func _queue_sweep_bonus(bonus_damage: float) -> void:
 func _on_sweep_finished(pass_count: int, fail_count: int, all_passed: bool, bonus_damage: float) -> void:
 	if mode != RunMode.PLAYING:
 		return
-	hud.mark_tutorial_step("scout")
+	if fail_count > 0 and hud.is_tutorial_step_pending("scout"):
+		hud.show_toast("田", "先稳住田水", "将田水调回绿区，等下一次窥望", false)
 	if all_passed:
 		_queue_sweep_bonus(bonus_damage)
 		AudioManager.play_chime(true)
@@ -1150,6 +1164,8 @@ func _build_stats() -> Dictionary:
 # 其他
 # ---------------------------------------------------------------------------
 func _toggle_pause() -> void:
+	if hud.is_tutorial_reading():
+		return
 	if network == null or mode != RunMode.PLAYING:
 		return
 	paused = not paused
@@ -1186,12 +1202,16 @@ func _on_help_toggled(open: bool) -> void:
 
 
 func _on_touch_gate_requested(gate_id: StringName) -> void:
+	if hud.is_tutorial_reading():
+		return
 	if paused or network == null or mode != RunMode.PLAYING:
 		return
 	_toggle_gate(gate_id)
 
 
 func _on_touch_valve_requested(valve_id: StringName) -> void:
+	if hud.is_tutorial_reading():
+		return
 	if paused or network == null or mode != RunMode.PLAYING:
 		return
 	_toggle_valve(valve_id)

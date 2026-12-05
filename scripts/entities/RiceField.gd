@@ -516,10 +516,8 @@ func _draw_gold_motes(canvas: CanvasItem, inner: Rect2, maturity: float) -> void
 		points.append(Vector2(px - 1.1, py))
 		points.append(Vector2(px + 1.1, py))
 		colors.append(color)
-		colors.append(color)
 		points.append(Vector2(px, py - 1.1))
 		points.append(Vector2(px, py + 1.1))
-		colors.append(color)
 		colors.append(color)
 	canvas.draw_multiline_colors(points, colors, 2.0, true)
 

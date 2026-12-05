@@ -12,11 +12,15 @@ config_version=5
 
 config/name="活水围城 · 望田退敌"
 config/description="以永昌堡水网为骨，以青绿矿彩宣纸版画为皮的塔防/水利守望小品。"
-config/version="1.0.0"
+config/version="1.0.1"
 run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/icons/app_icon.png"
 config/windows_native_icon="res://assets/icons/app_icon.ico"
+
+[audio]
+
+default_bus_layout="res://default_bus_layout.tres"
 
 [autoload]
 
@@ -24,10 +28,6 @@ GameConfig="*res://scripts/autoload/GameConfig.gd"
 GameState="*res://scripts/autoload/GameState.gd"
 AudioManager="*res://scripts/autoload/AudioManager.gd"
 DesktopTools="*res://scripts/autoload/DesktopTools.gd"
-
-[audio]
-
-default_bus_layout="res://default_bus_layout.tres"
 
 [display]
 

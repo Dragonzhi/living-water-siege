@@ -392,11 +392,15 @@ var _pause_keys_button: Button
 var _pause_menu_button: Button
 
 var _tutorial_root: Control
+var _tutorial_card: PanelContainer
+var _tutorial_heading: Label
 var _tutorial_label: Label
+var _tutorial_continue: Button
+var _tutorial_skip: Button
+var _tutorial_anchor: Vector2
 var _tutorial_steps: Array[Dictionary] = []
 var _tutorial_index: int = -1
 var _tutorial_active: bool = false
-var _tutorial_tween: Tween = null
 
 var _end_overlay: Control
 var _end_seal_panel: PanelContainer
@@ -486,8 +490,6 @@ func _exit_tree() -> void:
 		_intro_tween.kill()
 	if _tide_banner_tween != null and _tide_banner_tween.is_valid():
 		_tide_banner_tween.kill()
-	if _tutorial_tween != null and _tutorial_tween.is_valid():
-		_tutorial_tween.kill()
 
 
 func prepare_scene_exit() -> void:
@@ -513,9 +515,6 @@ func prepare_scene_exit() -> void:
 	if _tide_banner_tween != null and _tide_banner_tween.is_valid():
 		_tide_banner_tween.kill()
 	_tide_banner_tween = null
-	if _tutorial_tween != null and _tutorial_tween.is_valid():
-		_tutorial_tween.kill()
-	_tutorial_tween = null
 	_tutorial_active = false
 	if _tutorial_root != null and is_instance_valid(_tutorial_root):
 		_tutorial_root.visible = false
@@ -533,6 +532,9 @@ func prepare_scene_exit() -> void:
 
 
 func _process(delta: float) -> void:
+	if _tutorial_root != null and _tutorial_root.visible:
+		_layout_tutorial_card()
+		_tutorial_root.queue_redraw()
 	if _time_label != null:
 		var time_text := _format_time(_elapsed)
 		if _time_label.text != time_text:
@@ -593,8 +595,6 @@ func set_paused(paused: bool) -> void:
 	_paused = paused
 	if _pause_overlay != null:
 		_pause_overlay.visible = paused
-	if _tutorial_root != null and is_instance_valid(_tutorial_root):
-		_tutorial_root.visible = (not paused) and _tutorial_active
 	if paused:
 		# 暂停菜单接管时只收起军情页，不触发「军情关闭 → 解除暂停」的回退。
 		_set_help_visible(false, false)
@@ -1072,6 +1072,7 @@ func _on_viewport_resized() -> void:
 
 
 func _rebuild_ui() -> void:
+	var tutorial_was_reading := is_tutorial_reading()
 	_clear_intro()
 	if _toast_tween != null and _toast_tween.is_valid():
 		_toast_tween.kill()
@@ -1137,7 +1138,7 @@ func _rebuild_ui() -> void:
 		if _morale_bar != null:
 			_morale_bar.max_value = _network.morale_max
 	_refresh_key_hint_buttons()
-	if _tutorial_active and _tutorial_index >= 0:
+	if tutorial_was_reading:
 		_show_tutorial_step()
 	_apply_responsive_layout()
 	_refresh_touch_pad_visibility(false)
@@ -1763,93 +1764,144 @@ func show_tide_banner(title: String, subtitle: String, accent: Color) -> void:
 
 
 func _build_tutorial() -> void:
-	## 第 1 关的极轻量上下文引导：一行纸色小字，完成对应操作后淡出。
 	_tutorial_root = Control.new()
-	_tutorial_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_tutorial_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tutorial_root.visible = false
+	_tutorial_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tutorial_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tutorial_root.z_index = 20
+	_tutorial_root.hide()
 	_ui_stage.add_child(_tutorial_root)
-	_tutorial_label = _make_label("", 13, _c_text, true)
-	_tutorial_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_tutorial_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_tutorial_label.anchor_left = 0.5
-	_tutorial_label.anchor_right = 0.5
-	_tutorial_label.anchor_top = 1.0
-	_tutorial_label.anchor_bottom = 1.0
-	_tutorial_label.offset_left = -240.0
-	_tutorial_label.offset_right = 240.0
-	_tutorial_label.offset_top = -50.0
-	_tutorial_label.offset_bottom = -26.0
-	_tutorial_label.add_theme_color_override("font_outline_color", _c_panel)
-	_tutorial_label.add_theme_constant_override("outline_size", 3)
-	_tutorial_root.add_child(_tutorial_label)
+	_tutorial_root.draw.connect(_draw_tutorial_leader)
+
+	_tutorial_card = PanelContainer.new()
+	_tutorial_card.add_theme_stylebox_override("panel", _panel_style(
+		_panel_color(0.98), _c_text, 1, 2, true, 16.0, 12.0
+	))
+	_tutorial_root.add_child(_tutorial_card)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	_tutorial_card.add_child(content)
+	_tutorial_heading = _make_label("", 20, _c_text, true)
+	content.add_child(_tutorial_heading)
+	_tutorial_label = _make_label("", 16, _c_text)
+	_tutorial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(_tutorial_label)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	content.add_child(actions)
+	_tutorial_skip = UiDesign.make_tier_button(_night_mode, "跳过", "tertiary", 14, 34.0)
+	_tutorial_continue = UiDesign.make_tier_button(_night_mode, "继续守望", "primary", 14, 34.0)
+	actions.add_child(_tutorial_skip)
+	actions.add_child(_tutorial_continue)
+	_tutorial_skip.pressed.connect(_hide_tutorial)
+	_tutorial_continue.pressed.connect(_dismiss_tutorial_card)
+
+
+func _layout_tutorial_card() -> void:
+	var target := _network.fort_center
+	match str(_tutorial_steps[_tutorial_index].get("id")):
+		"gate":
+			target = _network.get_gate(&"gate_east").position
+		"valve":
+			target = _network.get_valve(&"valve_east").position
+		"scout":
+			if is_instance_valid(_watchtower):
+				target = _watchtower.global_position
+
+	var to_overlay := _tutorial_root.get_global_transform_with_canvas().affine_inverse()
+	var bounds := _tutorial_root.size
+	if bounds.x < 100.0 or bounds.y < 100.0:
+		return
+	_tutorial_anchor = to_overlay * (get_viewport().get_canvas_transform() * target)
+	var width := 520.0 if _is_portrait else 280.0
+	var font_scale := 2.0 if _is_portrait else 1.0
+	var card_width := minf(width, bounds.x - 24.0)
+	if _tutorial_heading.get_theme_font_size("font_size") != int(19 * font_scale):
+		_tutorial_heading.add_theme_font_size_override("font_size", int(19 * font_scale))
+		_tutorial_label.add_theme_font_size_override("font_size", int(15 * font_scale))
+		for button in [_tutorial_skip, _tutorial_continue]:
+			button.add_theme_font_size_override("font_size", int(14 * font_scale))
+			button.custom_minimum_size.y = 36.0 * font_scale
+	_tutorial_card.size = Vector2(card_width, 0.0)
+	var card_size := _tutorial_card.size
+	var gap := 44.0 if _is_portrait else 28.0
+	var place_left := _tutorial_anchor.x > bounds.x * 0.5
+	var x := _tutorial_anchor.x - card_size.x - gap if place_left else _tutorial_anchor.x + gap
+	var y := _tutorial_anchor.y - card_size.y * 0.75
+	_tutorial_card.position = Vector2(
+		clampf(x, 12.0, maxf(12.0, bounds.x - card_size.x - 12.0)),
+		clampf(y, 105.0 if _is_portrait else 64.0, maxf(105.0, bounds.y - card_size.y - 24.0))
+	)
+
+
+func _draw_tutorial_leader() -> void:
+	if not is_tutorial_reading():
+		return
+	var rect := _tutorial_card.get_rect()
+	var anchor := _tutorial_anchor.clamp(Vector2(8, 8), _tutorial_root.size - Vector2(8, 8))
+	var from := anchor.clamp(rect.position, rect.end)
+	var ink := Color(_c_text, 0.66)
+	_tutorial_root.draw_line(from, anchor, ink, 1.5, true)
+	_tutorial_root.draw_colored_polygon(PackedVector2Array([
+		anchor + Vector2(0, -4), anchor + Vector2(4, 0),
+		anchor + Vector2(0, 4), anchor + Vector2(-4, 0)
+	]), ink)
 
 
 func _setup_tutorial() -> void:
 	_tutorial_steps.clear()
 	_tutorial_index = -1
-	_tutorial_active = false
-	if _tutorial_tween != null and _tutorial_tween.is_valid():
-		_tutorial_tween.kill()
-	_tutorial_tween = null
-	if _tutorial_root != null:
-		_tutorial_root.visible = false
+	_hide_tutorial()
 	if _network == null or String(_network.level_id) != "level_01":
 		return
 	_tutorial_active = true
 	_tutorial_steps = [
-		{"id": "gate", "text": "水门自行蓄压 → 满 30% 开闸放浪", "done": false},
-		{"id": "valve", "text": "引水入田，保持绿区水位", "done": false},
-		{"id": "scout", "text": "待敌酋窥望稻丰即可慑敌", "done": false},
+		{"id": "gate", "title": "东门 · 放浪", "text": "水门会自行蓄压。等敌船靠近，再点东门或按 D 放浪。", "done": false},
+		{"id": "valve", "title": "引水闸 · 润田", "text": "点引水闸或按 Q / E 把水引进田。田水足了就关闸，守住绿区。", "done": false},
+		{"id": "scout", "title": "望楼 · 慑敌", "text": "田水在绿区时，敌酋窥望会掉士气。留意士气条，归零即可退敌。", "done": false},
 	]
 	_tutorial_index = 0
 	_show_tutorial_step()
 
 
 func _show_tutorial_step() -> void:
-	if not _tutorial_active or _tutorial_root == null or _tutorial_label == null:
-		return
-	var index: int = _tutorial_index
-	if index < 0 or index >= _tutorial_steps.size():
-		_hide_tutorial()
-		return
-	_tutorial_label.text = str(_tutorial_steps[index].get("text", ""))
-	_tutorial_root.visible = true
-	_tutorial_root.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	if _tutorial_tween != null and _tutorial_tween.is_valid():
-		_tutorial_tween.kill()
-	_tutorial_tween = create_tween()
-	_tutorial_tween.tween_property(_tutorial_root, "modulate:a", 0.92, 0.35)
+	var step := _tutorial_steps[_tutorial_index]
+	_tutorial_heading.text = str(step.get("title"))
+	_tutorial_label.text = str(step.get("text"))
+	_tutorial_root.show()
+	_layout_tutorial_card()
+	_tutorial_continue.grab_focus()
 
 
 func _advance_tutorial() -> void:
-	if not _tutorial_active or _tutorial_root == null:
-		return
-	if _tutorial_tween != null and _tutorial_tween.is_valid():
-		_tutorial_tween.kill()
-	_tutorial_tween = create_tween()
-	_tutorial_tween.tween_property(_tutorial_root, "modulate:a", 0.0, 0.26)
-	_tutorial_tween.tween_callback(func() -> void:
-		if not _tutorial_active:
-			return
-		var next_index: int = _tutorial_index + 1
-		while next_index < _tutorial_steps.size() and bool(_tutorial_steps[next_index].get("done", false)):
-			next_index += 1
-		_tutorial_index = next_index
-		if _tutorial_index >= _tutorial_steps.size():
-			_hide_tutorial()
-		else:
-			_show_tutorial_step()
-	)
+	_tutorial_index += 1
+	while _tutorial_index < _tutorial_steps.size() and bool(_tutorial_steps[_tutorial_index].get("done", false)):
+		_tutorial_index += 1
+	if _tutorial_index >= _tutorial_steps.size():
+		_hide_tutorial()
+	else:
+		_show_tutorial_step()
+
+
+func _dismiss_tutorial_card() -> void:
+	if _tutorial_root != null:
+		_tutorial_root.hide()
 
 
 func _hide_tutorial() -> void:
 	_tutorial_active = false
-	if _tutorial_tween != null and _tutorial_tween.is_valid():
-		_tutorial_tween.kill()
-	_tutorial_tween = null
-	if _tutorial_root != null and is_instance_valid(_tutorial_root):
-		_tutorial_root.visible = false
+	_dismiss_tutorial_card()
+
+
+func is_tutorial_reading() -> bool:
+	return is_instance_valid(_tutorial_root) and _tutorial_root.visible
+
+
+func is_tutorial_step_pending(step_id: String) -> bool:
+	if _tutorial_active:
+		for step in _tutorial_steps:
+			if step.get("id") == step_id:
+				return not bool(step.get("done", false))
+	return false
 
 
 func mark_tutorial_step(step_id: String) -> void:
@@ -1857,7 +1909,7 @@ func mark_tutorial_step(step_id: String) -> void:
 		return
 	var current_done := false
 	for step in _tutorial_steps:
-		if str(step.get("id", "")) == step_id:
+		if str(step.get("id", "")) == step_id and not bool(step.get("done", false)):
 			step["done"] = true
 			current_done = true
 	if not current_done:
@@ -2623,11 +2675,6 @@ func _apply_responsive_layout() -> void:
 			_toast_root.offset_right = -36.0
 			_toast_root.offset_top = -(PAD_TOP + 52.0 + 98.0)
 			_toast_root.offset_bottom = -(PAD_TOP + 52.0)
-		if _tutorial_label != null:
-			_tutorial_label.offset_left = -360.0
-			_tutorial_label.offset_right = 360.0
-			_tutorial_label.offset_top = -(PAD_TOP + 52.0 + 190.0)
-			_tutorial_label.offset_bottom = -(PAD_TOP + 52.0 + 126.0)
 		if _tide_banner_root != null:
 			_tide_banner_root.offset_left = -380.0
 			_tide_banner_root.offset_right = 380.0
@@ -2666,11 +2713,6 @@ func _apply_responsive_layout() -> void:
 			_toast_root.offset_right = 16.0 + minf(604.0, max_side * 1.6)
 			_toast_root.offset_top = -42.0
 			_toast_root.offset_bottom = -18.0
-		if _tutorial_label != null:
-			_tutorial_label.offset_left = -240.0
-			_tutorial_label.offset_right = 240.0
-			_tutorial_label.offset_top = -50.0
-			_tutorial_label.offset_bottom = -26.0
 		if _skill_button != null:
 			_skill_button.visible = false
 		_set_portrait_fonts(false)
@@ -2721,8 +2763,6 @@ func _set_portrait_fonts(portrait: bool) -> void:
 		_toast_text.add_theme_font_size_override("font_size", 32 if portrait else 11)
 	if _toast_row != null:
 		_toast_row.add_theme_constant_override("separation", 14 if portrait else 7)
-	if _tutorial_label != null:
-		_tutorial_label.add_theme_font_size_override("font_size", 32 if portrait else 13)
 	if _tide_banner_title != null:
 		_tide_banner_title.add_theme_font_size_override("font_size", 34 if portrait else 13)
 	if _tide_banner_sub != null:
